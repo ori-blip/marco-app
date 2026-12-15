@@ -4,7 +4,8 @@ import * as ui from './ui.js';
 
 const root = document.getElementById('app');
 let deviceId = localStorage.getItem('marco-device');
-let snap = { state: null, pending: [], failed: [], online: false };
+// Last known Marco, saved on the phone: the app shows it instantly on open, then updates live.
+let snap = JSON.parse(localStorage.getItem('marco-snap') || 'null') || { state: null, pending: [], failed: [], online: false };
 let stopWatch = null;
 let invite = null;
 let pairState = {};
@@ -26,11 +27,13 @@ function route() {
 // Re-draw on live updates, but never while the user is typing in a form.
 function onSnapshot(s) {
   snap = s;
+  localStorage.setItem('marco-snap', JSON.stringify(s));
   const h = location.hash || '#/';
   if (h === '#/' || h === '#') route();
 }
 
 function useDevice(id) {
+  if (id !== deviceId) localStorage.removeItem('marco-snap');
   deviceId = id;
   localStorage.setItem('marco-device', id);
   stopWatch?.();
@@ -120,17 +123,18 @@ async function claimFromLink() {
 }
 
 async function main() {
-  render(ui.loading());
+  addEventListener('hashchange', async () => { if (!(await claimFromLink())) route(); });
+  if (deviceId && snap.state) route(); else render(ui.loading());   // instant: last known state
   try {
     await data.start();
   } catch (e) {
+    if (deviceId && snap.state) { snap.online = false; return route(); }  // offline: keep showing what we know
     return render(ui.loading("Can't reach the cloud"));
   }
   const mine = data.myMarcos();
   if (deviceId && !mine.some(d => d.id === deviceId)) deviceId = null;   // unlinked meanwhile
   if (!deviceId && mine.length) deviceId = mine[0].id;
   if (deviceId) useDevice(deviceId);
-  addEventListener('hashchange', async () => { if (!(await claimFromLink())) route(); });
   if (!(await claimFromLink())) route();
 }
 
