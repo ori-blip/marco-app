@@ -61,8 +61,7 @@ function bind() {
 
   root.querySelectorAll('[data-done]').forEach(b => b.addEventListener('click', () => {
     const i = +b.dataset.done, v = snap.state.habits[i];
-    b.disabled = true; b.textContent = '...';
-    send('done', { i, match: v.name });
+    send('done', { i, match: v.name });               // shows as done instantly
   }));
 
   root.querySelectorAll('[data-chip]').forEach(b => b.addEventListener('click', () => { q('#n').value = b.dataset.chip; }));

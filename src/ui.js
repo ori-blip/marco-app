@@ -88,19 +88,16 @@ export function home(snap) {
   (st.habits || []).forEach((v, i) => {
     const acc = ACCENT[v.mood] ?? ACCENT[0];
     const dueToday = (v.week || []).some(([, s]) => s === 2);
-    const sending = pend.some(c => c.kind === 'done' && c.args?.match === v.name);
-    h += `<div class="row"><a href="#/edit/${i}" class="grow"><div class="name">${esc(v.name)}</div><div class="due soft">${esc(v.due)}</div><div class="week">`;
+    const open = v.pending ? '<div class="grow">' : `<a href="#/edit/${i}" class="grow">`;   // on its way: not editable yet
+    h += `<div class="row">${open}<div class="name">${esc(v.name)}</div><div class="due soft">${esc(v.due)}</div><div class="week">`;
     for (const [L, s] of v.week || []) {
       const style = s === 1 ? `background:${acc}` : s === 2 ? `background:none;border:2px solid ${acc}` : '';
       h += `<div class="wd soft"><div class="dot" style="${style}"></div>${esc(L)}</div>`;
     }
-    h += `</div></a><div class="right">`;
-    if (dueToday) h += `<button class="check" data-done="${i}" ${sending ? 'disabled' : ''} style="border-color:${acc};color:${acc}">${sending ? '...' : 'Done'}</button>`;
+    h += `</div>${v.pending ? '</div>' : '</a>'}<div class="right">`;
+    if (dueToday) h += `<button class="check" data-done="${i}" style="border-color:${acc};color:${acc}">Done</button>`;
     h += `<div class="num" style="color:${acc}">${v.streak}</div><div class="lbl soft">DAY<br>STREAK</div></div></div>`;
   });
-  for (const c of pend.filter(c => c.kind === 'add')) {
-    h += `<div class="row ghost"><div class="grow"><div class="name">${esc(c.args?.name)}</div><div class="due soft">Sending...</div></div></div>`;
-  }
   h += `<a class="add soft" href="#/add">+ Add habit</a>`;
   return h;
 }
