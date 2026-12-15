@@ -7,7 +7,7 @@
 //   await data.invite(deviceId)        -> a 6-digit code for linking another phone
 //   data.watch(deviceId, onChange)     -> stop()   calls onChange(snapshot) whenever anything changes
 //   await data.send(deviceId, kind, args)   kinds: add, edit, delete, done, undo, move, pause, settings, tz,
-//                                       restore, update. Works offline: waits on the phone and goes out later.
+//                                       restore, put, update. Works offline: waits on the phone and goes out later.
 //   data.ref(habit, i)                 -> {uid, i, match}  how a command names a habit
 //   await data.setLook(deviceId, uid, {color, emoji, remind})   colour, emoji, reminder minutes (-1 = off)
 //   await data.history(deviceId, uid, days)  -> [day numbers it was done] (days since 1970, Marco's date)
@@ -15,6 +15,9 @@
 //   data.restoreArgs(backup)           -> args for send('restore', ...)
 //   data.tzArgs()                      -> args for send('tz', ...) from this phone's time zone
 //   data.push.supported() / .enabled() / await .enable(deviceId) / await .disable() / await .test()
+//   data.cards(snapshot)               -> ready-to-draw view of every habit (see habitCards below)
+//   const undo = await data.deleteHabits(deviceId, snapshot, uids)   delete one or several (swipe / select)
+//   await undo()                       puts them all back where they were, with streaks and history
 //
 // snapshot = { state, confirmed, stateAt, seenAt, online, pending: [{id, kind, args}], failed: [{kind, result}],
 //              looks: {uid: {color, emoji, remind}}, queued }   queued = changes waiting for internet
@@ -98,6 +101,21 @@ async function flush() {
 }
 addEventListener('online', flush);
 setInterval(flush, 15_000);
+
+// ---- Delete one or several habits, with Undo ----
+// Each habit is deleted by its id, so the order and other changes can't mix them up.
+// Returns undo(): puts them back at their old places with streak and history (Marco's 'put' command).
+export async function deleteHabits(deviceId, snap, uids) {
+  const list = snap.state?.habits ?? [];
+  const gone = list.map((h, i) => ({ h, i })).filter(x => uids.includes(x.h.uid));
+  for (const { h, i } of gone) await send(deviceId, 'delete', ref(h, i));
+  return async function undo() {
+    for (const { h, i } of gone) {                 // lowest place first, so each lands where it was
+      const { uid, name, deadline, days, goal, paused, best, streak, raw } = h;
+      await send(deviceId, 'put', { at: i, habit: { uid, name, deadline, days, goal: goal || 0, paused: !!paused, best, streak, raw } });
+    }
+  };
+}
 
 export async function send(deviceId, kind, args = {}) {
   const local = { id: 'local-' + Math.random(), device: deviceId, kind, args, at: Date.now() };
@@ -242,6 +260,9 @@ function applyPending(confirmed, pending) {
       Object.assign(st.habits[i], { paused: !!a.on, mood: 0, pending: true });
     } else if (kind === 'tz') {
       st.tz = a.name;
+    } else if (kind === 'put') {
+      if (!st.habits.some(x => x.uid === a.habit.uid))
+        st.habits.splice(Math.min(a.at, st.habits.length), 0, { ...a.habit, due: fmtDue(a.habit.deadline), mood: 0, week: [], pending: true });
     } else if (kind === 'restore') {
       st.habits = a.habits.map(h => ({ ...h, due: fmtDue(h.deadline), mood: 0, week: [], pending: true }));
     } else if (kind === 'add') {
@@ -324,4 +345,55 @@ export function watch(deviceId, onChange) {
     document.removeEventListener('visibilitychange', onVisible);
     db.removeChannel(ch);
   };
+}
+
+// ---- Ready-made view for the habit cards (the design's home screen) ----
+// cards(snap) -> { done, total, habits: [card] }   (done/total = today's)
+// card = { i, uid, name, emoji, color, remind, deadline, due ("by 8 PM"), schedule ("Mon–Fri", "Every day", "3× a week"),
+//          goal, weekDone, paused, pending, mood, streak, best, streakUnit ("day" | "week"),
+//          today: 'done' | 'due' | 'off' | 'paused',
+//          days: [{ day, date: "2026-12-15", weekday: 0-6 (0 = Sunday), state: 'done' | 'missed' | 'off' | 'pending' | 'future' }]
+//                last 35 days, oldest first, ending today (from Marco's 64-day memory, no cloud call),
+//          week: the same entries for Monday..Sunday of this week (7 items, later days 'future') }
+// 'missed' = a day it was due and wasn't done. Weekly goals have no fixed days, so their open days are 'off'.
+// A pause has no saved dates: while paused, only today shows as 'off'.
+const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const weekdayOf = d => ((d % 7) + 7 + 4) % 7;                 // day 0 (1970-01-01) was a Thursday
+export function scheduleText(days, goal) {
+  if (goal) return `${goal}× a week`;
+  if ((days & 0x7F) === 0x7F) return 'Every day';
+  if (days === 0b0111110) return 'Mon–Fri';
+  if (days === 0b1000001) return 'Weekends';
+  return [1, 2, 3, 4, 5, 6, 0].filter(b => days & (1 << b)).map(b => DAY_NAMES[b]).join(' ');
+}
+export function cards(snap) {
+  const st = snap?.state;
+  if (!st) return { done: 0, total: 0, habits: [] };
+  const today = st.today ?? Math.floor(Date.now() / 864e5);
+  const habits = (st.habits || []).map((h, i) => {
+    const look = snap.looks?.[h.uid] ?? {};
+    const raw = h.raw ?? {};
+    const hist = BigInt(raw.hist ?? 0), last = raw.last ?? -1;
+    const doneOn = d => last >= 0 && d <= last && last - d < 64 && ((hist >> BigInt(last - d)) & 1n) === 1n;
+    const allowed = d => (h.days >> weekdayOf(d)) & 1;
+    const dueNow = (h.week || []).some(w => w[1] === 2);
+    const stateOf = d => {
+      if (d > today) return 'future';
+      if (doneOn(d)) return 'done';
+      if (d === today) return h.paused ? 'off' : dueNow ? 'pending' : 'off';
+      return !h.goal && allowed(d) ? 'missed' : 'off';
+    };
+    const entry = d => ({ day: d, date: new Date(d * 864e5).toISOString().slice(0, 10), weekday: weekdayOf(d), state: stateOf(d) });
+    const monday = today - ((weekdayOf(today) + 6) % 7);
+    return {
+      i, uid: h.uid, name: h.name, emoji: look.emoji ?? null, color: look.color ?? null, remind: look.remind ?? 30,
+      deadline: h.deadline, due: h.due, schedule: scheduleText(h.days, h.goal), goal: h.goal || 0, weekDone: h.wdone ?? 0,
+      paused: !!h.paused, pending: !!h.pending, mood: h.mood, streak: h.streak, best: Math.max(h.best ?? 0, h.streak),
+      streakUnit: h.goal ? 'week' : 'day',
+      today: h.paused ? 'paused' : doneOn(today) || last === today ? 'done' : dueNow ? 'due' : 'off',
+      days: Array.from({ length: 35 }, (_, k) => entry(today - 34 + k)),
+      week: Array.from({ length: 7 }, (_, k) => entry(monday + k)),
+    };
+  });
+  return { done: st.done ?? 0, total: st.total ?? 0, habits };
 }

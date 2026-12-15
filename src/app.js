@@ -11,6 +11,7 @@ let invite = null;
 let pairState = {};
 let extra = { push: 'off', phoneTz: Intl.DateTimeFormat().resolvedOptions().timeZone, backups: null, note: '' };
 let hist = null;                       // { uid, days } for the history screen
+let openUid = null;                    // the habit card that is open on the home screen
 
 const render = html => { root.innerHTML = html; bind(); };
 
@@ -18,6 +19,7 @@ function route() {
   const h = location.hash || '#/';
   if (!deviceId) return render(ui.pairScreen(pairState));
   const habits = snap.state?.habits ?? [];
+  openUid = h.startsWith('#/h/') ? +h.slice(4) : null;   // #/h/<uid> = that card is open (back button closes it)
   if (h.startsWith('#/edit/')) {
     const i = +h.slice(7), habit = habits[i];
     return habit ? render(ui.habitForm(habit, i, snap.looks?.[habit.uid], habits.length)) : (location.hash = '#/');
@@ -33,7 +35,7 @@ function route() {
   }
   if (h === '#/add') return render(ui.habitForm(null));
   if (h === '#/settings') return render(ui.settings(snap, invite, extra));
-  render(ui.home(snap));
+  render(ui.home(snap, data.cards(snap), openUid));
 }
 
 // Re-draw on live updates, but never while the user is typing in a form.
@@ -41,7 +43,7 @@ function onSnapshot(s) {
   snap = s;
   localStorage.setItem('marco-snap', JSON.stringify(s));
   const h = location.hash || '#/';
-  if (h === '#/' || h === '#' || h.startsWith('#/history/')) route();
+  if (h === '#/' || h === '#' || h.startsWith('#/h/') || h.startsWith('#/history/')) route();
 }
 
 async function checkPush() {
@@ -76,11 +78,15 @@ function bind() {
     } catch (err) { pairState = { code, error: err.message }; route(); }
   });
 
-  root.querySelectorAll('[data-done]').forEach(b => b.addEventListener('click', () => {
+  root.querySelectorAll('[data-open]').forEach(c => c.addEventListener('click', () => { location.hash = '#/h/' + c.dataset.open; }));
+  root.querySelectorAll('[data-close]').forEach(c => c.addEventListener('click', e => { e.stopPropagation(); history.length > 1 ? history.back() : (location.hash = '#/'); }));
+  root.querySelectorAll('[data-done]').forEach(b => b.addEventListener('click', e => {
+    e.stopPropagation();
     const i = +b.dataset.done, v = snap.state.habits[i];
     send('done', data.ref(v, i));                     // shows as done instantly
   }));
-  root.querySelectorAll('[data-undo]').forEach(b => b.addEventListener('click', () => {
+  root.querySelectorAll('[data-undo]').forEach(b => b.addEventListener('click', e => {
+    e.stopPropagation();
     const i = +b.dataset.undo; send('undo', data.ref(snap.state.habits[i], i));
   }));
 
@@ -95,7 +101,7 @@ function bind() {
     const [hh, mm] = f.t.value.split(':').map(Number);
     const args = { name: f.n.value.trim(), deadline: hh * 60 + mm, days, goal: +f.goal.value };
     if (!args.name) return;
-    const look = { emoji: f.emoji.value.trim() || null, color: f.color.value || null, remind: +f.remind.value };
+    const look = { emoji: f.emoji.value.trim() || null, color: null, remind: +f.remind.value };
     let uid;
     if (i >= 0) { const v = snap.state.habits[i]; uid = v.uid; await send('edit', { ...args, ...data.ref(v, i) }); }
     else { uid = crypto.getRandomValues(new Uint32Array(1))[0] || 1; await send('add', { ...args, uid }); }

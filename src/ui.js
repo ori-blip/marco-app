@@ -72,40 +72,99 @@ function orb(mood) {
     <div class="ball" style="background:linear-gradient(${ORB_LIGHT[mood]},${ORB_DARK[mood]})">${face(mood, 1.15)}</div>`;
 }
 
-export function home(snap) {
+// ---------- Home: Marco on top, one card per habit (2 per row). Tap a card = it opens in place. ----------
+const CHECK = `<svg width="12" height="12" viewBox="0 0 14 14"><path d="M3 7.4l2.6 2.6L11 4.4" fill="none" stroke="#120B11" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const ORDER = { due: 0, done: 1, off: 2, paused: 3 };
+
+function ring(total, done, R, sw) {
+  const S = 2 * (R + sw), C = 2 * Math.PI * R, n = Math.max(total, 1), gap = n > 1 ? 10 : 0, seg = C / n - gap;
+  let g = '';
+  for (let k = 0; k < n; k++) {
+    const col = total && k < done ? '#3FB58C' : 'rgba(246,238,243,.14)';
+    g += `<circle cx="${S / 2}" cy="${S / 2}" r="${R}" stroke="${col}" stroke-dasharray="${seg.toFixed(1)} ${C.toFixed(1)}" stroke-dashoffset="${(-(k * C / n + gap / 2)).toFixed(1)}"/>`;
+  }
+  return `<svg class="ring" width="${S}" height="${S}" viewBox="0 0 ${S} ${S}"><g transform="rotate(-90 ${S / 2} ${S / 2})" fill="none" stroke-width="${sw}" stroke-linecap="round">${g}</g></svg>`;
+}
+const streakText = c => `${c.streak}<span> ${c.streakUnit === 'week' ? (c.streak === 1 ? 'wk' : 'wks') : (c.streak === 1 ? 'day' : 'days')}</span>`;
+const label = c => (c.emoji ? esc(c.emoji) + ' ' : '') + esc(c.name);
+function whenText(c) {
+  if (c.paused) return 'Paused';
+  if (c.goal) return `${c.weekDone} of ${c.goal} this week`;
+  if (c.today === 'off') return esc(c.schedule);
+  return esc(c.due);
+}
+const weekBar = c => `<div class="wk">${c.week.map(d => `<i class="${d.state}"></i>`).join('')}</div>`;
+
+// Days before the habit's first check-in are "before it existed", not missed.
+function cleanDays(c) {
+  const first = c.days.findIndex(d => d.state === 'done');
+  return c.days.map((d, k) => (d.state === 'missed' && (first < 0 || k < first)) ? { ...d, state: 'off' } : d);
+}
+
+export function home(snap, view, openUid = null) {
   const st = snap.state;
-  if (!st) return `<div class="top"><h1>Marco</h1><a href="#/settings" aria-label="Settings">${GEAR}</a></div>
-    <div class="orb">${orb(0)}</div><div class="hero">Hi!</div><div class="sub soft">${esc(statusLine(snap))}</div>`;
+  const gear = `<a href="#/settings" class="gear" aria-label="Settings">${GEAR}</a>`;
+  const day = new Date().toLocaleDateString('en-US', { weekday: 'long' });
+  let h = `<div class="top"><div><div class="kick soft">${esc(day)}</div><h1>Marco</h1></div>${gear}</div>`;
+  if (!st) return h + `<div class="hero2" style="--tint:${ORB_DARK[0]}"><div class="face2">${ring(0, 0, 55, 4)}<div class="ball2" style="background:linear-gradient(${ORB_LIGHT[0]},${ORB_DARK[0]})">${face(0, .64)}</div></div>
+    <div class="ht"><div class="title">Hi!</div><div class="when soft">${esc(statusLine(snap))}</div></div></div>`;
+
   const mood = st.hero?.mood ?? 0;
-  const pend = snap.pending;
-  let h = `<div class="top"><h1>Marco</h1><a href="#/settings" aria-label="Settings">${GEAR}</a></div>
-    <div class="orb">${orb(mood)}</div>
-    <div class="hero">${esc(st.hero?.title)}</div>
-    <div class="sub soft">${esc(st.hero?.sub)}${st.total > 1 ? ` &middot; ${st.done} of ${st.total} done` : ''}</div>`;
+  const cards = [...view.habits].sort((a, b) => (ORDER[a.today] - ORDER[b.today]) || (a.deadline - b.deadline));
+  const next = cards.find(c => c.today === 'due');
+  const kick = mood === MOOD_DONE ? 'All done' : !next ? esc(st.hero?.title || '') : mood === MOOD_DUE ? 'Up next' : esc(st.hero?.title || 'Up next');
+  const title = next ? label(next) : esc(st.hero?.title || '');
+  const when = next ? esc(next.due) : esc(st.hero?.sub || '');
+  h += `<div class="hero2" style="--tint:${ORB_DARK[mood]}">
+    <div class="face2">${ring(view.total, view.done, 55, 4)}<div class="ball2" style="background:linear-gradient(${ORB_LIGHT[mood]},${ORB_DARK[mood]})"><i class="cl"></i><i class="cr"></i>${face(mood, .64)}</div></div>
+    <div class="ht"><div class="kick2" style="color:${ACCENT[mood]}">${kick}</div><div class="title">${title}</div><div class="when soft">${when}</div>
+    ${view.total ? `<div class="cnt soft">${view.done} of ${view.total} done</div>` : ''}</div></div>`;
   const line = statusLine(snap);
   if (line) h += `<div class="status ${snap.online ? '' : 'off'}">${esc(line)}</div>`;
   for (const f of snap.failed.slice(-2)) h += `<div class="status off">Marco: ${esc(f.result)}</div>`;
-  h += `<div style="height:24px"></div>`;
-  (st.habits || []).forEach((v, i) => {
-    const look = snap.looks?.[v.uid] ?? {};
-    const acc = v.paused ? '#8a7f88' : ACCENT[v.mood] ?? ACCENT[0];
-    const dueToday = (v.week || []).some(([, s]) => s === 2);
-    const doneToday = st.today != null && v.raw?.last === st.today;
-    const open = v.pending ? '<div class="grow">' : `<a href="#/edit/${i}" class="grow">`;   // on its way: not editable yet
-    const when = v.paused ? 'Paused' : v.goal ? `${v.wdone ?? 0} of ${v.goal} this week · ${v.due}` : v.due;
-    const dot = look.color ? `<span class="tag" style="background:${esc(look.color)}"></span>` : '';
-    h += `<div class="row">${open}<div class="name">${dot}${look.emoji ? esc(look.emoji) + ' ' : ''}${esc(v.name)}</div><div class="due soft">${esc(when)}</div><div class="week">`;
-    for (const [L, s] of v.week || []) {
-      const style = s === 1 ? `background:${acc}` : s === 2 ? `background:none;border:2px solid ${acc}` : '';
-      h += `<div class="wd soft"><div class="dot" style="${style}"></div>${esc(L)}</div>`;
-    }
-    h += `</div>${v.pending ? '</div>' : '</a>'}<div class="right">`;
-    if (dueToday) h += `<button class="check" data-done="${i}" style="border-color:${acc};color:${acc}">Done</button>`;
-    else if (doneToday && !v.pending) h += `<button class="check undo soft" data-undo="${i}">Undo</button>`;
-    h += `<div class="num" style="color:${acc}">${v.streak}</div><div class="lbl soft">${v.goal ? 'WEEK' : 'DAY'}<br>STREAK</div></div></div>`;
-  });
-  h += `<a class="add soft" href="#/add">+ Add habit</a>`;
+
+  h += `<div class="sec"><h3>Today</h3><a href="#/add" class="soft">+ Add habit</a></div><div class="grid">`;
+  for (const c of cards) {
+    const acc = ACCENT[c.mood] ?? ACCENT[0];
+    const status = c.today === 'done' ? `<span class="ck done">${CHECK}</span>`
+      : c.today === 'due' && !c.pending ? `<button class="ck due" data-done="${c.i}" aria-label="Mark done" style="border-color:${acc}"></button>`
+      : c.today === 'due' ? `<span class="ck due" style="border-color:${acc}"></span>` : '';
+    h += `<div class="hc ${c.today}${c.pending ? ' sending' : ''}" data-open="${c.uid}" style="--acc:${acc}">
+      <div class="r1"><div class="nm">${label(c)}</div>${status}</div>
+      <div class="tm">${whenText(c)}</div>
+      <div class="bot">${weekBar(c)}<div class="sk">${streakText(c)}</div></div></div>`;
+  }
+  if (!cards.length) h += `<a href="#/add" class="hc empty"><div class="nm">Add your first habit</div><div class="tm">Start tiny</div></a>`;
+  h += `</div>`;
+
+  const o = openUid != null && view.habits.find(c => c.uid === openUid);
+  if (o) h += openCard(o);
   return h;
+}
+
+function openCard(c) {
+  const acc = ACCENT[c.mood] ?? ACCENT[0];
+  const days = cleanDays(c);
+  const last = days[days.length - 1];
+  const [yy, mm] = last.date.split('-').map(Number);
+  const month = days.filter(d => +d.date.slice(5, 7) === mm);
+  const counted = month.filter(d => d.state === 'done' || d.state === 'missed');
+  const pct = counted.length ? Math.round(100 * month.filter(d => d.state === 'done').length / counted.length) : 0;
+  const first = month[0];
+  const lead = (first.weekday + 6) % 7;                         // Monday first
+  const dim = new Date(Date.UTC(yy, mm, 0)).getUTCDate();
+  let cal = 'MTWTFSS'.split('').map(L => `<b>${L}</b>`).join('') + '<i class="e"></i>'.repeat(lead + (+first.date.slice(8) - 1));
+  for (const d of month) cal += `<i class="${d.state}"${d.state === 'pending' ? ` style="border-color:${acc}"` : ''}></i>`;
+  for (let k = +last.date.slice(8) + 1; k <= dim; k++) cal += `<i class="future"></i>`;
+  const monthName = new Date(Date.UTC(yy, mm - 1, 1)).toLocaleDateString('en-US', { month: 'long', timeZone: 'UTC' });
+  const action = c.pending ? `<div class="btn2 wait">Sending to Marco...</div>`
+    : c.today === 'due' ? `<button class="btn2 main" data-done="${c.i}">Mark done</button>`
+    : c.today === 'done' ? `<button class="btn2" data-undo="${c.i}">Undo today</button>` : '';
+  return `<div class="dim" data-close></div><div class="open2" role="dialog">
+    <div class="hd"><div><h4>${label(c)}</h4><div class="soft sub2">${esc(c.paused ? 'Paused' : c.schedule)} · ${esc(c.due)}</div></div><button class="x" data-close aria-label="Close">&#x2715;</button></div>
+    <div class="stats2"><div><b>${c.streak}</b><span>Streak</span></div><div><b>${c.best}</b><span>Best</span></div><div><b>${pct}%</b><span>This month</span></div></div>
+    <div class="mh">${esc(monthName)}</div><div class="cal2">${cal}</div>
+    <div class="acts">${action}<a class="btn2" href="#/edit/${c.i}">Edit habit</a></div></div>`;
 }
 
 export const COLORS = ['#4CC99A', '#5AB8F0', '#8E7CF0', '#E064A8', '#F2BE3A', '#F7A04F', '#B9B2B7'];
@@ -133,8 +192,7 @@ export function habitForm(habit, index, look = {}, count = 0) {
     [0, 1, 2, 3, 4, 5, 6].map(g => `<option value="${g}" ${g === goal ? 'selected' : ''}>${g ? `${g}× a week` : 'Every day picked'}</option>`).join('') +
     `</select></div></div>
     <div class="card"><div class="lab">Look</div><div class="pair"><span>Emoji</span><input name="emoji" maxlength="4" class="emoji" value="${esc(look.emoji ?? '')}" placeholder="🙂"></div>
-      <div class="colors">` + COLORS.map(c => `<input type="radio" name="color" id="c${c.slice(1)}" value="${c}" ${look.color === c ? 'checked' : ''}><label for="c${c.slice(1)}" style="background:${c}"></label>`).join('') +
-    `</div><div class="pair"><span>Reminder</span><select name="remind">` +
+    <div class="pair"><span>Reminder</span><select name="remind">` +
     REMIND.map(([v, l]) => `<option value="${v}" ${(look.remind ?? 30) === v ? 'selected' : ''}>${l}</option>`).join('') +
     `</select></div></div>
     <button>${edit ? 'Save' : 'Add habit'}</button></form>`;
