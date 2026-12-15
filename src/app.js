@@ -11,7 +11,8 @@ let invite = null;
 let pairState = {};
 let extra = { push: 'off', phoneTz: Intl.DateTimeFormat().resolvedOptions().timeZone, backups: null, note: '' };
 let hist = null;                       // { uid, days } for the history screen
-let openUid = null;                    // the habit card that is open on the home screen
+let openUid = null;
+let mode = { select: false, selected: new Set(), snack: null };   // home: Select mode, picked cards, Undo bar                    // the habit card that is open on the home screen
 
 const render = html => { root.innerHTML = html; bind(); };
 
@@ -35,7 +36,8 @@ function route() {
   }
   if (h === '#/add') return render(ui.habitForm(null));
   if (h === '#/settings') return render(ui.settings(snap, invite, extra));
-  render(ui.home(snap, data.cards(snap), openUid));
+  if (h !== '#/' && h !== '#') mode.select = false;
+  render(ui.home(snap, data.cards(snap), openUid, mode));
 }
 
 // Re-draw on live updates, but never while the user is typing in a form.
@@ -64,6 +66,51 @@ async function send(kind, args) {
   catch (e) { alert("Can't reach the cloud: " + e.message); }
 }
 
+// Delete one or several habits; an Undo bar stays for 5 s.
+async function remove(uids) {
+  if (!uids.length) return route();
+  const names = (snap.state?.habits ?? []).filter(h => uids.includes(h.uid)).map(h => h.name);
+  clearTimeout(mode.snack?.timer);
+  try {
+    const undo = await data.deleteHabits(deviceId, snap, uids);
+    const text = uids.length > 1 ? `Deleted ${uids.length} habits` : `Deleted ${names[0] ?? 'habit'}`;
+    mode.snack = { text, undo, timer: setTimeout(() => { mode.snack = null; if ((location.hash || '#/') === '#/') route(); }, 5000) };
+  } catch (e) { alert("Can't reach the cloud: " + e.message); }
+  route();
+}
+
+// Swipe a card left: red Delete shows behind it; past 40% of its width it deletes.
+function swipe(card) {
+  const slot = card.parentElement, bg = slot.querySelector('.swipe-bg');
+  let x0 = null, y0 = 0, dx = 0, horiz = null;
+  card.addEventListener('pointerdown', e => { x0 = e.clientX; y0 = e.clientY; dx = 0; horiz = null; delete card.dataset.swiped; });
+  card.addEventListener('pointermove', e => {
+    if (x0 == null) return;
+    const mx = e.clientX - x0, my = e.clientY - y0;
+    if (horiz == null && Math.hypot(mx, my) > 8) { horiz = Math.abs(mx) > Math.abs(my) && mx < 0; if (horiz) card.setPointerCapture(e.pointerId); }
+    if (!horiz) return;
+    dx = Math.min(0, mx);
+    slot.classList.add('drag');
+    card.style.transform = `translateX(${dx}px)`;
+    bg.style.opacity = Math.min(1, -dx / 40);
+  });
+  const end = () => {
+    if (x0 == null) return;
+    x0 = null;
+    if (!horiz) return;
+    card.dataset.swiped = '1';
+    slot.classList.remove('drag');
+    card.style.transition = 'transform .2s';
+    if (-dx > card.offsetWidth * 0.4) {
+      card.style.transform = `translateX(${-card.offsetWidth - 20}px)`;
+      slot.classList.add('gone');
+      setTimeout(() => remove([+card.dataset.open]), 200);
+    } else { card.style.transform = ''; bg.style.opacity = 0; }
+  };
+  card.addEventListener('pointerup', end);
+  card.addEventListener('pointercancel', end);
+}
+
 function bind() {
   const q = s => root.querySelector(s);
 
@@ -78,7 +125,20 @@ function bind() {
     } catch (err) { pairState = { code, error: err.message }; route(); }
   });
 
-  root.querySelectorAll('[data-open]').forEach(c => c.addEventListener('click', () => { location.hash = '#/h/' + c.dataset.open; }));
+  root.querySelectorAll('[data-open]').forEach(c => {
+    c.addEventListener('click', () => { if (!c.dataset.swiped) location.hash = '#/h/' + c.dataset.open; });
+    swipe(c);
+  });
+  root.querySelectorAll('[data-pick]').forEach(c => c.addEventListener('click', () => {
+    const u = +c.dataset.pick; mode.selected.has(u) ? mode.selected.delete(u) : mode.selected.add(u); route();
+  }));
+  q('[data-sel-on]')?.addEventListener('click', () => { mode = { select: true, selected: new Set(), snack: null }; route(); });
+  q('[data-sel-off]')?.addEventListener('click', () => { mode.select = false; route(); });
+  q('[data-sel-del]')?.addEventListener('click', () => { const u = [...mode.selected]; mode.select = false; remove(u); });
+  q('[data-snack-undo]')?.addEventListener('click', async () => {
+    const s = mode.snack; mode.snack = null; clearTimeout(s?.timer); route();
+    try { await s?.undo(); } catch (e) { alert("Can't reach the cloud: " + e.message); }
+  });
   root.querySelectorAll('[data-close]').forEach(c => c.addEventListener('click', e => { e.stopPropagation(); history.length > 1 ? history.back() : (location.hash = '#/'); }));
   root.querySelectorAll('[data-done]').forEach(b => b.addEventListener('click', e => {
     e.stopPropagation();

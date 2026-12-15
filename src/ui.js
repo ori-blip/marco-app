@@ -101,7 +101,8 @@ function cleanDays(c) {
   return c.days.map((d, k) => (d.state === 'missed' && (first < 0 || k < first)) ? { ...d, state: 'off' } : d);
 }
 
-export function home(snap, view, openUid = null) {
+export function home(snap, view, openUid = null, mode = {}) {
+  const { select = false, selected = new Set(), snack = null } = mode;
   const st = snap.state;
   const gear = `<a href="#/settings" class="gear" aria-label="Settings">${GEAR}</a>`;
   const day = new Date().toLocaleDateString('en-US', { weekday: 'long' });
@@ -123,21 +124,27 @@ export function home(snap, view, openUid = null) {
   if (line) h += `<div class="status ${snap.online ? '' : 'off'}">${esc(line)}</div>`;
   for (const f of snap.failed.slice(-2)) h += `<div class="status off">Marco: ${esc(f.result)}</div>`;
 
-  h += `<div class="sec"><h3>Today</h3><a href="#/add" class="soft">+ Add habit</a></div><div class="grid">`;
+  h += select
+    ? `<div class="sec"><h3>${selected.size ? `${selected.size} selected` : 'Select habits'}</h3><button class="lnk" data-sel-off>Cancel</button></div><div class="grid sel">`
+    : `<div class="sec"><h3>Today</h3><span>${cards.length > 1 ? `<button class="lnk soft" data-sel-on>Select</button>` : ''}<a href="#/add" class="soft">+ Add habit</a></span></div><div class="grid">`;
   for (const c of cards) {
     const acc = ACCENT[c.mood] ?? ACCENT[0];
     const status = c.today === 'done' ? `<span class="ck done">${CHECK}</span>`
       : c.today === 'due' && !c.pending ? `<button class="ck due" data-done="${c.i}" aria-label="Mark done" style="border-color:${acc}"></button>`
       : c.today === 'due' ? `<span class="ck due" style="border-color:${acc}"></span>` : '';
-    h += `<div class="hc ${c.today}${c.pending ? ' sending' : ''}" data-open="${c.uid}" style="--acc:${acc}">
-      <div class="r1"><div class="nm">${label(c)}</div>${status}</div>
+    const on = selected.has(c.uid);
+    const mark = select ? `<span class="ck pick${on ? ' on' : ''}">${on ? CHECK : ''}</span>` : status;
+    h += `<div class="slot"><div class="swipe-bg">Delete</div><div class="hc ${c.today}${c.pending ? ' sending' : ''}${on ? ' picked' : ''}" ${select ? 'data-pick' : 'data-open'}="${c.uid}" style="--acc:${acc}">
+      <div class="r1"><div class="nm">${label(c)}</div>${mark}</div>
       <div class="tm">${whenText(c)}</div>
-      <div class="bot">${weekBar(c)}<div class="sk">${streakText(c)}</div></div></div>`;
+      <div class="bot">${weekBar(c)}<div class="sk">${streakText(c)}</div></div></div></div>`;
   }
   if (!cards.length) h += `<a href="#/add" class="hc empty"><div class="nm">Add your first habit</div><div class="tm">Start tiny</div></a>`;
   h += `</div>`;
 
-  const o = openUid != null && view.habits.find(c => c.uid === openUid);
+  if (select) h += `<div class="bar"><button class="btn2 red" data-sel-del ${selected.size ? '' : 'disabled'}>Delete${selected.size ? ` (${selected.size})` : ''}</button></div>`;
+  else if (snack) h += `<div class="snack"><span>${esc(snack.text)}</span><button class="lnk" data-snack-undo>Undo</button></div>`;
+  const o = !select && openUid != null && view.habits.find(c => c.uid === openUid);
   if (o) h += openCard(o);
   return h;
 }
