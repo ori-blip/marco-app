@@ -39,7 +39,7 @@ function useDevice(id) {
 
 async function send(kind, args) {
   try { await data.send(deviceId, kind, args); }
-  catch (e) { alert("Couldn't reach the cloud: " + e.message); }
+  catch (e) { alert("Can't reach the cloud: " + e.message); }
 }
 
 function bind() {
@@ -51,7 +51,7 @@ function bind() {
     pairState = { code, busy: true }; route();
     try {
       const id = await data.pair(code);
-      if (!id) { pairState = { code, error: 'That code is wrong or expired. Get a new one.' }; return route(); }
+      if (!id) { pairState = { code, error: 'Wrong or expired code' }; return route(); }
       pairState = {}; useDevice(id); location.hash = '#/'; route();
     } catch (err) { pairState = { code, error: err.message }; route(); }
   });
@@ -113,7 +113,7 @@ async function claimFromLink() {
   try {
     const id = await data.pair(m[1]);
     if (id) { pairState = {}; useDevice(id); }
-    else pairState = { code: m[1], error: 'That code has expired. Get a new one on marco.local.' };
+    else pairState = { code: m[1], error: 'Code expired' };
   } catch (e) { pairState = { code: m[1], error: e.message }; }
   route();
   return true;
@@ -124,7 +124,7 @@ async function main() {
   try {
     await data.start();
   } catch (e) {
-    return render(ui.loading("Can't reach the cloud. Check the internet and reopen the app."));
+    return render(ui.loading("Can't reach the cloud"));
   }
   const mine = data.myMarcos();
   if (deviceId && !mine.some(d => d.id === deviceId)) deviceId = null;   // unlinked meanwhile

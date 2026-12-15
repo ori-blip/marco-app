@@ -44,9 +44,9 @@ function ago(iso) {
 }
 
 function statusLine(snap) {
-  if (!snap.state) return 'Waiting for Marco to say hello...';
-  if (snap.online) return snap.pending.length ? `Sending ${snap.pending.length} change${snap.pending.length > 1 ? 's' : ''} to Marco...` : '';
-  return `Marco is offline (last seen ${ago(snap.seenAt || snap.stateAt)}). Changes will reach him when he's back.`;
+  if (!snap.state) return 'Waiting for Marco...';
+  if (snap.online) return snap.pending.length ? 'Sending to Marco...' : '';
+  return `Offline · seen ${ago(snap.seenAt || snap.stateAt)}`;
 }
 
 // ---------- Screens ----------
@@ -58,7 +58,7 @@ export function pairScreen({ code = '', error = '', busy = false } = {}) {
   return `<div class="top"><h1>Marco</h1></div>
   <div class="orb">${orb(0)}</div>
   <div class="hero">Link this phone</div>
-  <div class="sub soft">On marco.local, open Settings &rsaquo; Link a phone, then type the code here. Or ask someone already linked for a code.</div>
+  <div class="sub soft">Get a code on marco.local &rsaquo; Settings</div>
   <form id="pair" class="card">
     <input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6-digit code" value="${esc(code)}" class="code">
     ${error ? `<div class="err">${esc(error)}</div>` : ''}
@@ -83,7 +83,7 @@ export function home(snap) {
     <div class="sub soft">${esc(st.hero?.sub)}${st.total > 1 ? ` &middot; ${st.done} of ${st.total} done` : ''}</div>`;
   const line = statusLine(snap);
   if (line) h += `<div class="status ${snap.online ? '' : 'off'}">${esc(line)}</div>`;
-  for (const f of snap.failed.slice(-2)) h += `<div class="status off">Marco couldn't ${esc(f.kind)}: ${esc(f.result)}</div>`;
+  for (const f of snap.failed.slice(-2)) h += `<div class="status off">Marco: ${esc(f.result)}</div>`;
   h += `<div style="height:24px"></div>`;
   (st.habits || []).forEach((v, i) => {
     const acc = ACCENT[v.mood] ?? ACCENT[0];
@@ -99,7 +99,7 @@ export function home(snap) {
     h += `<div class="num" style="color:${acc}">${v.streak}</div><div class="lbl soft">DAY<br>STREAK</div></div></div>`;
   });
   for (const c of pend.filter(c => c.kind === 'add')) {
-    h += `<div class="row ghost"><div class="grow"><div class="name">${esc(c.args?.name)}</div><div class="due soft">Sending to Marco...</div></div></div>`;
+    h += `<div class="row ghost"><div class="grow"><div class="name">${esc(c.args?.name)}</div><div class="due soft">Sending...</div></div></div>`;
   }
   h += `<a class="add soft" href="#/add">+ Add habit</a>`;
   return h;
@@ -115,7 +115,7 @@ export function habitForm(habit, index) {
   if (!edit) {
     h += `<div class="chips">` + ['Drink water', 'Walk 10 min', 'Stretch', 'Read 10 pages', 'Meditate 5 min']
       .map(c => `<button type="button" class="chip" data-chip="${esc(c)}">${esc(c)}</button>`).join('') +
-      `</div><div class="tip soft">Start tiny: something you could do on your worst day.</div>`;
+      `</div><div class="tip soft">Start tiny.</div>`;
   }
   h += `</div><div class="card"><div class="pair" style="margin:0"><span class="lab">Done by</span><input name="t" type="time" required value="${t}"></div></div>
     <div class="card"><div class="lab">Days</div><div class="days">`;
@@ -132,17 +132,17 @@ export function settings(snap, invite = null) {
   const s = snap.state?.screen ?? { bright: 70, bed: 23 * 60, wake: 7 * 60 };
   return `${back}<h2>Settings</h2>
   <div class="card"><div class="name">Screen</div>
-    <div class="due soft">Marco dims when nobody's around and sleeps at night. Tap him to wake him.</div>
+    <div class="due soft">Dims when idle, sleeps at night</div>
     <input id="b" type="range" min="10" max="100" value="${s.bright}" aria-label="Brightness">
     <div class="pair"><span>Bedtime</span><input id="s" type="time" value="${hhmm(s.bed)}"></div>
     <div class="pair"><span>Wakes up</span><input id="w" type="time" value="${hhmm(s.wake)}"></div>
   </div>
   <div class="card"><div class="name">Phones</div>
-    <div class="due soft">Link another phone (like Eytan's) to this Marco.</div>
-    ${invite ? `<div class="code big">${esc(invite)}</div><div class="due soft">On the other phone, open this app and enter the code (valid 10 minutes).</div>` : `<button id="inv">Get a code</button>`}
+    <div class="due soft">Link another phone</div>
+    ${invite ? `<div class="code big">${esc(invite)}</div><div class="due soft">Enter it on the other phone · 10 min</div>` : `<button id="inv">Get a code</button>`}
   </div>
   <div class="card"><div class="name">Marco</div>
-    <div class="due soft">${snap.online ? 'Online' : 'Offline'} &middot; last seen ${esc(ago(snap.seenAt || snap.stateAt))}${snap.state?.v ? ` &middot; version ${snap.state.v}` : ''}</div>
-    <div class="due soft" style="margin-top:8px">On the home Wi-Fi you can also use <b>marco.local</b>, even without internet.</div>
+    <div class="due soft">${snap.online ? 'Online' : 'Offline'} &middot; seen ${esc(ago(snap.seenAt || snap.stateAt))}${snap.state?.v ? ` &middot; v${snap.state.v}` : ''}</div>
+    <div class="due soft">No internet? Use <b>marco.local</b></div>
   </div>`;
 }
