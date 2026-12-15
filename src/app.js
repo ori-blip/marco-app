@@ -9,18 +9,30 @@ let snap = JSON.parse(localStorage.getItem('marco-snap') || 'null') || { state: 
 let stopWatch = null;
 let invite = null;
 let pairState = {};
+let extra = { push: 'off', phoneTz: Intl.DateTimeFormat().resolvedOptions().timeZone, backups: null, note: '' };
+let hist = null;                       // { uid, days } for the history screen
 
 const render = html => { root.innerHTML = html; bind(); };
 
 function route() {
   const h = location.hash || '#/';
   if (!deviceId) return render(ui.pairScreen(pairState));
+  const habits = snap.state?.habits ?? [];
   if (h.startsWith('#/edit/')) {
-    const i = +h.slice(7), habit = snap.state?.habits?.[i];
-    return habit ? render(ui.habitForm(habit, i)) : (location.hash = '#/');
+    const i = +h.slice(7), habit = habits[i];
+    return habit ? render(ui.habitForm(habit, i, snap.looks?.[habit.uid], habits.length)) : (location.hash = '#/');
+  }
+  if (h.startsWith('#/history/')) {
+    const i = +h.slice(10), habit = habits[i];
+    if (!habit) return (location.hash = '#/');
+    if (hist?.uid !== habit.uid) {
+      hist = { uid: habit.uid, days: [] };
+      data.history(deviceId, habit.uid).then(d => { hist = { uid: habit.uid, days: d }; if (location.hash === h) route(); }).catch(() => {});
+    }
+    return render(ui.historyScreen(habit, hist.days, snap.state.today ?? Math.floor(Date.now() / 864e5)));
   }
   if (h === '#/add') return render(ui.habitForm(null));
-  if (h === '#/settings') return render(ui.settings(snap, invite));
+  if (h === '#/settings') return render(ui.settings(snap, invite, extra));
   render(ui.home(snap));
 }
 
@@ -29,8 +41,13 @@ function onSnapshot(s) {
   snap = s;
   localStorage.setItem('marco-snap', JSON.stringify(s));
   const h = location.hash || '#/';
-  if (h === '#/' || h === '#') route();
+  if (h === '#/' || h === '#' || h.startsWith('#/history/')) route();
 }
+
+async function checkPush() {
+  extra.push = !data.push.supported() ? 'unsupported' : (await data.push.enabled().catch(() => false)) ? 'on' : 'off';
+}
+const note = t => { extra.note = t; route(); setTimeout(() => { extra.note = ''; if (location.hash === '#/settings') route(); }, 4000); };
 
 function useDevice(id) {
   if (id !== deviceId) localStorage.removeItem('marco-snap');
@@ -61,7 +78,10 @@ function bind() {
 
   root.querySelectorAll('[data-done]').forEach(b => b.addEventListener('click', () => {
     const i = +b.dataset.done, v = snap.state.habits[i];
-    send('done', { i, match: v.name });               // shows as done instantly
+    send('done', data.ref(v, i));                     // shows as done instantly
+  }));
+  root.querySelectorAll('[data-undo]').forEach(b => b.addEventListener('click', () => {
+    const i = +b.dataset.undo; send('undo', data.ref(snap.state.habits[i], i));
   }));
 
   root.querySelectorAll('[data-chip]').forEach(b => b.addEventListener('click', () => { q('#n').value = b.dataset.chip; }));
@@ -73,19 +93,43 @@ function bind() {
     for (let b = 0; b < 7; b++) if (f['d' + b].checked) days |= 1 << b;
     if (!days) return alert('Pick at least one day');
     const [hh, mm] = f.t.value.split(':').map(Number);
-    const args = { name: f.n.value.trim(), deadline: hh * 60 + mm, days };
+    const args = { name: f.n.value.trim(), deadline: hh * 60 + mm, days, goal: +f.goal.value };
     if (!args.name) return;
-    if (i >= 0) await send('edit', { ...args, i, match: snap.state.habits[i].name });
-    else await send('add', args);
+    const look = { emoji: f.emoji.value.trim() || null, color: f.color.value || null, remind: +f.remind.value };
+    let uid;
+    if (i >= 0) { const v = snap.state.habits[i]; uid = v.uid; await send('edit', { ...args, ...data.ref(v, i) }); }
+    else { uid = crypto.getRandomValues(new Uint32Array(1))[0] || 1; await send('add', { ...args, uid }); }
+    if (uid) data.setLook(deviceId, uid, look).catch(() => {});
     location.hash = '#/';
   });
 
+  const cur = () => { const i = +q('#habit').dataset.i; return [i, snap.state.habits[i]]; };
   q('#del')?.addEventListener('click', async () => {
-    const i = +q('#habit').dataset.i;
+    const [i, v] = cur();
     if (!confirm('Delete this habit and its streak?')) return;
-    await send('delete', { i, match: snap.state.habits[i].name });
+    await send('delete', data.ref(v, i));
     location.hash = '#/';
   });
+  q('#up')?.addEventListener('click', async () => { const [i, v] = cur(); await send('move', { ...data.ref(v, i), to: i - 1 }); location.hash = '#/'; });
+  q('#down')?.addEventListener('click', async () => { const [i, v] = cur(); await send('move', { ...data.ref(v, i), to: i + 1 }); location.hash = '#/'; });
+  q('#pause')?.addEventListener('click', async () => { const [i, v] = cur(); await send('pause', { ...data.ref(v, i), on: !v.paused }); location.hash = '#/'; });
+
+  q('#push-on')?.addEventListener('click', async () => {
+    try { await data.push.enable(deviceId); await checkPush(); note('Reminders on'); } catch (e) { note(e.message); }
+  });
+  q('#push-off')?.addEventListener('click', async () => { await data.push.disable().catch(() => {}); await checkPush(); route(); });
+  q('#push-test')?.addEventListener('click', async () => { await data.push.test().catch(() => {}); note('Sent · check your phone'); });
+  q('#tz')?.addEventListener('click', async () => { await send('tz', data.tzArgs()); note('Time zone sent to Marco'); });
+  q('#update')?.addEventListener('click', async () => { await send('update', {}); note('Marco is checking for an update'); });
+  q('#backups')?.addEventListener('click', async () => {
+    try { extra.backups = await data.backups(); route(); } catch (e) { note(e.message); }
+  });
+  root.querySelectorAll('[data-restore]').forEach(b => b.addEventListener('click', async () => {
+    const bk = extra.backups[+b.dataset.restore];
+    if (!confirm(`Replace Marco's habits with the backup from ${bk.day}?`)) return;
+    await send('restore', data.restoreArgs(bk));
+    extra.backups = null; location.hash = '#/';
+  }));
 
   const b = q('#b'), s = q('#s'), w = q('#w');
   if (b) {
@@ -134,6 +178,7 @@ async function main() {
   if (deviceId && !mine.some(d => d.id === deviceId)) deviceId = null;   // unlinked meanwhile
   if (!deviceId && mine.length) deviceId = mine[0].id;
   if (deviceId) useDevice(deviceId);
+  checkPush().then(() => { if (location.hash === '#/settings') route(); });
   if (!(await claimFromLink())) route();
 }
 

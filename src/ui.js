@@ -44,6 +44,7 @@ function ago(iso) {
 }
 
 function statusLine(snap) {
+  if (snap.queued) return `No internet · ${snap.queued} change${snap.queued > 1 ? 's' : ''} waiting`;
   if (!snap.state) return 'Waiting for Marco...';
   if (snap.online) return snap.pending.length ? 'Sending to Marco...' : '';
   return `Offline · seen ${ago(snap.seenAt || snap.stateAt)}`;
@@ -86,25 +87,33 @@ export function home(snap) {
   for (const f of snap.failed.slice(-2)) h += `<div class="status off">Marco: ${esc(f.result)}</div>`;
   h += `<div style="height:24px"></div>`;
   (st.habits || []).forEach((v, i) => {
-    const acc = ACCENT[v.mood] ?? ACCENT[0];
+    const look = snap.looks?.[v.uid] ?? {};
+    const acc = v.paused ? '#8a7f88' : ACCENT[v.mood] ?? ACCENT[0];
     const dueToday = (v.week || []).some(([, s]) => s === 2);
+    const doneToday = st.today != null && v.raw?.last === st.today;
     const open = v.pending ? '<div class="grow">' : `<a href="#/edit/${i}" class="grow">`;   // on its way: not editable yet
-    h += `<div class="row">${open}<div class="name">${esc(v.name)}</div><div class="due soft">${esc(v.due)}</div><div class="week">`;
+    const when = v.paused ? 'Paused' : v.goal ? `${v.wdone ?? 0} of ${v.goal} this week · ${v.due}` : v.due;
+    const dot = look.color ? `<span class="tag" style="background:${esc(look.color)}"></span>` : '';
+    h += `<div class="row">${open}<div class="name">${dot}${look.emoji ? esc(look.emoji) + ' ' : ''}${esc(v.name)}</div><div class="due soft">${esc(when)}</div><div class="week">`;
     for (const [L, s] of v.week || []) {
       const style = s === 1 ? `background:${acc}` : s === 2 ? `background:none;border:2px solid ${acc}` : '';
       h += `<div class="wd soft"><div class="dot" style="${style}"></div>${esc(L)}</div>`;
     }
     h += `</div>${v.pending ? '</div>' : '</a>'}<div class="right">`;
     if (dueToday) h += `<button class="check" data-done="${i}" style="border-color:${acc};color:${acc}">Done</button>`;
-    h += `<div class="num" style="color:${acc}">${v.streak}</div><div class="lbl soft">DAY<br>STREAK</div></div></div>`;
+    else if (doneToday && !v.pending) h += `<button class="check undo soft" data-undo="${i}">Undo</button>`;
+    h += `<div class="num" style="color:${acc}">${v.streak}</div><div class="lbl soft">${v.goal ? 'WEEK' : 'DAY'}<br>STREAK</div></div></div>`;
   });
   h += `<a class="add soft" href="#/add">+ Add habit</a>`;
   return h;
 }
 
-export function habitForm(habit, index) {
+export const COLORS = ['#4CC99A', '#5AB8F0', '#8E7CF0', '#E064A8', '#F2BE3A', '#F7A04F', '#B9B2B7'];
+const REMIND = [[-1, 'Off'], [0, 'At the time'], [15, '15 min before'], [30, '30 min before'], [60, '1 h before'], [120, '2 h before']];
+
+export function habitForm(habit, index, look = {}, count = 0) {
   const edit = !!habit;
-  const name = habit?.name ?? '', t = hhmm(habit?.deadline ?? 20 * 60), days = habit?.days ?? 0x7F;
+  const name = habit?.name ?? '', t = hhmm(habit?.deadline ?? 20 * 60), days = habit?.days ?? 0x7F, goal = habit?.goal ?? 0;
   const L = 'MTWTFSS';
   let h = `${back}<h2>${edit ? 'Edit habit' : 'New habit'}</h2>
   <form id="habit" data-i="${edit ? index : -1}">
@@ -120,13 +129,44 @@ export function habitForm(habit, index) {
     const bit = (k + 1) % 7;
     h += `<input type="checkbox" id="d${bit}" name="d${bit}" ${days & (1 << bit) ? 'checked' : ''}><label for="d${bit}">${L[k]}</label>`;
   }
-  h += `</div></div><button>${edit ? 'Save' : 'Add habit'}</button></form>`;
-  if (edit) h += `<button id="del" class="del">Delete habit</button>`;
+  h += `</div><div class="pair"><span class="lab">How often</span><select name="goal">` +
+    [0, 1, 2, 3, 4, 5, 6].map(g => `<option value="${g}" ${g === goal ? 'selected' : ''}>${g ? `${g}× a week` : 'Every day picked'}</option>`).join('') +
+    `</select></div></div>
+    <div class="card"><div class="lab">Look</div><div class="pair"><span>Emoji</span><input name="emoji" maxlength="4" class="emoji" value="${esc(look.emoji ?? '')}" placeholder="🙂"></div>
+      <div class="colors">` + COLORS.map(c => `<input type="radio" name="color" id="c${c.slice(1)}" value="${c}" ${look.color === c ? 'checked' : ''}><label for="c${c.slice(1)}" style="background:${c}"></label>`).join('') +
+    `</div><div class="pair"><span>Reminder</span><select name="remind">` +
+    REMIND.map(([v, l]) => `<option value="${v}" ${(look.remind ?? 30) === v ? 'selected' : ''}>${l}</option>`).join('') +
+    `</select></div></div>
+    <button>${edit ? 'Save' : 'Add habit'}</button></form>`;
+  if (edit) {
+    h += `<div class="card"><a href="#/history/${index}" class="pair"><span>History</span><span class="soft">&rsaquo;</span></a>
+      <div class="pair"><span>Order</span><span><button type="button" class="mini" id="up" ${index ? '' : 'disabled'}>&uarr;</button><button type="button" class="mini" id="down" ${index < count - 1 ? '' : 'disabled'}>&darr;</button></span></div>
+      <button type="button" id="pause" class="ghost">${habit.paused ? 'Resume habit' : 'Pause habit'}</button>
+      <div class="tip soft">${habit.paused ? 'Paused · streak kept' : 'Going away? Pause keeps the streak'}</div></div>
+      <button id="del" class="del">Delete habit</button>`;
+  }
   return h;
 }
 
-export function settings(snap, invite = null) {
+// Calendar of the last weeks + numbers. days = sorted day numbers it was done.
+export function historyScreen(habit, days, today, weeks = 10) {
+  const done = new Set(days);
+  const monday = today - ((((today % 7) + 7 + 3) % 7));                  // day 0 was a Thursday
+  let h = `<div class="top"><a href="#/" class="soft back">&lsaquo; Marco</a></div><h2>${esc(habit.name)}</h2>
+    <div class="card stats"><div><b>${habit.streak}</b><span class="soft">now</span></div><div><b>${habit.best ?? habit.streak}</b><span class="soft">best</span></div>
+    <div><b>${days.filter(d => d > today - 30).length}</b><span class="soft">last 30 days</span></div></div><div class="card"><div class="cal">`;
+  h += 'MTWTFSS'.split('').map(L => `<div class="soft">${L}</div>`).join('');
+  for (let d = monday - (weeks - 1) * 7; d < monday + 7; d++) {
+    const cls = d > today ? 'future' : done.has(d) ? 'on' : '';
+    h += `<div class="c ${cls}" title="${new Date(d * 864e5).toISOString().slice(0, 10)}"></div>`;
+  }
+  return h + `</div></div>`;
+}
+
+export function settings(snap, invite = null, extra = {}) {
   const s = snap.state?.screen ?? { bright: 70, bed: 23 * 60, wake: 7 * 60 };
+  const { push = 'off', phoneTz = '', backups = null, note = '' } = extra;
+  const tz = snap.state?.tz || '';
   return `${back}<h2>Settings</h2>
   <div class="card"><div class="name">Screen</div>
     <div class="due soft">Dims when idle, sleeps at night</div>
@@ -138,8 +178,25 @@ export function settings(snap, invite = null) {
     <div class="due soft">Link another phone</div>
     ${invite ? `<div class="code big">${esc(invite)}</div><div class="due soft">Enter it on the other phone · 10 min</div>` : `<button id="inv">Get a code</button>`}
   </div>
+  <div class="card"><div class="name">Reminders</div>
+    <div class="due soft">${push === 'unsupported' ? 'Add Marco to your home screen first' : push === 'on' ? 'On for this phone · set per habit' : 'Phone alerts when a habit is due'}</div>
+    ${push === 'on' ? `<button id="push-test" class="ghost">Send a test</button><button id="push-off" class="ghost">Turn off</button>`
+      : push === 'unsupported' ? '' : `<button id="push-on">Turn on</button>`}
+  </div>
+  <div class="card"><div class="name">Time zone</div>
+    <div class="due soft">${esc(tz || 'Not set')}</div>
+    ${phoneTz && phoneTz !== tz ? `<button id="tz" class="ghost">Use ${esc(phoneTz)}</button>` : ''}
+  </div>
   <div class="card"><div class="name">Marco</div>
     <div class="due soft">${snap.online ? 'Online' : 'Offline'} &middot; seen ${esc(ago(snap.seenAt || snap.stateAt))}${snap.state?.v ? ` &middot; v${snap.state.v}` : ''}</div>
+    <button id="update" class="ghost">Check for update</button>
     <div class="due soft">No internet? Use <b>marco.local</b></div>
-  </div>`;
+  </div>
+  <div class="card"><div class="name">Restore</div>
+    <div class="due soft">Bring back habits and streaks from a daily backup</div>
+    ${backups === null ? `<button id="backups" class="ghost">Show backups</button>`
+      : backups.length ? backups.map((b, k) => `<div class="pair"><span>${esc(b.day)} · ${b.state.habits?.length ?? 0} habits</span><button class="mini" data-restore="${k}">Restore</button></div>`).join('')
+      : `<div class="due soft">No backups yet</div>`}
+  </div>
+  ${note ? `<div class="status">${esc(note)}</div>` : ''}`;
 }

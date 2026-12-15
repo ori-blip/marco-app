@@ -6,14 +6,25 @@
 //   await data.pair(code)              -> device id, or null if the code is wrong / expired
 //   await data.invite(deviceId)        -> a 6-digit code for linking another phone
 //   data.watch(deviceId, onChange)     -> stop()   calls onChange(snapshot) whenever anything changes
-//   await data.send(deviceId, kind, args)   kinds: add, edit, delete, done, settings
+//   await data.send(deviceId, kind, args)   kinds: add, edit, delete, done, undo, move, pause, settings, tz,
+//                                       restore, update. Works offline: waits on the phone and goes out later.
+//   data.ref(habit, i)                 -> {uid, i, match}  how a command names a habit
+//   await data.setLook(deviceId, uid, {color, emoji, remind})   colour, emoji, reminder minutes (-1 = off)
+//   await data.history(deviceId, uid, days)  -> [day numbers it was done] (days since 1970, Marco's date)
+//   await data.backups()               -> [{device_id, day, state}] newest first, all linked Marcos
+//   data.restoreArgs(backup)           -> args for send('restore', ...)
+//   data.tzArgs()                      -> args for send('tz', ...) from this phone's time zone
+//   data.push.supported() / .enabled() / await .enable(deviceId) / await .disable() / await .test()
 //
-// snapshot = { state, confirmed, stateAt, seenAt, online, pending: [{id, kind, args}], failed: [{kind, result}] }
+// snapshot = { state, confirmed, stateAt, seenAt, online, pending: [{id, kind, args}], failed: [{kind, result}],
+//              looks: {uid: {color, emoji, remind}}, queued }   queued = changes waiting for internet
 //   state = what to SHOW: Marco's last state with the app's not-yet-applied changes already applied
 //           (so a tap shows instantly). Items still on their way have  pending: true.
 //   confirmed = exactly what Marco last sent (see pet/sync.cpp build_state):
 //   { v, hero:{title,sub,mood}, done, total,
-//     habits:[{name, deadline, days, due, mood, streak, week:[["M",1],...]}],
+//     today, tz,
+//     habits:[{uid, name, deadline, days, goal, paused, wdone, due, mood, streak, best, week:[["M",1],...],
+//              raw:{streak, last, hist, anchor, met}}],
 //     screen:{bright, bed, wake} }
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/+esm';
 
@@ -59,19 +70,150 @@ export async function invite(deviceId) {
 
 let watcher = null;    // the live view, so send() can show a change before the cloud even answers
 
-export async function send(deviceId, kind, args) {
-  const local = { id: 'local-' + Math.random(), kind, args };
-  watcher?.addLocal(local);
-  try {
-    const { data: { session } } = await db.auth.getSession();
-    const { error } = await db.from('commands').insert({ device_id: deviceId, kind, args, created_by: session.user.id });
-    if (error) throw error;
-  } catch (e) { watcher?.dropLocal(local); throw e; }
+export const ref = (h, i) => (h.uid ? { uid: h.uid, i, match: h.name } : { i, match: h.name });
+
+// ---- Outbox: changes made without internet wait here (saved on the phone) and go out when it's back ----
+const OUTBOX = 'marco-outbox';
+const outbox = () => JSON.parse(localStorage.getItem(OUTBOX) || '[]');
+const saveOutbox = list => localStorage.setItem(OUTBOX, JSON.stringify(list));
+const isNetErr = e => !navigator.onLine || /fetch|network|load failed|timed? ?out/i.test(String(e?.message ?? e));
+
+async function insert(c) {
+  const { data: { session } } = await db.auth.getSession();
+  const { error } = await db.from('commands').insert({ device_id: c.device, kind: c.kind, args: c.args, created_by: session.user.id });
+  if (error) throw error;
 }
+
+let flushing = false;
+async function flush() {
+  if (flushing || !outbox().length) return;
+  flushing = true;
+  try {
+    for (const c of outbox()) {
+      try { await insert(c); watcher?.sent(c.id); }
+      catch (e) { if (isNetErr(e)) break; console.warn('dropped change', c, e); }   // refused for good: drop it
+      saveOutbox(outbox().filter(x => x.id !== c.id));
+    }
+  } finally { flushing = false; watcher?.refresh(); }
+}
+addEventListener('online', flush);
+setInterval(flush, 15_000);
+
+export async function send(deviceId, kind, args = {}) {
+  const local = { id: 'local-' + Math.random(), device: deviceId, kind, args, at: Date.now() };
+  watcher?.addLocal(local);
+  if (outbox().length) { saveOutbox([...outbox(), local]); return flush(); }    // keep the order
+  try { await insert(local); }
+  catch (e) {
+    if (isNetErr(e)) { saveOutbox([...outbox(), local]); watcher?.refresh(); return; }
+    watcher?.dropLocal(local); throw e;
+  }
+}
+
+// ---- Colours, emoji, reminder time (the app's own; Marco doesn't need them) ----
+export async function setLook(deviceId, uid, look) {
+  watcher?.setLook(uid, look);
+  const { error } = await db.from('habit_meta')
+    .upsert({ device_id: deviceId, uid, ...look, updated_at: new Date().toISOString() });
+  if (error) throw error;
+}
+
+// ---- History ----
+export async function history(deviceId, uid, days = 120) {
+  const st = watcher?.state();
+  const today = st?.today ?? Math.floor(Date.now() / 864e5);
+  const { data, error } = await db.from('checkins').select('day')
+    .eq('device_id', deviceId).eq('uid', uid).gte('day', today - days).order('day');
+  if (error) throw error;
+  return data.map(r => r.day);
+}
+
+// ---- Backups and restore ----
+export async function backups() {
+  const { data, error } = await db.from('backups').select('device_id, day, state').order('day', { ascending: false }).limit(60);
+  if (error) throw error;
+  return data;
+}
+export function restoreArgs(b) {
+  const habits = (b.state.habits || []).map(h => ({
+    uid: h.uid, name: h.name, deadline: h.deadline, days: h.days, goal: h.goal || 0, paused: !!h.paused,
+    best: h.best ?? h.streak, streak: h.streak, raw: h.raw,
+  }));
+  return { habits, screen: b.state.screen };
+}
+
+// ---- Time zone: turn this phone's zone into the rule Marco's clock understands ----
+function offsetMin(tz, ms) {                       // minutes ahead of UTC at that moment
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23',
+    year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric' })
+    .formatToParts(new Date(ms)).map(x => [x.type, x.value]));
+  return Math.round((Date.UTC(+p.year, p.month - 1, +p.day, +p.hour, +p.minute) - Math.floor(ms / 6e4) * 6e4) / 6e4);
+}
+export function tzArgs(tz = Intl.DateTimeFormat().resolvedOptions().timeZone) {
+  const y = new Date().getUTCFullYear(), H = 36e5;
+  const start = Date.UTC(y, 0, 1), changes = [];
+  let prev = offsetMin(tz, start);
+  for (let t = start + H; t < Date.UTC(y + 1, 0, 1); t += H) {
+    const o = offsetMin(tz, t);
+    if (o !== prev) {
+      let lo = t - H, hi = t;                      // find the exact minute
+      while (hi - lo > 6e4) { const mid = lo + Math.floor((hi - lo) / 12e4) * 6e4; if (offsetMin(tz, mid) === prev) lo = mid; else hi = mid; }
+      changes.push({ at: hi, from: prev, to: o });
+      prev = o;
+    }
+  }
+  const hm = m => { const a = Math.abs(m); return `${Math.floor(a / 60)}${a % 60 ? ':' + String(a % 60).padStart(2, '0') : ''}`; };
+  const posix = m => (m > 0 ? '-' : '') + hm(m);  // POSIX counts west as positive
+  if (changes.length !== 2) return { rule: `STD${posix(offsetMin(tz, Date.now()))}`, name: tz };
+  const on = changes.find(c => c.to > c.from), off = changes.find(c => c.to < c.from);
+  const std = off.to, dst = on.to;
+  const when = (c, localOff) => {                   // Mm.w.d/time, in local time before the change
+    const d = new Date(c.at + localOff * 6e4);
+    const day = d.getUTCDate(), dim = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate();
+    const w = day + 7 > dim ? 5 : Math.ceil(day / 7);
+    const mins = d.getUTCHours() * 60 + d.getUTCMinutes();
+    return `M${d.getUTCMonth() + 1}.${w}.${d.getUTCDay()}${mins === 120 ? '' : '/' + hm(mins)}`;
+  };
+  return { rule: `STD${posix(std)}DST${dst - std === 60 ? '' : posix(dst)},${when(on, std)},${when(off, dst)}`, name: tz };
+}
+
+// ---- Phone reminders (web push) ----
+const FN = `${SUPABASE_URL}/functions/v1/reminders`;
+const b64 = s => { const p = '='.repeat((4 - s.length % 4) % 4); const r = atob((s + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(r, c => c.charCodeAt(0)); };
+async function swReg() { return navigator.serviceWorker?.ready; }
+export const push = {
+  supported: () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window,
+  async enabled() { const r = await swReg(); return !!(await r?.pushManager.getSubscription()) && Notification.permission === 'granted'; },
+  async enable(deviceId) {
+    if ((await Notification.requestPermission()) !== 'granted') throw new Error('Notifications are blocked in settings');
+    const r = await swReg();
+    const { key } = await (await fetch(FN, { headers: { apikey: SUPABASE_KEY } })).json();
+    let sub = await r.pushManager.getSubscription();
+    if (!sub) sub = await r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64(key) });
+    const j = sub.toJSON();
+    const { data: { session } } = await db.auth.getSession();
+    const { error } = await db.from('push_subs').upsert({ endpoint: j.endpoint, device_id: deviceId, user_id: session.user.id, p256dh: j.keys.p256dh, auth: j.keys.auth });
+    if (error) throw error;
+  },
+  async disable() {
+    const r = await swReg(), sub = await r?.pushManager.getSubscription();
+    if (!sub) return;
+    await db.from('push_subs').delete().eq('endpoint', sub.endpoint);
+    await sub.unsubscribe();
+  },
+  async test() {
+    const r = await swReg(), sub = await r?.pushManager.getSubscription();
+    if (!sub) return;
+    await fetch(FN, { method: 'POST', headers: { apikey: SUPABASE_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ test: sub.endpoint }) });
+  },
+};
 
 // ---- Show app changes right away (Marco confirms them a few seconds later) ----
 const fmtDue = m => { const h = Math.floor(m / 60), mm = m % 60, h12 = h % 12 || 12; return `by ${h12}${mm ? ':' + String(mm).padStart(2, '0') : ''} ${h < 12 ? 'AM' : 'PM'}`; };
-const findHabit = (list, a) => { const h = list[a.i]; return h && h.name === a.match ? a.i : list.findIndex(x => x.name === a.match); };
+const findHabit = (list, a) => {
+  if (a.uid) { const k = list.findIndex(x => x.uid === a.uid); if (k >= 0) return k; }
+  const h = list[a.i]; return h && h.name === a.match ? a.i : list.findIndex(x => x.name === a.match);
+};
 
 function applyPending(confirmed, pending) {
   if (!confirmed || !pending.length) return confirmed;
@@ -84,11 +226,29 @@ function applyPending(confirmed, pending) {
       const today = (h.week || []).find(w => w[1] === 2);
       if (!today) continue;                                  // not due today / already done
       today[1] = 1; h.mood = 5; h.streak += 1; h.pending = true; st.done += 1;
+      h.raw = { ...h.raw, last: st.today };
       if (st.done >= st.total) st.hero = { title: 'All done today', sub: 'Marco is happy', mood: 5 };
+    } else if (kind === 'undo' && i >= 0) {
+      const h = st.habits[i];
+      if (h.raw?.last !== st.today) continue;
+      const L = 'MTWTFSS'[((st.today % 7) + 7 + 3) % 7];       // today's letter (day 0 was a Thursday)
+      const w = (h.week || []).filter(x => x[0] === L && x[1] === 1).pop();
+      if (w) w[1] = 2;
+      h.raw = { ...h.raw, last: -1 }; h.streak = Math.max(0, h.streak - 1); h.mood = 0; h.pending = true;
+      st.done = Math.max(0, st.done - 1);
+    } else if (kind === 'move' && i >= 0) {
+      const [h] = st.habits.splice(i, 1); st.habits.splice(Math.min(a.to, st.habits.length), 0, h);
+    } else if (kind === 'pause' && i >= 0) {
+      Object.assign(st.habits[i], { paused: !!a.on, mood: 0, pending: true });
+    } else if (kind === 'tz') {
+      st.tz = a.name;
+    } else if (kind === 'restore') {
+      st.habits = a.habits.map(h => ({ ...h, due: fmtDue(h.deadline), mood: 0, week: [], pending: true }));
     } else if (kind === 'add') {
-      st.habits.push({ name: a.name, deadline: a.deadline, days: a.days, due: fmtDue(a.deadline), mood: 0, streak: 0, week: [], pending: true });
+      st.habits.push({ uid: a.uid, name: a.name, deadline: a.deadline, days: a.days, goal: a.goal || 0, due: fmtDue(a.deadline), mood: 0, streak: 0, week: [], pending: true });
     } else if (kind === 'edit' && i >= 0) {
-      Object.assign(st.habits[i], { name: a.name, deadline: a.deadline, days: a.days, due: fmtDue(a.deadline), pending: true });
+      Object.assign(st.habits[i], { name: a.name, deadline: a.deadline, days: a.days, due: fmtDue(a.deadline), pending: true },
+        a.goal !== undefined ? { goal: a.goal } : {});
     } else if (kind === 'delete' && i >= 0) {
       st.habits.splice(i, 1);
     } else if (kind === 'settings') {
@@ -100,23 +260,27 @@ function applyPending(confirmed, pending) {
 
 // Live view of one Marco: his last state + app changes he hasn't applied yet.
 export function watch(deviceId, onChange) {
-  let snap = { state: null, confirmed: null, stateAt: null, seenAt: null, online: false, pending: [], failed: [] };
-  let stopped = false, locals = [], loaded = [];
+  let snap = { state: null, confirmed: null, stateAt: null, seenAt: null, online: false, pending: [], failed: [], looks: {}, queued: 0 };
+  let stopped = false, loaded = [];
+  let locals = outbox().filter(c => c.device === deviceId);     // waiting for internet since last time
   const emit = () => {
     const seen = Math.max(Date.parse(snap.seenAt || 0) || 0, Date.parse(snap.stateAt || 0) || 0);
     snap.online = Date.now() - seen < 90_000;
     snap.pending = [...loaded, ...locals];
+    snap.queued = outbox().filter(c => c.device === deviceId).length;
     snap.state = applyPending(snap.confirmed, snap.pending);
     if (!stopped) onChange({ ...snap });
   };
 
   async function load() {
     const since = new Date(Date.now() - 60_000).toISOString();
-    const [dev, cmds] = await Promise.all([
+    const [dev, looks, cmds] = await Promise.all([
       db.from('devices').select('state, state_at, seen_at').eq('id', deviceId).maybeSingle(),
+      db.from('habit_meta').select('uid, color, emoji, remind').eq('device_id', deviceId),
       db.from('commands').select('id, kind, args, done_at, result')
         .eq('device_id', deviceId).or(`done_at.is.null,done_at.gt.${since}`).order('id'),
     ]);
+    if (looks.data) snap.looks = Object.fromEntries(looks.data.map(r => [Number(r.uid), { color: r.color, emoji: r.emoji, remind: r.remind }]));
     if (dev.data) { snap.confirmed = dev.data.state; snap.stateAt = dev.data.state_at; snap.seenAt = dev.data.seen_at; }
     if (cmds.data) {
       loaded = cmds.data.filter(c => !c.done_at);
@@ -124,7 +288,9 @@ export function watch(deviceId, onChange) {
       // A local change is now in the cloud's list (or already applied): stop showing our own copy.
       const key = a => JSON.stringify(a, Object.keys(a || {}).sort());       // the cloud may reorder keys
       const same = (l, c) => c.kind === l.kind && key(c.args) === key(l.args);
-      locals = locals.filter(l => !cmds.data.some(c => same(l, c)));
+      const waiting = new Set(outbox().map(c => c.id));
+      // (and never show a sent change as on its way for more than 90 s: Marco's reply would have come by then)
+      locals = locals.filter(l => waiting.has(l.id) || (!cmds.data.some(c => same(l, c)) && Date.now() - (l.sentAt ?? l.at ?? 0) < 90_000));
     }
     emit();
   }
@@ -132,16 +298,23 @@ export function watch(deviceId, onChange) {
   const ch = db.channel('marco-' + deviceId)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'devices', filter: `id=eq.${deviceId}` }, load)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'commands', filter: `device_id=eq.${deviceId}` }, load)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'habit_meta', filter: `device_id=eq.${deviceId}` }, load)
     .subscribe();
 
   watcher = {
     addLocal(c) { locals.push(c); emit(); },
     dropLocal(c) { locals = locals.filter(l => l !== c); emit(); },
+    setLook(uid, look) { snap.looks = { ...snap.looks, [uid]: { ...snap.looks[uid], ...look } }; emit(); },
+    refresh() { load().catch(() => emit()); },
+    sent(id) { for (const l of locals) if (l.id === id) l.sentAt = Date.now(); },
+    state: () => snap.confirmed,
   };
-  load();
-  const poll = setInterval(load, 15_000);                 // backup in case the live connection drops
+  const safeLoad = () => load().catch(() => emit());        // offline: keep showing what we know
+  safeLoad();
+  flush();
+  const poll = setInterval(safeLoad, 15_000);                 // backup in case the live connection drops
   const tick = setInterval(emit, 10_000);                 // keep "last seen" fresh
-  const onVisible = () => { if (document.visibilityState === 'visible') load(); };
+  const onVisible = () => { if (document.visibilityState === 'visible') safeLoad(); };
   document.addEventListener('visibilitychange', onVisible);
 
   return function stop() {

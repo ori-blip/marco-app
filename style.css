@@ -48,3 +48,22 @@ input[type=time] { color-scheme: dark; margin: 0; width: auto; padding: 10px 12p
 .code { text-align: center; font-size: 28px; letter-spacing: 8px; font-weight: 800 }
 .code.big { font-size: 40px; margin-top: 14px }
 .err { color: #FF6B5E; margin-top: 10px; font-size: 14px }
+/* v2 controls (functional shell; the design session restyles these) */
+.ghost { background: #2A1F29; color: #F6EEF3; font-weight: 600; margin-top: 10px }
+.mini { width: auto; padding: 8px 14px; margin: 0 0 0 8px; font-size: 14px }
+.check.undo { background: none; border: 1px solid rgba(246,238,243,.3); color: inherit }
+.pair select { width: auto; margin: 0; padding: 10px 12px }
+.pair a, a.pair { color: inherit; text-decoration: none }
+.emoji { width: 70px; margin: 0; text-align: center }
+.tag { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 8px; vertical-align: middle }
+.colors { display: flex; gap: 10px; margin-top: 14px }
+.colors input { display: none }
+.colors label { width: 30px; height: 30px; border-radius: 50%; border: 3px solid transparent }
+.colors input:checked + label { border-color: #F6EEF3 }
+.stats { display: flex; justify-content: space-around; text-align: center }
+.stats b { display: block; font-size: 28px }
+.stats span { font-size: 13px }
+.cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; text-align: center; font-size: 12px }
+.cal .c { aspect-ratio: 1; border-radius: 6px; background: #2A1F29 }
+.cal .c.on { background: #4CC99A }
+.cal .c.future { opacity: .25 }
