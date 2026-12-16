@@ -569,3 +569,7 @@ display: flex; flex-direction: column; align-items: center; justify-content: cen
 /* One-time swipe hint (marco.tip.swipe): the snack bar's shape, one quiet line + "Tap to close" */
 .snack.tip1 { font-size: 14px; font-weight: 500; color: rgba(246,238,243,.75); gap: 12px; white-space: nowrap; cursor: pointer }
 .snack.tip1 i { font-style: normal; font-size: 13px; font-weight: 600; color: rgba(246,238,243,.6) }
+
+/* One quiet error line under the hero (Marco couldn't do a change); leaves by itself after 8 s */
+.status.err1 { text-align: center; color: rgba(246,238,243,.75); animation: errin .25s ease-out }
+@keyframes errin { from { opacity: 0 } }

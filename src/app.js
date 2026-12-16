@@ -402,8 +402,27 @@ function trackWait() {
   waitTimers = [setTimeout(again, 3000), setTimeout(again, 30000)];
 }
 
+// Marco's answers: a real failure shows one quiet line on Home for 8 s (or until the next change); "up to date"
+// is only a short note in Settings. Answers older than 15 s (e.g. on opening the app) are never shown.
+const seenRes = new Set();
+let errTimer = 0;
+function clearErr() { if (!mode.err) return; mode.err = ''; clearTimeout(errTimer); if ((location.hash || '#/').match(/^#\/?$|^#\/h\//)) route(); }
+function readResults(s) {
+  for (const f of s.failed || []) {
+    if (f.id == null || seenRes.has(f.id)) continue;
+    seenRes.add(f.id);
+    if (Date.now() - new Date(f.done_at).getTime() > 15000) continue;
+    if (f.kind === 'update' && f.result === 'up to date') { if (location.hash === '#/settings') note('Marco is up to date'); continue; }
+    const t = ui.failText(f);
+    if (!t) continue;
+    mode.err = t; clearTimeout(errTimer);
+    errTimer = setTimeout(() => { mode.err = ''; const h = location.hash || '#/'; if (h === '#/' || h === '#' || h.startsWith('#/h/')) route(); }, 8000);
+  }
+}
+
 function onSnapshot(s) {
   snap = s; dirty = true;
+  readResults(s);
   trackWait();
   localStorage.setItem('marco-snap', JSON.stringify(s));
   if (fr) {                                         // first run: only "Say hi" listens (the side button counts up)
@@ -432,6 +451,7 @@ function useDevice(id) {
 }
 
 async function send(kind, args) {
+  clearErr();                                       // acting again clears the last error line
   try { await data.send(deviceId, kind, args); }
   catch (e) { alert("Can't reach the cloud: " + e.message); }
 }

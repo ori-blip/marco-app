@@ -43,6 +43,22 @@ function ago(iso) {
   return `${Math.round(s / 86400)} days ago`;
 }
 
+// What Marco answers to a change (pet/sync.cpp), in plain words. '' = a quiet success (nothing to show):
+// "up to date", "not now" (moods show while busy), already done / already undone / already back.
+const SILENT = ['up to date', 'not now', 'already there', 'not due today or already done', 'not due yesterday or already done',
+  'not done today', 'not done yesterday'];
+const DOING = { done: 'mark it done', undo: 'undo it', add: 'add the habit', edit: 'save the habit', delete: 'delete the habit',
+  move: 'move the habit', pause: 'pause the habit', pause_all: 'turn on vacation', put: 'put it back', restore: 'restore the backup',
+  tz: 'change the time zone', settings: 'save the settings', update: 'check for an update', demo: 'show the moods' };
+export function failText(f) {
+  const r = String(f?.result ?? ''), what = DOING[f?.kind] || 'do that';
+  if (!r || r === 'ok' || SILENT.includes(r)) return '';
+  if (r === 'habit not found') return "That habit isn't on Marco anymore";
+  if (r === 'only today or yesterday') return 'Only today or yesterday can change';
+  if (r === 'unknown') return 'Marco needs an update for that';
+  return `Couldn't ${what}. Try again`;                     // could not add / save / move, bad args, nothing to restore…
+}
+
 function statusLine(snap) {
   if (snap.queued) return `No internet · ${snap.queued} change${snap.queued > 1 ? 's' : ''} waiting`;
   if (!snap.state) return 'Waiting for Marco...';
@@ -264,7 +280,7 @@ export function home(snap, view, openUid = null, mode = {}) {
     const sub = perfect ? '' : next ? `<span style="color:${ACCENT[mood]}">${esc(next.due)}</span>` : '';
     h += `<div class="cbar" aria-hidden="true" style="--top:${top}"><div class="cb-in"><div class="cb-orb" style="background:radial-gradient(circle at 35% 30%, ${ORB_LIGHT[mood]}, ${ORB_DARK[mood]} 75%)">${face(mood, .24)}</div><div class="cb-t"><b>${esc(t)}</b>${sub}</div>${gear}</div></div>`;
   }
-  for (const f of snap.failed.slice(-2)) h += `<div class="status off">Marco: ${esc(f.result)}</div>`;
+  if (mode.err) h += `<div class="status off err1" role="status">${esc(mode.err)}</div>`;   // one quiet line, gone after 8 s
 
   const PLUS = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="rgba(246,238,243,.85)" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>`;
   const SEL = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="rgba(246,238,243,.85)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 17 2 2 4-4"/><path d="m3 7 2 2 4-4"/><path d="M13 6h8"/><path d="M13 12h8"/><path d="M13 18h8"/></svg>`;
