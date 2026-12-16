@@ -278,7 +278,7 @@ function bindFr(q) {
     }
     frNext();
   });
-  q('#frQuiet')?.addEventListener('click', () => { if (fr === 'link') { frO.help = true; route(); } else frNext(); });
+  q('#frQuiet')?.addEventListener('click', () => { if (fr === 'link') { frO.help = true; route(); } else if (fr === 'hi' && frO.hiOk) location.hash = '#/moods'; else frNext(); });
   const inp = q('#frCode');
   inp?.addEventListener('input', () => {
     const v = inp.value.replace(/\D/g, '').slice(0, 6); inp.value = v;
@@ -304,12 +304,27 @@ function bindFr(q) {
 }
 
 let buddyAt = 0, buddyGot = false;
+// Meet Marco's moods: ask Marco to play them ('demo') and play the same ~3 s steps here, so it works even if he's slow.
+let moodAt = -1, moodSent = false, moodTimer = 0;
+function routeMoods() {
+  if (moodAt < 0) {
+    moodAt = 0; moodSent = false;
+    if (deviceId) data.send(deviceId, 'demo').then(() => { moodSent = true; if (location.hash === '#/moods') route(); }).catch(e => console.warn('demo', e));
+  }
+  clearTimeout(moodTimer);
+  if (moodAt < ui.MOODS.length) moodTimer = setTimeout(() => { moodAt++; route(); }, ui.MOOD_MS);
+  render(ui.moods(moodAt, moodSent), 'moods');
+}
+function stopMoods() { clearTimeout(moodTimer); moodAt = -1; }
 function route() {
   const h = location.hash || '#/';
+  if (h === '#/moods') return routeMoods();
+  stopMoods();
   if (fr || !deviceId) return routeFr();
   const habits = snap.state?.habits ?? [];
   openUid = h.startsWith('#/h/') ? +h.slice(4) : null;   // #/h/<uid> = that card is open (back button closes it)
   if (!(h === '#/' || h === '#' || h.startsWith('#/h/'))) hideSnack();
+  if (tipBar && !(h === '#/' || h === '#')) tipClose();
   if (h.startsWith('#/edit/')) {
     const i = +h.slice(7), habit = habits[i];
     return habit ? render(ui.habitForm(habit, i, snap.looks?.[habit.uid], habits.length), 'edit' + i) : (location.hash = '#/');
@@ -325,6 +340,37 @@ function route() {
   dirty = false;
   render(ui.home(snap, view, openUid, { ...mode, ...homeMotion(view), sheetStill: still, waitMs: pendingSince ? Date.now() - pendingSince : 0 }), 'home');
   shown.open = openUid;
+  if (openUid == null && !mode.select && view.habits.length) swipeTip();
+}
+
+// One-time hint (Ori, from Bowerbird's grade tip): the first card slides open by itself to show Delete, then back,
+// with a small tip bar. Purely visual (Delete does nothing meanwhile). Never again once shown, or once he swipes himself.
+const TIP_KEY = 'marco.tip.swipe';
+let tipTimer = 0, tipBar = null, peeking = false;
+function swipeTip() {
+  if (tipTimer || tipBar || localStorage.getItem(TIP_KEY)) return;
+  tipTimer = setTimeout(() => {
+    const h = location.hash || '#/', slot = root.querySelector('.grid .slot');
+    if (!(h === '#/' || h === '#') || mode.select || !slot || swOpen || dragging || localStorage.getItem(TIP_KEY)) { tipTimer = 0; return; }
+    localStorage.setItem(TIP_KEY, new Date().toISOString());
+    tipBar = document.createElement('div'); tipBar.className = 'snack tip1'; tipBar.setAttribute('role', 'status');
+    tipBar.innerHTML = '<span>Swipe a habit left to delete it</span><i>Tap to close</i>';
+    tipBar.addEventListener('click', tipClose); document.body.append(tipBar);
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const card = slot.querySelector('.hc'), bg = slot.querySelector('.swipe-bg'), T = 2400;   // 0.5 s out, 1.2 s hold, 0.7 s back
+    const ease = { duration: T, easing: 'linear' };
+    peeking = true;
+    slot.animate([{ clipPath: 'inset(0 round 22px)' }, { clipPath: 'inset(0 round 22px)' }], ease);
+    card.animate([{ transform: 'none', easing: 'cubic-bezier(.3,.7,.3,1)' }, { transform: `translateX(${-SW}px)`, offset: .21 },
+      { transform: `translateX(${-SW}px)`, offset: .71, easing: 'cubic-bezier(.5,0,.3,1)' }, { transform: 'none' }], ease);
+    bg.animate([{ opacity: 0 }, { opacity: 0, offset: .1 }, { opacity: 1, offset: .2 }, { opacity: 1, offset: .71 }, { opacity: 0, offset: .76 }, { opacity: 0 }], ease)
+      .finished.then(() => { peeking = false; }, () => { peeking = false; });
+  }, 1000);
+}
+function tipClose() {
+  if (!tipBar) return;
+  localStorage.setItem(TIP_KEY, localStorage.getItem(TIP_KEY) || new Date().toISOString());
+  const b = tipBar; tipBar = null; b.classList.add('out'); setTimeout(() => b.remove(), 200);
 }
 
 // Motion cues for the home screen: which cards were just checked in (ring fills), and the
@@ -505,6 +551,7 @@ function swipe(card) {
     if (dx < -SW / 2) {
       card.style.transition = 'transform .2s ease'; card.style.transform = `translateX(${-SW}px)`;
       bg.style.opacity = 1; bg.tabIndex = 0; swOpen = slot;
+      localStorage.setItem(TIP_KEY, localStorage.getItem(TIP_KEY) || new Date().toISOString()); tipClose();
     } else swClose(slot);
   };
   card.addEventListener('pointerup', end);
@@ -529,6 +576,7 @@ function bind(scope = root) {
   if (scope === root) swOpen = null;
   scope.querySelectorAll('[data-swdel]').forEach(b => b.addEventListener('click', e => {
     e.stopPropagation();
+    if (peeking) return;                                          // the one-time hint's peek is only a picture
     const slot = b.parentElement; swOpen = null;
     slot.classList.add('gone');
     setTimeout(() => remove([+b.dataset.swdel]), 200);
@@ -655,6 +703,10 @@ function bind(scope = root) {
   }
   const leave = () => { history.length > 1 ? history.back() : (location.hash = '#/settings'); };
   q('#bX')?.addEventListener('click', leave);
+  q('#moods')?.addEventListener('click', () => { location.hash = '#/moods'; });
+  q('#mX')?.addEventListener('click', leave);
+  q('#mDone')?.addEventListener('click', leave);
+  q('#mAgain')?.addEventListener('click', () => { stopMoods(); route(); });
   q('#bDone')?.addEventListener('click', leave);
   // Vacation: pause every habit at once (streaks are kept); turning it off resumes the ones it paused.
   q('#vac')?.addEventListener('click', async () => {

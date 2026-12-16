@@ -461,6 +461,7 @@ export function settings(snap, invite = null, extra = {}) {
       ${phoneTz && tz && phoneTz !== tz ? `<button type="button" class="r3" id="tz">${S_GLOBE}<div class="tx"><b>Phone is on <em>${city(phoneTz)}</em> time</b><small>Tap to use it for Marco too</small></div></button>` : ''}
     </div>
     <div class="foot3"><div class="quiet"><button type="button" id="update" class="lnk">Update Marco</button><span>·</span><button type="button" id="backups" class="lnk">Restore a backup</button></div>
+      <div class="quiet"><button type="button" id="moods" class="lnk">Meet Marco's moods</button></div>
       <div class="tiny">No internet? Open <b>marco.local</b></div></div>
   </div>`;
 }
@@ -510,6 +511,20 @@ export function buddyFoot(at) {
     ? `<button type="button" class="go nx" id="bNext">Next</button><div class="quiet">&nbsp;</div>`
     : `<button type="button" class="go" id="bWant">I want this</button><div class="quiet"><button type="button" class="lnk" id="bLater">Maybe later</button></div>`;
 }
+// ---- Meet Marco's moods (Ori, 2026-12-15): Marco plays every mood ~3 s each ('demo'); the app mirrors it here. ----
+// Same frame as the Buddy teaser: ✕ + dots at the top, Marco's screen + mood name + when centred, one button at the bottom.
+export const MOODS = [['Calm', 'Nothing due yet'], ['Waiting', 'A habit is due'], ['Restless', '30 min late'],
+  ['Grumpy', 'Over an hour late'], ['Misses you', 'Way overdue'], ['Proud', 'Every habit done']];
+export const MOOD_MS = 3000;
+export function moods(at = 0, sent = false) {
+  const m = Math.min(at, MOODS.length - 1), wash = ORB_DARK[m], top = mixHex(wash, BASE, .24), end = at >= MOODS.length;
+  return `<div class="wash" data-top="${top}" style="--mood:${wash};--top:${top}"></div><div class="bd mo">
+    <div class="bd-top"><button type="button" class="ib" id="mX" aria-label="Close">${B_X}</button><div class="prog">${MOODS.map((_, j) => `<i class="${j === m ? 'on' : ''}"></i>`).join('')}</div></div>
+    <div class="trk"><section class="sl"><div class="art"><div class="dev2">${marco(m, 0, 0)}${m === 5 ? burst() : ''}</div></div><i class="gp2"></i>
+      <h2>${MOODS[m][0]}</h2><p style="color:${ACCENT[m]}">${MOODS[m][1]}</p><div class="cap">${sent ? 'Marco is showing it too' : '&nbsp;'}</div></section></div>
+    <div class="bd-foot"><button type="button" class="go${end ? '' : ' nx'}" id="mDone">${end ? 'Done' : 'Skip'}</button><div class="quiet">${end ? '<button type="button" class="lnk" id="mAgain">Play again</button>' : '&nbsp;'}</div></div></div>`;
+}
+
 export function buddy(at = 0, got = false) {
   const wash = got ? '#2E6B57' : '#3A3340', top = mixHex(wash, BASE, .24);
   const head = `<div class="wash" data-top="${top}" style="--mood:${wash};--top:${top}"></div>`;
@@ -559,7 +574,7 @@ export function firstRun(step, o = {}) {
   if (step === 'hi') return wrap(undefined, `<div class="devs"><div class="face">${marco(o.hiOk ? 5 : 0, 0, 0)}</div><div class="btnx"></div>${o.hiOk ? '' : '<div class="ring"></div>'}</div><i class="gp2"></i>
     <h2>Say hi to Marco</h2><p>Press the <b>button on his side</b>. He reacts a little differently each time.</p>
     ${o.hiOk ? '<div class="wait3 ok">✓ Marco says hi back</div>' : '<div class="wait3"><i></i>Waiting for a hello…</div>'}`,
-    o.hiOk ? frFoot('Continue') : frFoot('', 'Skip'));
+    o.hiOk ? frFoot('Continue', 'See all his moods') : frFoot('', 'Skip'));
   if (step === 'install') {
     const icon = `<div class="appic">${face(5, .9)}</div><div class="appnm">Marco</div><i class="gp2"></i>`;
     if (o.platform === 'ios') return wrap(undefined, `${icon}<h2>Add me to your<br>home screen</h2>

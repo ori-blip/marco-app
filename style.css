@@ -565,3 +565,7 @@ display: flex; flex-direction: column; align-items: center; justify-content: cen
 .bd .o-b .habit .ic { width: 30px; height: 30px; border-radius: 50%; background: #4CC99A; display: flex; align-items: center; justify-content: center } .bd .o-b .habit .ic svg { width: 16px; height: 16px }
 .bd .o-b .habit b { color: #F6EEF3; font-weight: 600 }
 .bd .o-b .join { margin-left: auto; height: 32px; padding: 0 16px; border-radius: 16px; background: #F6EEF3; color: #120B11; font-size: 14px; font-weight: 700; display: flex; align-items: center }
+
+/* One-time swipe hint (marco.tip.swipe): the snack bar's shape, one quiet line + "Tap to close" */
+.snack.tip1 { font-size: 14px; font-weight: 500; color: rgba(246,238,243,.75); gap: 12px; white-space: nowrap; cursor: pointer }
+.snack.tip1 i { font-style: normal; font-size: 13px; font-weight: 600; color: rgba(246,238,243,.6) }
