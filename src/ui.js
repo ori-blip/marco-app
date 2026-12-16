@@ -323,7 +323,7 @@ function openCard(c) {
   const dim = new Date(Date.UTC(yy, mm, 0)).getUTCDate();
   let cal = 'MTWTFSS'.split('').map(L => `<b>${L}</b>`).join('') + '<i class="e"></i>'.repeat(lead + (+first.date.slice(8) - 1));
   // Log yesterday (Ori, 2026-12-15): only yesterday's dot can be tapped (done <-> not done), with a soft ring.
-  const yd = !c.paused && days.length > 1 && ['done', 'missed'].includes(days[days.length - 2].state) ? days[days.length - 2] : null;
+  const yd = !c.paused && !(c.goal > 0) && days.length > 1 && ['done', 'missed'].includes(days[days.length - 2].state) ? days[days.length - 2] : null;
   for (const d of month) cal += d === yd
     ? `<i class="${d.state} yd" data-yday="${c.i}" data-on="${d.state === 'done' ? 0 : 1}" role="button" tabindex="0" aria-label="Yesterday: ${d.state === 'done' ? 'done. Tap to undo' : 'not done. Tap to mark done'}"></i>`
     : `<i class="${d.state}"${d.state === 'pending' ? ` style="border-color:${acc}"` : ''}></i>`;

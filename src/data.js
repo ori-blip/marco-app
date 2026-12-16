@@ -7,6 +7,7 @@
 //   await data.invite(deviceId)        -> a 6-digit code for linking another phone
 //   data.watch(deviceId, onChange)     -> stop()   calls onChange(snapshot) whenever anything changes
 //   await data.send(deviceId, kind, args)   kinds: add, edit, delete, done, undo, move, pause, pause_all {on},
+//          done / undo take an optional {day: 'yesterday'} (fixed-day habits; Marco recounts the streak),
 //                                       settings, tz, restore, put, update. Works offline: waits on the phone and goes out later.
 //                                       pause_all = vacation: on pauses all; off brings back only the ones it paused.
 //   await data.interest(deviceId, feature)   "I want this" (e.g. 'buddy'): saved once, safe to repeat, queued offline
@@ -264,7 +265,18 @@ function applyPending(confirmed, pending) {
   st.habits ||= [];
   for (const { kind, args: a = {} } of pending) {
     const i = findHabit(st.habits, a);
-    if (kind === 'done' && i >= 0) {
+    const yday = a.day === 'yesterday' || a.ago === 1;
+    if ((kind === 'done' || kind === 'undo') && yday && i >= 0) {   // log / take back yesterday: just mark the day
+      const h = st.habits[i], y = st.today - 1;
+      const raw = { hist: '0', last: -1, ...h.raw };
+      let hist = BigInt(raw.hist), last = raw.last;
+      if (kind === 'done') {
+        if (last < 0) { hist = 1n; last = y; }
+        else if (last >= y) hist |= 1n << BigInt(last - y);
+        else { hist = (hist << BigInt(y - last)) | 1n; last = y; }
+      } else if (last >= y) hist &= ~(1n << BigInt(last - y));
+      h.raw = { ...raw, hist: String(hist), last }; h.pending = true;   // Marco sends back the recounted streak
+    } else if (kind === 'done' && i >= 0) {
       const h = st.habits[i];
       const today = (h.week || []).find(w => w[1] === 2);
       if (!today) continue;                                  // not due today / already done
