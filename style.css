@@ -287,11 +287,11 @@ input[type=time] { color-scheme: dark; margin: 0; width: auto; padding: 10px 12p
 .se.weekly .dz { display: none } .se.weekly .wk { display: flex }
 .se .q { flex: none; height: 24px; display: flex; align-items: center; gap: 8px; font-size: 15px; color: rgba(246,238,243,.75) }
 .se .q b { color: var(--act); font-weight: 600 }
-.se .mode { margin-top: 24px }
-.se .mode button { width: auto; padding: 0; background: none; font-size: 15px; font-weight: 500; color: rgba(246,238,243,.5) }
-.se .mode button.on { color: var(--act); font-weight: 600 }
-.se .mode .sl { color: rgba(246,238,243,.3) }
-.se .rem { position: relative; margin-top: 12px; cursor: pointer }
+.se .flex { margin-top: 34px; width: auto; padding: 0; background: none; font-size: 15px; font-weight: 500; color: rgba(246,238,243,.75) }
+.se .flex .tg { width: 34px; height: 20px; margin: 0 0 0 4px; border-radius: 10px }
+.se .flex .tg::after { top: 3px; left: 3px; width: 14px; height: 14px }
+.se .flex .tg.on::after { transform: translateX(14px) }
+.se .rem { position: relative; margin-top: 34px; cursor: pointer }
 .se .rem select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; padding: 0; cursor: pointer }
 .se .foot2 { flex: none }
 .se .go { height: 56px; border-radius: 28px; font-size: 17px }
@@ -326,19 +326,20 @@ input, textarea, [contenteditable] { -webkit-user-select: text; user-select: tex
 @keyframes tprise { from { transform: translate(-50%, 40px); opacity: 0 } }
 .tps.out .dim { animation: fadeo .18s forwards } .tps.out .tp { animation: tpsink .18s forwards }
 @keyframes tpsink { to { transform: translate(-50%, 40px); opacity: 0 } }
-.tp-h { display: flex; justify-content: space-between; align-items: baseline; padding: 0 4px }
-.tp-h span { font-size: 15px; font-weight: 600; color: rgba(246,238,243,.75) }
-.tp-h b { font-size: 26px; font-weight: 700; letter-spacing: -.3px; color: var(--act) }
-.tps button { margin: 0; width: auto; padding: 0; border-radius: 14px; background: rgba(246,238,243,.07); color: #F6EEF3; font-size: 17px; font-weight: 600 }
-.tps button.on { background: var(--act); color: #1B1426 }
-.tp-q { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 16px }
-.tp-q button { height: 56px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 15px }
-.tp-q small { font-size: 12px; font-weight: 500; opacity: .7 }
-.tp-hr { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; margin-top: 18px }
-.tp-hr button { height: 46px }
-.tp-row { display: flex; gap: 8px; margin-top: 8px }
-.tp-mi { flex: 1; display: flex; gap: 8px } .tp-mi button { flex: 1; height: 46px }
-.tp-ap { display: flex; gap: 8px } .tp-ap button { width: 58px; height: 46px }
+.tp-h { padding: 0 4px; font-size: 15px; font-weight: 600; color: rgba(246,238,243,.75) }
+.tpw { padding-top: 22px }
+.tp-t { text-align: center; font-size: 14px; font-weight: 600; color: rgba(246,238,243,.6) }
+.tp-now { display: block; text-align: center; margin-top: 2px; font-size: 34px; font-weight: 700; letter-spacing: -.5px; color: var(--act); font-variant-numeric: tabular-nums }
+.tp-c { display: flex; justify-content: center; gap: 8px; margin-top: 14px }
+.tp-c button { height: 32px; padding: 0 14px; border-radius: 16px; font-size: 14px; font-weight: 600; background: rgba(246,238,243,.07); color: rgba(246,238,243,.75) }
+.tps .tp-c button.on { background: rgba(195,177,255,.18); color: var(--act) }
+.whs { position: relative; display: flex; justify-content: center; gap: 4px; height: 220px; margin: 16px 8px 0;
+  -webkit-mask-image: linear-gradient(transparent, #000 32%, #000 68%, transparent); mask-image: linear-gradient(transparent, #000 32%, #000 68%, transparent) }
+.whs .band { position: absolute; left: 0; right: 0; top: 88px; height: 44px; border-radius: 12px; background: rgba(195,177,255,.12); pointer-events: none }
+.wh { position: relative; width: 84px; height: 220px; overflow-y: auto; scroll-snap-type: y mandatory; padding: 88px 0; box-sizing: border-box; scrollbar-width: none; overscroll-behavior: contain; outline: none }
+.wh::-webkit-scrollbar { display: none }
+.wi { height: 44px; display: flex; align-items: center; justify-content: center; scroll-snap-align: center; font-size: 22px; font-weight: 600; color: rgba(246,238,243,.4); font-variant-numeric: tabular-nums; cursor: pointer; transition: color .15s }
+.wi.on { color: #F6EEF3 }
 .tps .go { width: 100%; height: 56px; border-radius: 28px; margin-top: 18px; background: #4CC99A; color: #120B11; font-size: 17px; font-weight: 700 }
 .tbtn { width: auto !important; margin: 0; padding: 8px 14px; border-radius: 12px; background: rgba(246,238,243,.08); color: var(--act); font-size: 16px; font-weight: 600 }
 @media (prefers-reduced-motion: reduce) { .tps .tp, .tps .dim { animation: none !important } }

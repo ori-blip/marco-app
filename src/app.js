@@ -128,36 +128,49 @@ snackEl.lastChild.addEventListener('click', async () => {
   try { await u?.(); } catch (e) { alert("Can't reach the cloud: " + e.message); }
 });
 
-// Time picker sheet: lives outside the screen like the Undo bar. A quick pick sets the time and closes;
-// otherwise choose hour, minutes and AM/PM, then Done. Tapping outside closes it without a change.
+// Time picker sheet: lives outside the screen like the Undo bar. Three snapping wheels; the readout follows
+// as you scroll. A quick chip spins the wheels there and closes; Done keeps; tapping outside cancels.
 const toMin = v => { const [h, m] = String(v).split(':').map(Number); return (h || 0) * 60 + (m || 0); };
+const ROW = 44;
 function pickTime(m, title, done) {
   const tmp = document.createElement('div'); tmp.innerHTML = ui.timeSheet(m, title);
   const el = tmp.firstElementChild; document.body.appendChild(el);
-  let h12 = Math.floor(m / 60) % 12 || 12, mi = m % 60, pm = m >= 720;
-  const val = () => (h12 % 12 + (pm ? 12 : 0)) * 60 + mi;
-  const sync = () => {
+  const wh = { h: el.querySelector('#wH'), m: el.querySelector('#wM'), a: el.querySelector('#wA') };
+  const idx = w => Math.max(0, Math.min(w.children.length - 1, Math.round(w.scrollTop / ROW)));
+  // The picked time lives here, not in the scroll positions: a quick chip or a tap sets it at once and the
+  // wheels glide after it; only a finger on a wheel reads it back from the wheels.
+  const parts = v => ({ h: Math.floor(v / 60) % 12 || 12, m: v % 60, a: v >= 720 ? 1 : 0 });
+  let cur = parts(m), quiet = 0; const touched = {};
+  const val = () => (cur.h % 12 + (cur.a ? 12 : 0)) * 60 + cur.m;
+  const go = (k, smooth) => { const w = wh[k], j = [...w.children].findIndex(c => +c.dataset.v === cur[k]); if (j >= 0) w.scrollTo({ top: j * ROW, behavior: smooth ? 'smooth' : 'instant' }); };
+  const show = () => {
     const v = val(); el.querySelector('#tpNow').textContent = ui.ampm(v);
-    el.querySelectorAll('[data-th]').forEach(b => b.classList.toggle('on', +b.dataset.th === h12));
-    el.querySelectorAll('[data-tm]').forEach(b => b.classList.toggle('on', +b.dataset.tm === mi));
-    el.querySelectorAll('[data-ta]').forEach(b => b.classList.toggle('on', !!+b.dataset.ta === pm));
+    for (const k in wh) [...wh[k].children].forEach(c => c.classList.toggle('on', +c.dataset.v === cur[k]));
     el.querySelectorAll('[data-tq]').forEach(b => b.classList.toggle('on', +b.dataset.tq === v));
   };
+  const set = (k, v, smooth) => { cur[k] = v; touched[k] = false; quiet = Date.now() + 600; go(k, smooth); show(); };
+  for (const k in wh) go(k, false);
+  show();
+  for (const k in wh) {
+    const w = wh[k];
+    w.addEventListener('scroll', () => { if (Date.now() < quiet) return; cur[k] = +w.children[idx(w)].dataset.v; show(); }, { passive: true });
+    const touch = () => { quiet = 0; touched[k] = true; };
+    w.addEventListener('pointerdown', touch); w.addEventListener('touchstart', touch, { passive: true }); w.addEventListener('wheel', touch, { passive: true });
+    w.addEventListener('click', e => { const c = e.target.closest('.wi'); if (c) set(k, +c.dataset.v, true); });
+    w.addEventListener('keydown', e => { const d = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0; if (!d) return; e.preventDefault();
+      const j = Math.max(0, Math.min(w.children.length - 1, [...w.children].findIndex(c => +c.dataset.v === cur[k]) + d)); set(k, +w.children[j].dataset.v, true); });
+  }
   let shut = false;
   const close = ok => {
     if (shut) return; shut = true;
-    if (ok) done(val());
+    if (ok) { for (const k in wh) if (touched[k]) cur[k] = +wh[k].children[idx(wh[k])].dataset.v; done(val()); }   // a wheel still settling: take where it is
     el.classList.add('out'); setTimeout(() => el.remove(), reduced.matches ? 0 : 180);
   };
   el.addEventListener('click', e => {
     const b = e.target.closest('button,[data-tp-x]'); if (!b) return;
-    if (b.dataset.tq) { const v = +b.dataset.tq; h12 = Math.floor(v / 60) % 12 || 12; mi = v % 60; pm = v >= 720; sync(); return setTimeout(() => close(true), 120); }
-    if (b.dataset.th) h12 = +b.dataset.th;
-    else if (b.dataset.tm) mi = +b.dataset.tm;
-    else if (b.dataset.ta) pm = !!+b.dataset.ta;
-    else if ('tpOk' in b.dataset) return close(true);
-    else if ('tpX' in b.dataset) return close(false);
-    sync();
+    if (b.dataset.tq) { const p = parts(+b.dataset.tq); for (const k in wh) set(k, p[k], !reduced.matches); return setTimeout(() => close(true), reduced.matches ? 0 : 380); }
+    if ('tpOk' in b.dataset) return close(true);
+    if ('tpX' in b.dataset) return close(false);
   });
 }
 
@@ -448,13 +461,13 @@ function bind(scope = root) {
     const t = q('#t');
     q('#when').addEventListener('click', () => pickTime(toMin(t.value), 'Done by', v => { t.value = ui.hhmm(v); q('#whenTx').textContent = 'by ' + ui.ampm(v); }));
     q('#remind').addEventListener('change', e => { q('#remTx').innerHTML = ui.remindLine(+e.target.value); });
-    const mode = weekly => {
-      form.classList.toggle('weekly', weekly); goal.value = weekly ? n : 0;
-      q('#m-days').classList.toggle('on', !weekly); q('#m-week').classList.toggle('on', weekly);
+    let flex = +goal.value > 0;
+    const flexSet = on => {
+      flex = on; form.classList.toggle('weekly', on); goal.value = on ? n : 0;
+      q('#flex').setAttribute('aria-checked', on); q('#flex .tg').classList.toggle('on', on); q('#flexTx').innerHTML = ui.flexLine(on, n);
     };
-    q('#m-days').addEventListener('click', () => mode(false));
-    q('#m-week').addEventListener('click', () => mode(true));
-    const step = d => { n = Math.min(6, Math.max(1, n + d)); q('#wkTx').textContent = `${n}× a week`; q('#wkN').textContent = n; goal.value = n; };
+    q('#flex').addEventListener('click', () => flexSet(!flex));
+    const step = d => { n = Math.min(6, Math.max(1, n + d)); q('#wkTx').textContent = `${n}× a week`; goal.value = n; q('#flexTx').innerHTML = ui.flexLine(flex, n); };
     q('#wk-dn').addEventListener('click', () => step(-1));
     q('#wk-up').addEventListener('click', () => step(1));
   }

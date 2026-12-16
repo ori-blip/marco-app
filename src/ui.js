@@ -344,21 +344,22 @@ export function formIcon(name, emoji) {
   return habitIcon({ name: n, emoji }, 'rgba(246,238,243,.85)');
 }
 export const ampm = m => { const h = Math.floor(m / 60), mm = m % 60; return `${h % 12 || 12}${mm ? ':' + String(mm).padStart(2, '0') : ''} ${h < 12 ? 'AM' : 'PM'}`; };
-// Our own time picker (Ori: no 24-hour clock). Quick picks first, then hour · minutes · AM/PM, one Done.
-// Always 12-hour, whatever the phone is set to. Used by Edit / Add habit and by Settings' sleep times.
+// Our own time picker (Ori: no 24-hour clock; calm, iOS-alarm style). Big readout, four quick chips,
+// three scroll wheels (hour · minutes in 5s · AM/PM), one Done. Used by Edit / Add habit and Settings' sleep times.
+export const wheelMins = mi => { const l = Array.from({ length: 12 }, (_, k) => k * 5); if (!l.includes(mi)) { l.push(mi); l.sort((a, b) => a - b); } return l; };
 export function timeSheet(m, title = 'Done by') {
-  const h12 = Math.floor(m / 60) % 12 || 12, mi = m % 60, pm = m >= 720;
   const quick = [['Morning', 8 * 60], ['Noon', 12 * 60], ['Evening', 18 * 60], ['Night', 21 * 60]];
-  const mins = [0, 15, 30, 45]; if (!mins.includes(mi)) { mins.push(mi); mins.sort((a, b) => a - b); }
-  const on = c => c ? ' class="on"' : '';
-  return `<div class="tps"><div class="dim" data-tp-x></div><div class="tp" role="dialog" aria-label="${esc(title)}">
-    <div class="tp-h"><span>${esc(title)}</span><b id="tpNow">${ampm(m)}</b></div>
-    <div class="tp-q">${quick.map(([l, v]) => `<button type="button" data-tq="${v}"${on(v === m)}><small>${l}</small>${ampm(v)}</button>`).join('')}</div>
-    <div class="tp-hr">${Array.from({ length: 12 }, (_, k) => `<button type="button" data-th="${k + 1}"${on(k + 1 === h12)}>${k + 1}</button>`).join('')}</div>
-    <div class="tp-row"><div class="tp-mi">${mins.map(v => `<button type="button" data-tm="${v}"${on(v === mi)}>:${String(v).padStart(2, '0')}</button>`).join('')}</div>
-      <div class="tp-ap"><button type="button" data-ta="0"${on(!pm)}>AM</button><button type="button" data-ta="1"${on(pm)}>PM</button></div></div>
+  const col = (id, items) => `<div class="wh" id="${id}" tabindex="0">${items.map(([v, l]) => `<div class="wi" data-v="${v}">${l}</div>`).join('')}</div>`;
+  return `<div class="tps"><div class="dim" data-tp-x></div><div class="tp tpw" role="dialog" aria-label="${esc(title)}">
+    <div class="tp-t">${esc(title)}</div><b class="tp-now" id="tpNow">${ampm(m)}</b>
+    <div class="tp-c">${quick.map(([l, v]) => `<button type="button" data-tq="${v}"${v === m ? ' class="on"' : ''}>${l}</button>`).join('')}</div>
+    <div class="whs"><div class="band"></div>
+      ${col('wH', Array.from({ length: 12 }, (_, k) => [k + 1, k + 1]))}
+      ${col('wM', wheelMins(m % 60).map(v => [v, ':' + String(v).padStart(2, '0')]))}
+      ${col('wA', [[0, 'AM'], [1, 'PM']])}</div>
     <button type="button" class="go" data-tp-ok>Done</button></div></div>`;
 }
+export const flexLine = (on, n) => on ? `<b>Flexible</b> · ${n} days a week` : `<b>Flexible</b> · any ${n} days a week`;
 export const remindLine = v => v < 0 ? 'No reminder' : `Remind me <b>${(REMIND.find(r => r[0] === v) ?? REMIND[3])[1].replace('At the time', 'on time')}</b>`;
 
 // Edit / Add habit (Streaks / Reminders spirit): the name is the title, one tappable line each for time and reminder,
@@ -387,7 +388,7 @@ export function habitForm(habit, index, look = {}, count = 0) {
     <div class="dz">${dz}</div>
     <div class="wk" aria-live="polite"><button type="button" class="stp" id="wk-dn" aria-label="Fewer">&minus;</button><span id="wkTx">${n}× a week</span><button type="button" class="stp" id="wk-up" aria-label="More">+</button></div>
     <input type="hidden" name="goal" id="goal" value="${goal}">
-    <div class="q mode">${CAL}<button type="button" id="m-days" class="${weekly ? '' : 'on'}">These days</button><span class="sl">/</span><button type="button" id="m-week" class="${weekly ? 'on' : ''}">Any <span id="wkN">${n}</span> a week</button></div>
+    <button type="button" class="q flex" id="flex" role="switch" aria-checked="${weekly}">${CAL}<span id="flexTx">${flexLine(weekly, n)}</span><i class="tg${weekly ? ' on' : ''}"></i></button>
     <label class="q rem">${BELL}<span id="remTx">${remindLine(remind)}</span><select name="remind" id="remind" aria-label="Reminder">` +
     REMIND.map(([v, l]) => `<option value="${v}" ${remind === v ? 'selected' : ''}>${l}</option>`).join('') + `</select></label>
     </div>
