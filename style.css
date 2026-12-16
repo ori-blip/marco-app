@@ -270,27 +270,29 @@ input[type=time] { color-scheme: dark; margin: 0; width: auto; padding: 10px 12p
   font-family: 'Fraunces', Georgia, serif; font-weight: 600; font-size: 38px; line-height: 46px; letter-spacing: -.5px; color: #F6EEF3; caret-color: #F6EEF3 }
 .nmx::placeholder { color: rgba(246,238,243,.32) }
 .nmx:focus { box-shadow: 0 2px 0 rgba(246,238,243,.22) }
-.when { position: relative; flex: none; align-self: flex-start; height: 36px; display: inline-flex; align-items: center; gap: 8px; color: rgba(246,238,243,.85); font-size: 22px; font-weight: 600; letter-spacing: -.2px; cursor: pointer }
-.when svg { opacity: .5 }
-.when input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; padding: 0; cursor: pointer }
-.se .dz, .se .wk { flex: none; height: 40px; margin-top: 46px; display: flex; justify-content: space-between; align-items: center }
+.when { position: relative; flex: none; align-self: flex-start; width: auto; height: 36px; padding: 0; background: none; display: inline-flex; align-items: center; gap: 8px;
+  color: var(--act); font-size: 22px; font-weight: 600; letter-spacing: -.2px; cursor: pointer }
+.when svg { opacity: .8 }
+/* Days, mode and reminder: one block, centred across and centred in the space between the time and Save (Ori). */
+.se .mid3 { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: center; align-items: center; padding-bottom: 8px }
+.se .dz, .se .wk { flex: none; height: 40px; width: 100%; display: flex; justify-content: space-between; align-items: center }
 .se .dz input { display: none }
 .se .dz label { width: 40px; height: 40px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 700; cursor: pointer;
   color: rgba(246,238,243,.55); box-shadow: inset 0 0 0 1.5px rgba(246,238,243,.18); transition: background .15s, color .15s }
-.se .dz input:checked + label { background: #F6EEF3; color: #120B11; box-shadow: none }
-.se .wk { display: none; justify-content: flex-start; gap: 20px; font-size: 20px; font-weight: 600 }
+.se .dz input:checked + label { background: var(--act); color: #1B1426; box-shadow: none }
+.se .wk { display: none; justify-content: center; gap: 20px; font-size: 20px; font-weight: 600 }
 .se .wk span { min-width: 120px; text-align: center }
 .se .stp { width: 40px; height: 40px; border-radius: 50%; padding: 0; background: none; color: #F6EEF3; font-size: 22px; font-weight: 500; box-shadow: inset 0 0 0 1.5px rgba(246,238,243,.18) }
 .se.weekly .dz { display: none } .se.weekly .wk { display: flex }
 .se .q { flex: none; height: 24px; display: flex; align-items: center; gap: 8px; font-size: 15px; color: rgba(246,238,243,.75) }
-.se .q b { color: #F6EEF3; font-weight: 600 }
+.se .q b { color: var(--act); font-weight: 600 }
 .se .mode { margin-top: 24px }
 .se .mode button { width: auto; padding: 0; background: none; font-size: 15px; font-weight: 500; color: rgba(246,238,243,.5) }
-.se .mode button.on { color: #F6EEF3; font-weight: 600 }
+.se .mode button.on { color: var(--act); font-weight: 600 }
 .se .mode .sl { color: rgba(246,238,243,.3) }
-.se .rem { position: relative; margin-top: 12px; align-self: flex-start; cursor: pointer }
+.se .rem { position: relative; margin-top: 12px; cursor: pointer }
 .se .rem select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; padding: 0; cursor: pointer }
-.se .foot2 { margin-top: auto; flex: none }
+.se .foot2 { flex: none }
 .se .go { height: 56px; border-radius: 28px; font-size: 17px }
 .se .quiet { height: 44px; margin: 0 }
 .se .quiet.ghost0 { visibility: hidden }
@@ -312,3 +314,30 @@ input, textarea, [contenteditable] { -webkit-user-select: text; user-select: tex
 @keyframes fadeo { to { opacity: 0 } }
 @keyframes sink { to { opacity: 0; transform: translate(-50%, 24px) scale(.97) } }
 @media (prefers-reduced-motion: reduce) { #app.enter > *, .ov .dim, .ov .open2 { animation: none !important } }
+
+/* Things you can tap or change wear one soft lavender (mint already means done, yellow means due). */
+:root { --act: #C3B1FF }
+
+/* Time picker sheet (Edit / Add, Settings): quick picks, then hour · minutes · AM/PM, one Done */
+.tps { position: fixed; inset: 0; z-index: 30 }
+.tps .tp { position: absolute; left: 50%; bottom: 0; transform: translateX(-50%); width: min(430px, 100%); box-sizing: border-box; padding: 20px 16px calc(16px + env(safe-area-inset-bottom));
+  background: #221922; border-radius: 28px 28px 0 0; animation: tprise .25s cubic-bezier(.2,.8,.2,1) }
+@keyframes tprise { from { transform: translate(-50%, 40px); opacity: 0 } }
+.tps.out .dim { animation: fadeo .18s forwards } .tps.out .tp { animation: tpsink .18s forwards }
+@keyframes tpsink { to { transform: translate(-50%, 40px); opacity: 0 } }
+.tp-h { display: flex; justify-content: space-between; align-items: baseline; padding: 0 4px }
+.tp-h span { font-size: 15px; font-weight: 600; color: rgba(246,238,243,.75) }
+.tp-h b { font-size: 26px; font-weight: 700; letter-spacing: -.3px; color: var(--act) }
+.tps button { margin: 0; width: auto; padding: 0; border-radius: 14px; background: rgba(246,238,243,.07); color: #F6EEF3; font-size: 17px; font-weight: 600 }
+.tps button.on { background: var(--act); color: #1B1426 }
+.tp-q { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 16px }
+.tp-q button { height: 56px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 15px }
+.tp-q small { font-size: 12px; font-weight: 500; opacity: .7 }
+.tp-hr { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; margin-top: 18px }
+.tp-hr button { height: 46px }
+.tp-row { display: flex; gap: 8px; margin-top: 8px }
+.tp-mi { flex: 1; display: flex; gap: 8px } .tp-mi button { flex: 1; height: 46px }
+.tp-ap { display: flex; gap: 8px } .tp-ap button { width: 58px; height: 46px }
+.tps .go { width: 100%; height: 56px; border-radius: 28px; margin-top: 18px; background: #4CC99A; color: #120B11; font-size: 17px; font-weight: 700 }
+.tbtn { width: auto !important; margin: 0; padding: 8px 14px; border-radius: 12px; background: rgba(246,238,243,.08); color: var(--act); font-size: 16px; font-weight: 600 }
+@media (prefers-reduced-motion: reduce) { .tps .tp, .tps .dim { animation: none !important } }

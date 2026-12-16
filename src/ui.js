@@ -340,6 +340,21 @@ export function formIcon(name, emoji) {
   return habitIcon({ name: n, emoji }, 'rgba(246,238,243,.85)');
 }
 export const ampm = m => { const h = Math.floor(m / 60), mm = m % 60; return `${h % 12 || 12}${mm ? ':' + String(mm).padStart(2, '0') : ''} ${h < 12 ? 'AM' : 'PM'}`; };
+// Our own time picker (Ori: no 24-hour clock). Quick picks first, then hour · minutes · AM/PM, one Done.
+// Always 12-hour, whatever the phone is set to. Used by Edit / Add habit and by Settings' sleep times.
+export function timeSheet(m, title = 'Done by') {
+  const h12 = Math.floor(m / 60) % 12 || 12, mi = m % 60, pm = m >= 720;
+  const quick = [['Morning', 8 * 60], ['Noon', 12 * 60], ['Evening', 18 * 60], ['Night', 21 * 60]];
+  const mins = [0, 15, 30, 45]; if (!mins.includes(mi)) { mins.push(mi); mins.sort((a, b) => a - b); }
+  const on = c => c ? ' class="on"' : '';
+  return `<div class="tps"><div class="dim" data-tp-x></div><div class="tp" role="dialog" aria-label="${esc(title)}">
+    <div class="tp-h"><span>${esc(title)}</span><b id="tpNow">${ampm(m)}</b></div>
+    <div class="tp-q">${quick.map(([l, v]) => `<button type="button" data-tq="${v}"${on(v === m)}><small>${l}</small>${ampm(v)}</button>`).join('')}</div>
+    <div class="tp-hr">${Array.from({ length: 12 }, (_, k) => `<button type="button" data-th="${k + 1}"${on(k + 1 === h12)}>${k + 1}</button>`).join('')}</div>
+    <div class="tp-row"><div class="tp-mi">${mins.map(v => `<button type="button" data-tm="${v}"${on(v === mi)}>:${String(v).padStart(2, '0')}</button>`).join('')}</div>
+      <div class="tp-ap"><button type="button" data-ta="0"${on(!pm)}>AM</button><button type="button" data-ta="1"${on(pm)}>PM</button></div></div>
+    <button type="button" class="go" data-tp-ok>Done</button></div></div>`;
+}
 export const remindLine = v => v < 0 ? 'No reminder' : `Remind me <b>${(REMIND.find(r => r[0] === v) ?? REMIND[3])[1].replace('At the time', 'on time')}</b>`;
 
 // Edit / Add habit (Streaks / Reminders spirit): the name is the title, one tappable line each for time and reminder,
@@ -349,7 +364,7 @@ export function habitForm(habit, index, look = {}, count = 0) {
   const name = habit?.name ?? '', dl = habit?.deadline ?? 20 * 60, days = habit?.days ?? 0x7F, goal = habit?.goal ?? 0;
   const remind = look.remind ?? 30, weekly = goal > 0, n = weekly ? goal : 3;
   const ico = `<div class="ico${name ? '' : ' empty'}" id="ico">${formIcon(name, look.emoji)}</div>`;
-  const DOWN = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="#F6EEF3" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>`;
+  const DOWN = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>`;
   const BELL = `<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="rgba(246,238,243,.75)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/><path d="M3.26 15.33A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.67C19.41 13.96 18 12.5 18 8A6 6 0 0 0 6 8c0 4.5-1.41 5.96-2.74 7.33"/></svg>`;
   const CAL = `<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="rgba(246,238,243,.75)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>`;
   const wash = '#3A3340', top = mixHex(wash, BASE, .24);
@@ -363,13 +378,15 @@ export function habitForm(habit, index, look = {}, count = 0) {
     <div class="se-top"><a href="#/" class="ib" aria-label="Back"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="rgba(246,238,243,.85)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg></a></div>
     ${ico}
     <input id="n" name="n" class="nmx" required maxlength="30" placeholder="New habit" value="${esc(name)}" aria-label="Habit name"${edit ? '' : ' autofocus'}>
-    <label class="when"><span id="whenTx">by ${ampm(dl)}</span>${DOWN}<input name="t" id="t" type="time" required value="${hhmm(dl)}" aria-label="Done by"></label>
+    <button type="button" class="when" id="when" aria-label="Done by"><span id="whenTx">by ${ampm(dl)}</span>${DOWN}</button><input type="hidden" name="t" id="t" value="${hhmm(dl)}">
+    <div class="mid3">
     <div class="dz">${dz}</div>
     <div class="wk" aria-live="polite"><button type="button" class="stp" id="wk-dn" aria-label="Fewer">&minus;</button><span id="wkTx">${n}× a week</span><button type="button" class="stp" id="wk-up" aria-label="More">+</button></div>
     <input type="hidden" name="goal" id="goal" value="${goal}">
     <div class="q mode">${CAL}<button type="button" id="m-days" class="${weekly ? '' : 'on'}">These days</button><span class="sl">/</span><button type="button" id="m-week" class="${weekly ? 'on' : ''}">Any <span id="wkN">${n}</span> a week</button></div>
     <label class="q rem">${BELL}<span id="remTx">${remindLine(remind)}</span><select name="remind" id="remind" aria-label="Reminder">` +
     REMIND.map(([v, l]) => `<option value="${v}" ${remind === v ? 'selected' : ''}>${l}</option>`).join('') + `</select></label>
+    </div>
     <input type="hidden" name="emoji" value="${esc(look.emoji ?? '')}">
     <div class="foot2"><button class="go">${edit ? 'Save' : 'Add habit'}</button>
       <div class="quiet${edit ? '' : ' ghost0'}">${edit ? `<button type="button" id="pause" class="lnk">${habit.paused ? 'Resume' : 'Pause'}</button><span>·</span><button type="button" id="del" class="lnk red">Delete</button>` : '&nbsp;'}</div></div>
@@ -377,7 +394,7 @@ export function habitForm(habit, index, look = {}, count = 0) {
 }
 
 export function settings(snap, invite = null, extra = {}) {
-  const s = snap.state?.screen ?? { bright: 70, bed: 23 * 60, wake: 7 * 60 };
+  const s = { bright: 70, bed: 23 * 60, wake: 7 * 60, ...(snap.state?.screen ?? {}) };
   const { push = 'off', phoneTz = '', backups = null, note = '' } = extra;
   const tz = snap.state?.tz || '';
   const city = z => esc((z || 'Not set').split('/').pop().replace(/_/g, ' '));
@@ -392,8 +409,8 @@ export function settings(snap, invite = null, extra = {}) {
   return titleBar('Settings') + `
   <div class="lbl2">Screen</div>
   <div class="grp"><div class="rw"><span>Brightness</span><input id="b" type="range" min="10" max="100" value="${s.bright}" aria-label="Brightness"></div>
-    <label class="rw"><span>Bedtime</span><input id="s" type="time" value="${hhmm(s.bed)}"></label>
-    <label class="rw"><span>Wakes up</span><input id="w" type="time" value="${hhmm(s.wake)}"></label></div>
+    <div class="rw"><span>Bedtime</span><button type="button" class="tbtn" data-time="s" data-title="Bedtime">${ampm(s.bed)}</button><input type="hidden" id="s" value="${hhmm(s.bed)}"></div>
+    <div class="rw"><span>Wakes up</span><button type="button" class="tbtn" data-time="w" data-title="Wakes up">${ampm(s.wake)}</button><input type="hidden" id="w" value="${hhmm(s.wake)}"></div></div>
   <div class="lbl2">This phone</div>
   <div class="grp">${pushRow}
     <div class="rw"><span>Link a phone<small>${invite ? 'Enter it on the other phone · 10 min' : 'Get a 6-digit code'}</small></span>${invite ? `<b class="code sm">${esc(invite)}</b>` : `<button type="button" id="inv" class="mini wide">Get code</button>`}</div>

@@ -112,6 +112,39 @@ snackEl.lastChild.addEventListener('click', async () => {
   try { await u?.(); } catch (e) { alert("Can't reach the cloud: " + e.message); }
 });
 
+// Time picker sheet: lives outside the screen like the Undo bar. A quick pick sets the time and closes;
+// otherwise choose hour, minutes and AM/PM, then Done. Tapping outside closes it without a change.
+const toMin = v => { const [h, m] = String(v).split(':').map(Number); return (h || 0) * 60 + (m || 0); };
+function pickTime(m, title, done) {
+  const tmp = document.createElement('div'); tmp.innerHTML = ui.timeSheet(m, title);
+  const el = tmp.firstElementChild; document.body.appendChild(el);
+  let h12 = Math.floor(m / 60) % 12 || 12, mi = m % 60, pm = m >= 720;
+  const val = () => (h12 % 12 + (pm ? 12 : 0)) * 60 + mi;
+  const sync = () => {
+    const v = val(); el.querySelector('#tpNow').textContent = ui.ampm(v);
+    el.querySelectorAll('[data-th]').forEach(b => b.classList.toggle('on', +b.dataset.th === h12));
+    el.querySelectorAll('[data-tm]').forEach(b => b.classList.toggle('on', +b.dataset.tm === mi));
+    el.querySelectorAll('[data-ta]').forEach(b => b.classList.toggle('on', !!+b.dataset.ta === pm));
+    el.querySelectorAll('[data-tq]').forEach(b => b.classList.toggle('on', +b.dataset.tq === v));
+  };
+  let shut = false;
+  const close = ok => {
+    if (shut) return; shut = true;
+    if (ok) done(val());
+    el.classList.add('out'); setTimeout(() => el.remove(), reduced.matches ? 0 : 180);
+  };
+  el.addEventListener('click', e => {
+    const b = e.target.closest('button,[data-tp-x]'); if (!b) return;
+    if (b.dataset.tq) { const v = +b.dataset.tq; h12 = Math.floor(v / 60) % 12 || 12; mi = v % 60; pm = v >= 720; sync(); return setTimeout(() => close(true), 120); }
+    if (b.dataset.th) h12 = +b.dataset.th;
+    else if (b.dataset.tm) mi = +b.dataset.tm;
+    else if (b.dataset.ta) pm = !!+b.dataset.ta;
+    else if ('tpOk' in b.dataset) return close(true);
+    else if ('tpX' in b.dataset) return close(false);
+    sync();
+  });
+}
+
 // Opening or closing a card on Home only adds or removes the card layer: Home itself is not rebuilt.
 function patchSheet(view) {
   const old = root.querySelector('.ov');
@@ -397,8 +430,7 @@ function bind(scope = root) {
     let n = +goal.value || 3;
     form.n.addEventListener('input', () => { ico.innerHTML = ui.formIcon(form.n.value, form.emoji.value); ico.classList.toggle('empty', !form.n.value.trim() && !form.emoji.value); });
     const t = q('#t');
-    t.addEventListener('click', () => { try { t.showPicker(); } catch {} });
-    t.addEventListener('change', () => { const [hh, mm] = t.value.split(':').map(Number); if (!isNaN(hh)) q('#whenTx').textContent = 'by ' + ui.ampm(hh * 60 + mm); });
+    q('#when').addEventListener('click', () => pickTime(toMin(t.value), 'Done by', v => { t.value = ui.hhmm(v); q('#whenTx').textContent = 'by ' + ui.ampm(v); }));
     q('#remind').addEventListener('change', e => { q('#remTx').innerHTML = ui.remindLine(+e.target.value); });
     const mode = weekly => {
       form.classList.toggle('weekly', weekly); goal.value = weekly ? n : 0;
@@ -447,7 +479,11 @@ function bind(scope = root) {
         send('settings', { bright: +b.value, bed: m(s.value), wake: m(w.value) });
       }, 600);
     };
-    b.oninput = save; s.onchange = save; w.onchange = save;
+    b.oninput = save;
+    scope.querySelectorAll('[data-time]').forEach(btn => btn.addEventListener('click', () => {
+      const inp = q('#' + btn.dataset.time);
+      pickTime(toMin(inp.value), btn.dataset.title, v => { inp.value = ui.hhmm(v); btn.textContent = ui.ampm(v); save(); });
+    }));
   }
 
   q('#inv')?.addEventListener('click', async () => {
