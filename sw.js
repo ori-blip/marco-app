@@ -1,11 +1,31 @@
 ﻿// sw.js - lets the app install and open instantly. App files: cache first, refreshed in the background.
 // The cloud data itself is never cached here (it is always live).
-const CACHE = 'marco-20261215201115';
+const CACHE = 'marco-20261215211620';
 const SHELL = ['./', 'index.html', 'style.css', 'manifest.webmanifest', 'src/app.js', 'src/data.js', 'src/ui.js',
   'icons/icon-192.png', 'icons/icon-512.png'];
 
+// The database library (same URL as in src/data.js) and every module it imports, so the very first
+// start without internet works too. Best effort: a CDN hiccup must not stop the app from installing.
+const LIB = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/+esm';
+async function cacheLib(c) {
+  const seen = new Set(), todo = [LIB];
+  while (todo.length && seen.size < 40) {
+    const u = todo.shift();
+    if (seen.has(u)) continue;
+    seen.add(u);
+    const r = await fetch(u, { cache: 'reload' });
+    if (!r.ok) return;
+    const text = await r.clone().text();
+    await c.put(u, r);
+    for (const m of text.matchAll(/(?:from|import)\s*\(?\s*["'](\/npm\/[^"']+)["']/g)) todo.push(new URL(m[1], u).href);
+  }
+}
+
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then(c => Promise.all([
+    c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' }))),
+    cacheLib(c).catch(() => {}),
+  ])).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', e => {
@@ -40,4 +60,20 @@ self.addEventListener('notificationclick', e => {
     const open = list.find(c => c.url.startsWith(self.registration.scope));
     return open ? open.focus() : self.clients.openWindow(self.registration.scope);
   }));
+});
+
+// The browser renewed this phone's push address: subscribe again and tell the cloud, so reminders keep coming.
+// (If the browser doesn't say what the old address was, Settings shows Reminders as off and one tap fixes it.)
+const FN = 'https://tuzpclofiakkoyxuteae.supabase.co/functions/v1/reminders';
+const KEY = 'sb_publishable_ySLoZW8tMNbtflEjxf09qQ_UJjl1_qt';   // public by design (same as src/data.js)
+self.addEventListener('pushsubscriptionchange', e => {
+  e.waitUntil((async () => {
+    const old = e.oldSubscription;
+    const key = old?.options?.applicationServerKey || (await (await fetch(FN, { headers: { apikey: KEY } })).json()).key;
+    const sub = e.newSubscription || await self.registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+    if (!old) return;
+    const j = sub.toJSON();
+    await fetch(FN, { method: 'POST', headers: { apikey: KEY, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ resub: { old: old.endpoint, endpoint: j.endpoint, keys: j.keys } }) });
+  })());
 });
