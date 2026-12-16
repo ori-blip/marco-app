@@ -81,7 +81,7 @@ const VOICE = ['Marco is calm', 'Marco is waiting', 'Marco is restless', 'Marco 
 const FEAT = '#3A2436';
 let uidSeq = 0;
 
-export function marco(mood, total = 0, done = 0, { fresh = -1 } = {}) {
+export function marco(mood, total = 0, done = 0, { fresh = -1, close = false } = {}) {
   const id = 'm' + (++uidSeq), st = STAGE[mood] ?? 0, happy = mood === MOOD_DONE;
   const ln = (d, w) => `<path d="${d}" stroke="${FEAT}" stroke-width="${w}" fill="none" stroke-linecap="round"/>`;
   const mx = x => 200 - x;
@@ -110,7 +110,7 @@ export function marco(mood, total = 0, done = 0, { fresh = -1 } = {}) {
     ln('M56 72L88 92', 6.5) + ln('M144 72L112 92', 6.5) + `<ellipse cx="100" cy="136" rx="6" ry="4" fill="${FEAT}"/>`,
   ][st];
   // progress ring: one segment per habit; whole circle when everything is done
-  const n = Math.max(total, 1), R = 102, C = 2 * Math.PI * R, gap = n > 1 && done < total ? 9 : 0, seg = C / n - gap + (gap ? 0 : .5);
+  const n = Math.max(total, 1), R = 102, C = 2 * Math.PI * R, gap = n > 1 && (done < total || close) ? 9 : 0, seg = C / n - gap + (gap ? 0 : .5);
   let ring = '';
   for (let k = 0; k < n; k++) {
     const on = total && k < done;
@@ -126,7 +126,7 @@ export function marco(mood, total = 0, done = 0, { fresh = -1 } = {}) {
     <clipPath id="${id}c"><circle cx="100" cy="100" r="88"/></clipPath>
     <clipPath id="${id}l"><rect x="0" y="105" width="200" height="40"/></clipPath>
   </defs>
-  <g fill="none" stroke-width="6" stroke-linecap="round" class="mring">${ring}</g>
+  <g fill="none" stroke-width="6" stroke-linecap="round" class="mring">${ring}${close ? `<circle class="ring-close" cx="100" cy="100" r="${R}" stroke="#3FB58C" stroke-width="7" stroke-dasharray="${C.toFixed(1)} ${C.toFixed(1)}" style="--c:${C.toFixed(1)}px" transform="rotate(-90 100 100)"/>` : ''}</g>
   <g class="mb"><circle cx="100" cy="100" r="88" fill="url(#${id}g)"/><g clip-path="url(#${id}c)">${f}
     <circle cx="100" cy="100" r="88" fill="url(#${id}s)"/><circle cx="100" cy="100" r="88" fill="url(#${id}h)"/></g></g></svg>`;
 }
@@ -174,7 +174,8 @@ function whenText(c) {
 }
 const weekDots = c => {
   const todayIdx = c.week.findIndex(d => d.state === 'future') - 1;
-  return `<div class="dots">${c.week.map((d, k) => `<i class="${d.state}${k === (todayIdx < 0 ? 6 : todayIdx) ? ' now' : ''}"></i>`).join('')}</div>`;
+  const t = todayIdx < 0 ? 6 : todayIdx;
+  return `<div class="dots">${c.week.map((d, k) => `<span${k === t ? ' class="now"' : ''}><i class="${d.state}"></i><b>${'MTWTFSS'[k]}</b></span>`).join('')}</div>`;
 };
 
 // Days before the habit's first check-in are "before it existed", not missed.
@@ -205,9 +206,10 @@ export function home(snap, view, openUid = null, mode = {}) {
   const gear = `<a href="#/settings" class="ib" aria-label="Settings">${GEAR}</a>`;
   const day = new Date().toLocaleDateString('en-US', { weekday: 'long' });
   const mood = st ? (st.hero?.mood ?? 0) : 0;
-  let h = `<div class="wash" style="--mood:${ORB_DARK[mood]}"></div><div class="top"><div><div class="kick soft">${esc(day)}</div><h1 class="serif">Marco</h1></div>${gear}</div>`;
-  const hero = (inner, cls = '') => `<div class="hero4 ${cls}" style="--tint:${ORB_DARK[mood]}"><div class="bump"></div>
-    <div class="mw${celebrate ? ' hop' : ''}"><div class="msh" style="${phase(4000)}"></div>${celebrate ? burst() : ''}<div class="mbox" style="${phase(4000)}">${marco(mood, view.total, view.done, { fresh })}</div></div>
+  const calm = mood === 0 || mood === MOOD_DONE, wash = calm ? ORB_DARK[mood] : '#3A3340';   // waiting: neutral dusk, yellow stays on Marco, rings and times
+  let h = `<div class="wash" style="--mood:${wash}"></div><div class="top"><div><div class="kick soft">${esc(day)}</div><h1 class="serif">Marco</h1></div>${gear}</div>`;
+  const hero = (inner, cls = '') => `<div class="hero4 ${cls}" style="--tint:${wash}"><div class="bump"></div>
+    <div class="mw${celebrate ? ' hop' : ''}"><div class="msh" style="${phase(4000)}"></div>${celebrate ? burst() : ''}<div class="mbox" style="${phase(4000)}">${marco(mood, view.total, view.done, { fresh: celebrate ? -1 : fresh, close: celebrate })}</div></div>
     <div class="ht4">${inner}</div></div>`;
   if (!st) return h + hero(`<h2 class="serif">Hi!</h2><div class="l3 soft">${esc(statusLine(snap))}</div>`);
 
@@ -255,9 +257,9 @@ export function home(snap, view, openUid = null, mode = {}) {
 // Soft burst for the all-done moment: mint + off-white dots, no sparkles, no glow.
 function burst() {
   let s = '<div class="burst" aria-hidden="true">';
-  for (let k = 0; k < 12; k++) {
-    const a = (k / 12) * 2 * Math.PI + (k % 2) * .2, r = 92 + (k % 3) * 12, z = 4 + (k % 3) * 1.5;
-    s += `<i style="--dx:${(Math.cos(a) * r).toFixed(0)}px;--dy:${(Math.sin(a) * r).toFixed(0)}px;--z:${z}px;background:${k % 3 ? 'rgba(196,245,225,.85)' : 'rgba(246,238,243,.75)'};animation-delay:${(k % 4) * 40}ms"></i>`;
+  for (let k = 0; k < 18; k++) {
+    const a = (k / 18) * 2 * Math.PI + (k % 2) * .17, r = 104 + (k % 3) * 22, z = 7 + (k % 3) * 2.5;
+    s += `<i style="--dx:${(Math.cos(a) * r).toFixed(0)}px;--dy:${(Math.sin(a) * r).toFixed(0)}px;--z:${z}px;background:${['#3FB58C', '#7FDDB8', '#C4F5E1'][k % 3]};animation-delay:${800 + (k % 3) * 50}ms"></i>`;
   }
   return s + '</div>';
 }

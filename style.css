@@ -83,7 +83,7 @@ input[type=time] { color-scheme: dark; margin: 0; width: auto; padding: 10px 12p
 .ib svg { width: 20px; height: 20px }
 .ib.s { width: 36px; height: 36px } .ib.s svg { width: 18px; height: 18px }
 /* hero: Marco breaks out of the card; the card bulges round him so his ring is never cut */
-.hero4 { position: relative; margin-top: 58px; min-height: 128px; padding: 16px 18px 16px 172px; display: flex; flex-direction: column; justify-content: center; isolation: isolate;
+.hero4 { position: relative; margin-top: 54px; min-height: 128px; padding: 16px 18px 16px 172px; display: flex; flex-direction: column; justify-content: center; isolation: isolate;
   filter: drop-shadow(0 12px 24px rgba(0,0,0,.30)) }
 .hero4::before, .hero4 .bump { content: ""; position: absolute; z-index: -1; background: color-mix(in srgb, var(--tint) 13%, #221A22) }
 .hero4::before { inset: 0; border-radius: 30px }
@@ -103,16 +103,18 @@ input[type=time] { color-scheme: dark; margin: 0; width: auto; padding: 10px 12p
 .seg-new { animation: seg .5s cubic-bezier(.2,.8,.2,1) both }
 @keyframes seg { from { stroke-dasharray: 0 var(--c) } }
 /* all done, once a day: squash, hop, settle (device keyframes), plus a calm burst */
-.mw.hop .mbox { animation: hop 1.2s cubic-bezier(.3,.7,.4,1) both; transform-origin: 50% 85% }
+.ring-close { animation: close .45s cubic-bezier(.4,0,.2,1) both }
+@keyframes close { from { stroke-dasharray: 0 var(--c) } }
+.mw.hop .mbox { animation: hop 1.2s .45s cubic-bezier(.3,.7,.4,1) both; transform-origin: 50% 85% }
 @keyframes hop { 20% { transform: translateY(3px) scale(1.04,.95) } 50% { transform: translateY(-12px) scale(.97,1.04) } 80% { transform: translateY(0) scale(1.02,.97) } 100% { transform: none } }
 .burst { position: absolute; left: 50%; top: 50%; width: 0; height: 0 }
-.burst i { position: absolute; width: var(--z); height: var(--z); margin: calc(var(--z) / -2); border-radius: 50%; opacity: 0; animation: burst 1.2s ease-out .35s forwards }
-@keyframes burst { 0% { transform: translate(0,0) scale(.4); opacity: 0 } 20% { opacity: 1 } 100% { transform: translate(var(--dx), var(--dy)) scale(1); opacity: 0 } }
+.burst i { position: absolute; width: var(--z); height: var(--z); margin: calc(var(--z) / -2); border-radius: 50%; opacity: 0; animation: burst 1.4s cubic-bezier(.2,.7,.3,1) .8s forwards }
+@keyframes burst { 0% { transform: translate(calc(var(--dx) * .55), calc(var(--dy) * .55)) scale(.5); opacity: 0 } 15% { opacity: .95 } 60% { opacity: .8 } 100% { transform: translate(var(--dx), var(--dy)) scale(1); opacity: 0 } }
 .ht4 { min-width: 0 }
 .ht4 h2 { margin: 0; font-size: 25px; letter-spacing: -.2px; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 .ht4 .l2 { margin-top: 6px; font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 .ht4 .l3 { margin-top: 3px; font-size: 13px }
-.sec { display: flex; justify-content: space-between; align-items: center; margin: 24px 4px 12px }
+.sec { display: flex; justify-content: space-between; align-items: center; margin: 20px 4px 12px }
 .sec h3 { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -.2px }
 .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px }
 .hc { height: 100%; min-height: 140px; border-radius: 24px; padding: 13px 14px 14px; display: flex; flex-direction: column; cursor: pointer; transition: transform .15s, opacity .3s;
@@ -137,12 +139,16 @@ input[type=time] { color-scheme: dark; margin: 0; width: auto; padding: 10px 12p
 .hc .sk span { font-size: 11px; font-weight: 600; color: rgba(246,238,243,.75) }
 .hc .nm { margin-top: 10px; font-size: 17px; font-weight: 700; letter-spacing: -.2px; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: none }
 .hc .tm { font-size: 13px; margin-top: 1px; color: rgba(246,238,243,.75); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: none }
-.dots { display: flex; justify-content: space-between; align-items: center; margin-top: auto; padding-top: 10px; height: 22px }
-.dots i { width: 8px; height: 8px; border-radius: 50%; background: rgba(246,238,243,.12) }
+.dots { display: flex; justify-content: space-between; margin-top: auto; padding-top: 8px }
+.dots span { display: flex; flex-direction: column; align-items: center; gap: 3px; width: 12px }
+.dots span b { font-size: 9px; font-weight: 600; line-height: 1; color: rgba(246,238,243,.38) }
+.dots span.now b { color: rgba(246,238,243,.9) }
+.dots span > i { margin: 1.5px 0 } .dots span.now > i { margin: 0 }
+.dots i { width: 8px; height: 8px; flex: none; border-radius: 50%; background: rgba(246,238,243,.12) }
 .dots i.done { background: #3FB58C } .dots i.missed { background: rgba(246,238,243,.30) } .dots i.future { background: rgba(246,238,243,.07) }
 .dots i.off { background: transparent; box-shadow: inset 0 0 0 1.5px rgba(246,238,243,.12) }
-.dots i.now { width: 11px; height: 11px }
-.dots i.now.pending { background: transparent; box-shadow: inset 0 0 0 2px var(--acc) }
+.dots .now i { width: 11px; height: 11px }
+.dots .now i.pending { background: transparent; box-shadow: inset 0 0 0 2px var(--acc) }
 /* while something is due: due cards pop, finished ones recede */
 .grid.busy .hc.done, .hc.off, .hc.paused { background: linear-gradient(180deg, rgba(246,238,243,.045), rgba(246,238,243,.02)); box-shadow: inset 0 1px 0 rgba(255,255,255,.05) }
 .grid.busy .hc.done .nm, .hc.off .nm, .hc.paused .nm { color: rgba(246,238,243,.62) }
@@ -156,7 +162,7 @@ input[type=time] { color-scheme: dark; margin: 0; width: auto; padding: 10px 12p
   color: rgba(246,238,243,.75); font-size: 15px; font-weight: 600 }
 .addrow .pl { width: 26px; height: 26px; border-radius: 50%; background: rgba(246,238,243,.08); display: flex; align-items: center; justify-content: center; font-size: 18px; color: #F6EEF3 }
 @media (prefers-reduced-motion: reduce) {
-  .mb, .msh, .mw.hop .mbox, .seg-new, .sr.fill .arc, .sr.fill .disc, .sr.fill > span { animation: none !important }
+  .mb, .msh, .mw.hop .mbox, .seg-new, .ring-close, .sr.fill .arc, .sr.fill .disc, .sr.fill > span { animation: none !important }
   .burst { display: none }
 }
 /* opened card */
