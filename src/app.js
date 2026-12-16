@@ -795,5 +795,30 @@ async function main() {
 // No long-press menu outside text fields (feels like an app, not a web page).
 document.addEventListener('contextmenu', e => { if (!e.target.closest('input, textarea, [contenteditable]')) e.preventDefault(); });
 
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js');
+// App updates (Ori, 2026-12-15): a new version used to need a second open. The new service worker takes over at
+// once (skipWaiting + claim in sw.js); then this page swaps to the new code with one quiet reload, only when nothing
+// is in progress: while the app is in the background (invisible), or on the plain Home screen. Never mid-action.
+if ('serviceWorker' in navigator) {
+  const sw = navigator.serviceWorker, hadOne = !!sw.controller;   // a first install is not an update
+  let updateReady = false, reloading = false;
+  const idle = () => {
+    const h = location.hash || '#/';
+    return (h === '#/' || h === '#') && !fr && deviceId && !mode.select && !dragging && !swOpen && !peeking
+      && !document.querySelector('.tps, .snack:not([hidden]):not(.tip1):not(.out)') && !document.activeElement?.closest?.('input, textarea');
+  };
+  const applyUpdate = () => {
+    if (!updateReady || reloading) return;
+    if (document.visibilityState === 'hidden' || idle()) { reloading = true; location.reload(); }
+  };
+  sw.addEventListener('controllerchange', () => { if (hadOne) { updateReady = true; applyUpdate(); } });
+  sw.register('./sw.js').then(reg => {
+    // Look for a new version whenever the app comes back to the front (a PWA can stay open for days).
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') reg.update().catch(() => {});
+      applyUpdate();
+    });
+  }).catch(e => console.warn('sw', e));
+  addEventListener('hashchange', () => setTimeout(applyUpdate, 400));     // e.g. back on Home after editing
+  window.__applyUpdate = () => { updateReady = true; applyUpdate(); return reloading; };   // for testing
+}
 main();
