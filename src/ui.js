@@ -563,7 +563,8 @@ export function firstRun(step, o = {}) {
   if (step === 'install') {
     const icon = `<div class="appic">${face(5, .9)}</div><div class="appnm">Marco</div><i class="gp2"></i>`;
     if (o.platform === 'ios') return wrap(undefined, `${icon}<h2>Add me to your<br>home screen</h2>
-      <div class="how"><div><i>1</i><span>Tap <b>Share</b> ${FR_SHARE} below</span></div><div><i>2</i><span>Tap <b>Add to Home Screen</b> ${FR_PLUS}</span></div><div><i>3</i><span>Open <b>Marco</b> from there</span></div></div>`,
+      <div class="how"><div><i>1</i><span>Tap <b>Share</b> ${FR_SHARE} below</span></div><div><i>2</i><span>Tap <b>Add to Home Screen</b> ${FR_PLUS}</span></div><div><i>3</i><span>Open <b>Marco</b> from there</span></div></div>
+      ${o.qr ? '<div class="hint">Then type the code on Marco\'s screen.</div>' : ''}`,
       frFoot('', 'Not now'));
     if (o.platform === 'prompt') return wrap(undefined, `${icon}<h2>Add me to your<br>home screen</h2><p>I'll open like an app, one tap away.</p>`,
       frFoot('Add to home screen', 'Not now'));

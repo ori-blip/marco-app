@@ -218,6 +218,10 @@ let installEvt = null;
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; if (fr === 'install') route(); });
 let fr = localStorage.getItem('marco-fr');
 let frO = { code: '', busy: false, error: '', help: false, boops: null, hiOk: false, habit: JSON.parse(localStorage.getItem('marco-fr-habit') || 'null') };
+// A code from the QR on Marco's screen (…/#pair=123456), kept for 10 min (codes last 10 min). Used at the Link step.
+const qrSaved = JSON.parse(localStorage.getItem('marco-fr-qr') || 'null');
+frO.qr = qrSaved && Date.now() - qrSaved.t < 600000 ? qrSaved.code : '';
+function frQr(code) { frO.qr = code || ''; if (code) localStorage.setItem('marco-fr-qr', JSON.stringify({ code, t: Date.now() })); else localStorage.removeItem('marco-fr-qr'); }
 function frSteps() {
   const iosBrowser = isIOS && !standalone(), s = [];
   if (!(isIOS && standalone())) s.push('welcome');
@@ -248,6 +252,7 @@ function routeFr() {
   if (fr === 'habit') return render(ui.habitForm(null, -1, {}, 0, { first: true, dots: ui.frDots(s.indexOf(fr), s.length) }), 'fr-habit');
   const platform = isIOS ? 'ios' : installEvt ? 'prompt' : 'menu';
   render(ui.firstRun(fr, { ...frO, at: s.indexOf(fr), n: s.length, platform }), 'fr-' + fr + (frO.hiOk ? '-ok' : ''));
+  if (fr === 'link' && !frO.busy && frO.qr) { const c = frO.qr; frQr(''); return frPair(c); }   // from the QR: no typing
   if (fr === 'link' && !frO.busy) root.querySelector('#frCode')?.focus({ preventScroll: true });
 }
 async function frPair(code) {
@@ -701,10 +706,13 @@ function bind(scope = root) {
 
 // A link from marco.local looks like  .../#pair=123456
 async function claimFromLink() {
-  const m = location.hash.match(/pair=(\d{6})/);
+  const m = (location.hash + location.search).match(/pair=(\d{6})/);
   if (!m) return false;
-  if (!deviceId && !fr) frSet(frSteps()[0]);         // a new phone opened by a link still gets the first run
   history.replaceState(null, '', location.pathname + '#/');
+  if (!deviceId) {                                   // a new phone (Marco's QR): the first run links with it at the Link step
+    frQr(m[1]); if (!fr) frSet(frSteps()[0]);
+    route(); return true;
+  }
   pairState = { code: m[1], busy: true }; render(ui.pairScreen(pairState));
   try {
     const id = await data.pair(m[1]);
