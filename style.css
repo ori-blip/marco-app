@@ -636,3 +636,7 @@ display: flex; flex-direction: column; align-items: center; justify-content: cen
   25% { transform: translateY(12px) scale(1) } 40% { opacity: .94; transform: translateY(21.5px) scale(1) } 50% { opacity: 0; transform: translateY(24px) scale(1) } 100% { opacity: 0 } }
 @media (prefers-reduced-motion: reduce) { .tear { animation: none; opacity: .8; transform: translateY(8px) } }
 .mbox.blink .tear { opacity: 0 }
+
+/* Moods player: a slideshow only, nothing to drag or tap but the ✕ and the buttons */
+.bd.mo .trk { pointer-events: none; touch-action: none }
+.bd.mo .prog { pointer-events: none }
