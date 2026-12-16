@@ -9,7 +9,7 @@ let snap = JSON.parse(localStorage.getItem('marco-snap') || 'null') || { state: 
 let stopWatch = null;
 let invite = null;
 let pairState = {};
-let extra = { push: 'off', phoneTz: Intl.DateTimeFormat().resolvedOptions().timeZone, backups: null, note: '' };
+let extra = { buddy: true, buddyWant: !!localStorage.getItem('marco-interest-buddy'), push: 'off', phoneTz: Intl.DateTimeFormat().resolvedOptions().timeZone, backups: null, note: '' };
 let openUid = null;
 let mode = { select: false, selected: new Set() };   // home: Select mode, picked cards                    // the habit card that is open on the home screen
 
@@ -207,6 +207,7 @@ function patchSheet(view) {
   shown.open = openUid;
 }
 
+let buddyAt = 0, buddyGot = false;
 function route() {
   const h = location.hash || '#/';
   if (!deviceId) return render(ui.pairScreen(pairState), 'pair');
@@ -219,6 +220,7 @@ function route() {
   }
   if (h === '#/add') return render(ui.habitForm(null), 'add');
   if (h === '#/settings') return render(ui.settings(snap, invite, extra), 'settings');
+  if (h === '#/buddy') { if (shown.screen !== 'buddy') { buddyAt = 0; buddyGot = false; } return render(ui.buddy(buddyAt, buddyGot), 'buddy' + (buddyGot ? '-got' : '')); }
   if (h !== '#/' && h !== '#') mode.select = false;
   if (mode.select) hideSnack();
   const all = data.cards(snap), view = hiding.size ? { ...all, habits: all.habits.filter(c => !hiding.has(c.uid)) } : all;
@@ -502,6 +504,45 @@ function bind(scope = root) {
     if (extra.push === 'on') { await data.push.disable().catch(() => {}); await checkPush(); return route(); }
     try { await data.push.enable(deviceId); await checkPush(); await data.push.test().catch(() => {}); note('Reminders on · test sent'); } catch (e) { note(e.message); }
   });
+  // Buddy habits teaser: the Settings row opens a swipeable slideshow; "I want this" is recorded
+  // here at once (so the row says so) and sent to the cloud by data.interest (queued when offline).
+  q('#buddy')?.addEventListener('click', () => { location.hash = '#/buddy'; });
+  const trk = q('.bd .trk');
+  if (trk && !buddyGot) {
+    const N = ui.BUDDY_N;
+    const go = (k, anim = true) => {
+      buddyAt = Math.max(0, Math.min(N - 1, k));
+      if (!anim) trk.classList.add('drag');
+      trk.style.transform = `translateX(${-buddyAt * 100}%)`;
+      if (!anim) { void trk.offsetWidth; trk.classList.remove('drag'); }
+      scope.querySelectorAll('.bd .prog i').forEach((d, j) => d.classList.toggle('on', j === buddyAt));
+      const f = q('.bd-foot'); f.innerHTML = ui.buddyFoot(buddyAt); footBind();
+    };
+    const footBind = () => {
+      q('#bNext')?.addEventListener('click', () => go(buddyAt + 1));
+      q('#bLater')?.addEventListener('click', () => leave());
+      q('#bWant')?.addEventListener('click', () => {
+        localStorage.setItem('marco-interest-buddy', new Date().toISOString()); extra.buddyWant = true;
+        data.interest?.(deviceId, 'buddy').catch(e => console.warn('interest', e));
+        buddyGot = true; route();
+      });
+    };
+    footBind();
+    let x0 = null, y0 = 0, dx = 0, side = false;
+    trk.addEventListener('pointerdown', e => { x0 = e.clientX; y0 = e.clientY; dx = 0; side = false; });
+    trk.addEventListener('pointermove', e => {
+      if (x0 == null) return;
+      dx = e.clientX - x0;
+      if (!side) { if (Math.abs(dx) < 8 || Math.abs(dx) < Math.abs(e.clientY - y0)) return; side = true; trk.classList.add('drag'); trk.setPointerCapture?.(e.pointerId); }
+      const edge = (buddyAt === 0 && dx > 0) || (buddyAt === N - 1 && dx < 0) ? .35 : 1;   // rubber band at the ends
+      trk.style.transform = `translateX(calc(${-buddyAt * 100}% + ${dx * edge}px))`;
+    });
+    const up = () => { if (x0 == null) return; x0 = null; if (!side) return; trk.classList.remove('drag'); go(Math.abs(dx) > 60 ? buddyAt + (dx < 0 ? 1 : -1) : buddyAt); };
+    trk.addEventListener('pointerup', up); trk.addEventListener('pointercancel', up);
+  }
+  const leave = () => { history.length > 1 ? history.back() : (location.hash = '#/settings'); };
+  q('#bX')?.addEventListener('click', leave);
+  q('#bDone')?.addEventListener('click', leave);
   // Vacation: pause every habit at once (streaks are kept); turning it off resumes the ones it paused.
   q('#vac')?.addEventListener('click', async () => {
     const hs = snap.state?.habits ?? [], on = !ui.onVacation(snap);

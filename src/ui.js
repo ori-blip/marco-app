@@ -418,7 +418,7 @@ const SUN_L = `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" strok
 export const onVacation = snap => { const hs = snap.state?.habits ?? []; return hs.length > 0 && hs.every(h => h.paused); };
 export function settings(snap, invite = null, extra = {}) {
   const s = { bright: 70, bed: 23 * 60, wake: 7 * 60, ...(snap.state?.screen ?? {}) };
-  const { push = 'off', phoneTz = '', note = '', buddy = false } = extra;
+  const { push = 'off', phoneTz = '', note = '', buddy = false, buddyWant = false } = extra;
   const tz = snap.state?.tz || '';
   const city = z => esc((z || '').split('/').pop().replace(/_/g, ' '));
   const vac = onVacation(snap);
@@ -438,7 +438,7 @@ export function settings(snap, invite = null, extra = {}) {
       <input type="hidden" id="s" value="${hhmm(s.bed)}"><input type="hidden" id="w" value="${hhmm(s.wake)}">
       <div class="lbl3">Habits</div>
       <button type="button" class="r3" id="vac" role="switch" aria-checked="${vac}">${S_BAG}<div class="tx"><b>Vacation</b><small>${vac ? 'All habits paused · streaks kept' : 'Pause all habits, keep streaks'}</small></div>${tg(vac)}</button>
-      ${buddy ? `<button type="button" class="r3" id="buddy">${S_DUO}<div class="tx"><b>Buddy habits <span class="new">New</span></b><small>Coming soon</small></div></button>` : ''}
+      ${buddy ? `<button type="button" class="r3" id="buddy">${S_DUO}<div class="tx"><b>Buddy habits <span class="new">New</span></b><small>${buddyWant ? "You're on the list" : 'Coming soon'}</small></div></button>` : ''}
       <div class="lbl3">This phone</div>
       <button type="button" class="r3" id="push" role="switch" aria-checked="${push === 'on'}">${S_BELL}<div class="tx"><b>Reminders</b><small>${push === 'unsupported' ? 'Add Marco to your home screen first' : 'Alerts before a habit is due'}</small></div>${tg(push === 'on', push === 'unsupported')}</button>
       <button type="button" class="r3" id="inv">${S_PHONE}<div class="tx"><b>Link another phone</b>${invite ? `<small>Code <em>${esc(invite)}</em> · type it on the other phone</small>` : ''}</div></button>
@@ -454,4 +454,52 @@ export function backupSheet(list) {
     <div class="tp-h"><span>Restore a backup</span></div>
     <div class="bk">${list.length ? list.slice(0, 5).map((b, k) => `<button type="button" data-restore="${k}"><span>${esc(b.day)}</span><small>${b.state.habits?.length ?? 0} habits</small></button>`).join('') : '<p class="soft">No backups yet</p>'}</div>
     <button type="button" class="lnk cx" data-tp-x>Cancel</button></div></div>`;
+}
+
+// ---- Buddy habits teaser (Ori, 2026-12-15): "Coming soon" slideshow behind the Settings row. ----
+// ORI formatting: ✕ + dots at the top, the art + title + one line centred, one action anchored at the bottom.
+// Every slide has the same slots (art 300 high, title, one line, a caption slot), so nothing moves between slides.
+const B_LINK = `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>`;
+const B_GYM = `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#120B11" stroke-width="2.2" stroke-linecap="round"><path d="M6.5 6.5l11 11M21 21l-1-1M3 3l1 1M18 22l4-4M2 6l4-4M3 10l7-7M14 21l7-7"/></svg>`;
+const B_X = `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="rgba(246,238,243,.85)" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>`;
+const bDots = (days, cls, proof = -1) => `<div class="d7">${[0,1,2,3,4,5,6].map(k => `<i class="${days.includes(k) ? cls : ''}">${k === proof ? '<em>📸</em>' : ''}</i>`).join('')}</div>`;
+const bCard = (extra, proof = false) => `<div class="bc"><div class="bc-h"><div class="ic">${B_GYM}</div><div><b>Gym</b><span>3× a week with Sam</span></div></div>
+  <div class="row2"><span class="who">You</span>${bDots([0, 2], 'y')}<span class="n">2</span></div>
+  <div class="row2"><span class="who">Sam</span>${bDots([1], 's', proof ? 1 : -1)}<span class="n">1</span></div>
+  <div class="days7"><span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span><span>S</span></div>${extra}</div>`;
+const B_CONF = ['#4CC99A','#F2BE3A','#C3B1FF','#F7A04F','#5AB8F0','#E064A8'];
+const bConfetti = () => `<div class="cf">${[...Array(24).keys()].map(k => k / 24 * 360).filter(d => !(d > 55 && d < 125) && !(d > 240 && d < 300)).map((d, k) => { const a = d * Math.PI / 180, r = 132 + (k % 3) * 12;
+  return `<i style="left:${150 + Math.cos(a) * r}px;top:${150 + Math.sin(a) * r}px;background:${B_CONF[k % 6]};transform:rotate(${k * 37}deg)"></i>`; }).join('')}</div>`;
+export const BUDDY_N = 5;
+function buddySlides() {
+  return [
+    [`<div class="duo"><div class="pp me">E<small>You</small></div><div class="dash"></div><div class="lnkchip">${B_LINK}Invite link</div><div class="pp sam">S<small>Sam</small></div></div>`,
+     'Do it together', 'Invite a friend. <b>No Marco needed.</b>', ''],
+    [bCard(`<div class="chips"><span class="lead">You're ahead · 2–1</span><span class="pf">Sam · 📸 proof</span></div>`, true),
+     'Side by side', 'One habit, both your weeks.', ''],
+    [`<div class="dev2">${marco(1, 0, 0)}<div class="buddy-dot">S</div><div class="ping"><i></i>Sam checked in</div><div class="vs">You <em>2</em> – 1 Sam</div></div>`,
+     'Marco keeps score', 'Ahead, he\'s smug. Behind, <b>worried</b>.', 'On Marco and in the app'],
+    [bCard(`<div class="stake"><span class="cup">☕</span><div><b>Loser buys coffee</b><span>Agreed by you and Sam</span></div></div><div class="alt">or <b>50 push-ups</b></div>`),
+     'Play for something', 'Pick a stake. Settle it on Sunday.', ''],
+    [`<div class="dev2">${bConfetti()}${marco(5, 0, 0)}<div class="win">YOU WIN</div><div class="vs">You <em>3</em> – 2 Sam</div></div>`,
+     'Sunday, a winner', 'Marco calls it. Sam owes you a coffee.', ''],
+  ];
+}
+const bSlide = ([art, h, p, cap], cls = '') => `<section class="sl ${cls}"><div class="art">${art}</div><h2>${h}</h2><p>${p}</p><div class="cap">${cap || '&nbsp;'}</div></section>`;
+export function buddyFoot(at) {
+  return at < BUDDY_N - 1
+    ? `<button type="button" class="go nx" id="bNext">Next</button><div class="quiet">&nbsp;</div>`
+    : `<button type="button" class="go" id="bWant">I want this</button><div class="quiet"><button type="button" class="lnk" id="bLater">Maybe later</button></div>`;
+}
+export function buddy(at = 0, got = false) {
+  const wash = got ? '#2E6B57' : '#3A3340', top = mixHex(wash, BASE, .24);
+  const head = `<div class="wash" data-top="${top}" style="--mood:${wash};--top:${top}"></div>`;
+  if (got) return `${head}<div class="bd">
+    <div class="bd-top"><button type="button" class="ib" id="bX" aria-label="Close">${B_X}</button></div>
+    <div class="trk"><section class="sl got"><div class="art"><div class="dev2">${marco(5, 0, 0)}</div></div><h2>Got it!</h2><p>Marco will tell you when it's ready.</p><div class="cap">&nbsp;</div></section></div>
+    <div class="bd-foot"><button type="button" class="go" id="bDone">Done</button><div class="quiet">&nbsp;</div></div></div>`;
+  return `${head}<div class="bd">
+    <div class="bd-top"><button type="button" class="ib" id="bX" aria-label="Close">${B_X}</button><div class="prog">${buddySlides().map((_, j) => `<i class="${j === at ? 'on' : ''}"></i>`).join('')}</div></div>
+    <div class="trk" style="transform:translateX(${-at * 100}%)">${buddySlides().map(s => bSlide(s)).join('')}</div>
+    <div class="bd-foot">${buddyFoot(at)}</div></div>`;
 }

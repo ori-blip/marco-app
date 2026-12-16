@@ -6,8 +6,10 @@
 //   await data.pair(code)              -> device id, or null if the code is wrong / expired
 //   await data.invite(deviceId)        -> a 6-digit code for linking another phone
 //   data.watch(deviceId, onChange)     -> stop()   calls onChange(snapshot) whenever anything changes
-//   await data.send(deviceId, kind, args)   kinds: add, edit, delete, done, undo, move, pause, settings, tz,
-//                                       restore, put, update. Works offline: waits on the phone and goes out later.
+//   await data.send(deviceId, kind, args)   kinds: add, edit, delete, done, undo, move, pause, pause_all {on},
+//                                       settings, tz, restore, put, update. Works offline: waits on the phone and goes out later.
+//                                       pause_all = vacation: on pauses all; off brings back only the ones it paused.
+//   await data.interest(deviceId, feature)   "I want this" (e.g. 'buddy'): saved once, safe to repeat, queued offline
 //   data.ref(habit, i)                 -> {uid, i, match}  how a command names a habit
 //   await data.setLook(deviceId, uid, {color, emoji, remind})   colour, emoji, reminder minutes (-1 = off)
 //   await data.history(deviceId, uid, days)  -> [day numbers it was done] (days since 1970, Marco's date)
@@ -25,7 +27,7 @@
 //           (so a tap shows instantly). Items still on their way have  pending: true.
 //   confirmed = exactly what Marco last sent (see pet/sync.cpp build_state):
 //   { v, hero:{title,sub,mood}, done, total,
-//     today, tz,
+//     today, tz, boops (side-button presses ever), vacation (true while pause_all is on),
 //     habits:[{uid, name, deadline, days, goal, paused, wdone, due, mood, streak, best, week:[["M",1],...],
 //              raw:{streak, last, hist, anchor, met}}],
 //     screen:{bright, bed, wake} }
@@ -87,8 +89,31 @@ async function insert(c) {
   if (error) throw error;
 }
 
+// ---- "I want this" taps on coming features (e.g. 'buddy'). Insert-only, safe to repeat, queued offline. ----
+const WANTS = 'marco-interest-out';
+const wants = () => JSON.parse(localStorage.getItem(WANTS) || '[]');
+async function sendWant(w) {
+  const { error } = await db.from('interest').insert({ device_id: w.device, feature: w.feature, at: w.at });
+  if (error && error.code !== '23505') throw error;           // 23505 = already said so: fine
+}
+export async function interest(deviceId, feature) {
+  const w = { device: deviceId, feature, at: new Date().toISOString() };
+  try { await sendWant(w); }
+  catch (e) {
+    if (!isNetErr(e)) throw e;
+    localStorage.setItem(WANTS, JSON.stringify([...wants().filter(x => x.device !== deviceId || x.feature !== feature), w]));
+  }
+}
+async function flushWants() {
+  for (const w of wants()) {
+    try { await sendWant(w); } catch (e) { if (isNetErr(e)) return; console.warn('dropped interest', w, e); }
+    localStorage.setItem(WANTS, JSON.stringify(wants().filter(x => x.device !== w.device || x.feature !== w.feature)));
+  }
+}
+
 let flushing = false;
 async function flush() {
+  flushWants().catch(() => {});
   if (flushing || !outbox().length) return;
   flushing = true;
   try {
@@ -258,6 +283,9 @@ function applyPending(confirmed, pending) {
       const [h] = st.habits.splice(i, 1); st.habits.splice(Math.min(a.to, st.habits.length), 0, h);
     } else if (kind === 'pause' && i >= 0) {
       Object.assign(st.habits[i], { paused: !!a.on, mood: 0, pending: true });
+    } else if (kind === 'pause_all') {          // vacation; on "off" Marco decides which come back
+      st.vacation = !!a.on;
+      if (a.on) for (const h of st.habits) if (!h.paused) Object.assign(h, { paused: true, mood: 0, pending: true });
     } else if (kind === 'tz') {
       st.tz = a.name;
     } else if (kind === 'put') {

@@ -260,7 +260,9 @@ input[type=time] { color-scheme: dark; margin: 0; width: auto; padding: 10px 12p
 /* Edit / Add habit, simple (Streaks / Reminders spirit). One fixed layout for both screens, on an 8 px rhythm:
    back 14 · icon 88 · title 168 · time 214 · days 296 · mode 360 · reminder 396 · Save sits at the bottom. */
 .se { position: relative; display: flex; flex-direction: column; padding: calc(14px + env(safe-area-inset-top)) 8px 0;
-  height: calc(min(800px, 100dvh) - 32px - env(safe-area-inset-bottom)); box-sizing: border-box }
+  height: 100dvh; min-height: 600px; padding-bottom: calc(16px + env(safe-area-inset-bottom)); box-sizing: border-box }
+/* Ori: actions sit at the real bottom, just above the gesture bar, on any phone height */
+body:has(.se), body:has(.fr) { padding-bottom: 0 }
 .se input, .se select, .se button { margin: 0 }
 .se-top { height: 40px; flex: none }
 .se .ico { width: 56px; height: 56px; flex: none; margin-top: 34px; border-radius: 50%; display: flex; align-items: center; justify-content: center; box-shadow: inset 0 0 0 2px rgba(246,238,243,.16) }
@@ -298,7 +300,7 @@ input[type=time] { color-scheme: dark; margin: 0; width: auto; padding: 10px 12p
 .se .foot2 { flex: none }
 .se .go { height: 56px; border-radius: 28px; font-size: 17px }
 .se .quiet { height: 44px; margin: 0 }
-.se .quiet.ghost0 { visibility: hidden }
+.se .quiet.ghost0 { display: none }   /* Add: "Add habit" sits at the bottom too */
 
 
 /* Feels like an app, not a website (Ori, 2026-12-15): no text selection or long-press menu, no zoom,
@@ -348,7 +350,7 @@ input, textarea, [contenteditable] { -webkit-user-select: text; user-select: tex
 @media (prefers-reduced-motion: reduce) { .tps .tp, .tps .dim { animation: none !important } }
 
 /* Settings (2026-12-15): ORI formatting. Header at the top, rows centred between, footer anchored at the bottom. */
-.se.set { height: calc(100dvh - 32px - env(safe-area-inset-bottom)); min-height: 700px }
+.se.set { min-height: 660px }
 .set .orb56 { width: 56px; height: 56px; flex: none; margin-top: 34px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
   background: radial-gradient(circle at 35% 30%, #C4F5E1, #3FB58C 75%); box-shadow: 0 6px 16px rgba(0,0,0,.35) }
 .set .ttl { flex: none; height: 46px; margin: 24px 0 0; font-size: 38px; line-height: 46px; letter-spacing: -.5px }
@@ -401,3 +403,61 @@ input, textarea, [contenteditable] { -webkit-user-select: text; user-select: tex
 .cb-in .ib { width: 40px; height: 40px }
 .hero4 { opacity: calc(1 - var(--hc, 0) * .85); transform: scale(calc(1 - var(--hc, 0) * .05)); transform-origin: 50% 0 }
 .ov .dim, .ov .open2 { z-index: 10 }   /* an open card covers the folded top bar too */
+
+/* Buddy habits teaser (2026-12-15). Full screen; ORI formatting: ✕ + dots top, art + title + line centred, action at the real bottom. */
+.bd { position: fixed; inset: 0; z-index: 20; overflow: hidden; touch-action: pan-y }
+.bd-top { position: absolute; top: calc(14px + env(safe-area-inset-top)); left: 24px; right: 24px; height: 40px; display: flex; align-items: center; justify-content: center; z-index: 2 }
+.bd-top .ib { position: absolute; left: 0; top: 0; margin: 0; padding: 0; border: 0 }
+.bd .prog { display: flex; align-items: center; gap: 6px }
+.bd .prog i { width: 6px; height: 6px; border-radius: 3px; background: rgba(246,238,243,.18); transition: width .25s, background .25s }
+.bd .prog i.on { width: 18px; background: #F6EEF3 }
+.bd .trk { position: absolute; inset: 0; display: flex; transition: transform .38s cubic-bezier(.2,.8,.2,1) }
+.bd .trk.drag { transition: none }
+.bd .sl { flex: none; width: 100%; height: 100%; box-sizing: border-box; padding: calc(54px + env(safe-area-inset-top)) 24px calc(116px + env(safe-area-inset-bottom));
+  display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center }
+.bd .art { flex: none; height: 300px; width: 100%; display: flex; align-items: center; justify-content: center }
+.bd h2 { margin: 28px 0 0; font-family: 'Fraunces', Georgia, serif; font-weight: 600; font-size: 34px; line-height: 42px; letter-spacing: -.5px; color: #F6EEF3; white-space: nowrap }
+.bd p { margin: 10px 0 0; font-size: 16px; line-height: 23px; color: rgba(246,238,243,.75); white-space: nowrap }
+.bd p b { color: #F6EEF3; font-weight: 600 }
+.bd .cap { margin-top: 8px; height: 20px; font-size: 13px; line-height: 20px; font-weight: 500; color: rgba(246,238,243,.6) }
+.bd-foot { position: absolute; left: 24px; right: 24px; bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 2 }
+.bd-foot .go { width: 100%; height: 56px; border-radius: 28px; margin: 0; font-size: 17px }
+.bd-foot .go.nx { background: rgba(246,238,243,.09); color: #F6EEF3 }
+.bd-foot .quiet { height: 44px; margin: 0; display: flex; align-items: center; justify-content: center }
+.bd-foot .quiet .lnk { margin: 0; color: rgba(246,238,243,.75) }
+.bd .duo { position: relative; width: 300px; height: 200px }
+.bd .pp { position: absolute; top: 40px; width: 104px; height: 104px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 38px; font-weight: 700 }
+.bd .pp small { position: absolute; bottom: -30px; left: 0; right: 0; font-size: 14px; font-weight: 600; color: rgba(246,238,243,.75) }
+.bd .pp.me { left: 0; background: radial-gradient(circle at 35% 30%, #C4F5E1, #3FB58C 75%); color: #120B11 }
+.bd .pp.sam { right: 0; background: radial-gradient(circle at 35% 30%, #E6DCFF, #8E7CF0 80%); color: #1B1426 }
+.bd .lnkchip { position: absolute; left: 50%; top: 76px; transform: translateX(-50%); display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: 16px; background: #2A2030; box-shadow: 0 0 0 1.5px rgba(195,177,255,.45); color: var(--act); font-size: 13px; font-weight: 600; white-space: nowrap }
+.bd .duo .dash { position: absolute; top: 91px; left: 104px; right: 104px; border-top: 2px dashed rgba(195,177,255,.35) }
+.bd .bc { width: 100%; max-width: 330px; box-sizing: border-box; padding: 18px; border-radius: 26px; background: rgba(246,238,243,.06); box-shadow: inset 0 0 0 1px rgba(246,238,243,.06); text-align: left }
+.bd .bc-h { display: flex; align-items: center; gap: 12px }
+.bd .bc-h .ic { width: 44px; height: 44px; border-radius: 50%; background: #4CC99A; display: flex; align-items: center; justify-content: center; flex: none }
+.bd .bc-h b { display: block; font-size: 18px; color: #F6EEF3 } .bd .bc-h span { font-size: 14px; color: rgba(246,238,243,.75) }
+.bd .row2 { display: flex; align-items: center; gap: 10px; margin-top: 16px }
+.bd .row2 .who { width: 38px; font-size: 13px; font-weight: 700; color: rgba(246,238,243,.75) }
+.bd .row2 .d7 { flex: 1; display: flex; justify-content: space-between }
+.bd .row2 .d7 i { position: relative; width: 14px; height: 14px; border-radius: 50%; background: rgba(246,238,243,.1) }
+.bd .row2 .d7 i.y { background: #4CC99A } .bd .row2 .d7 i.s { background: #8E7CF0 }
+.bd .row2 .d7 i em { position: absolute; left: 9px; top: -11px; font-style: normal; font-size: 12px; line-height: 1 }
+.bd .row2 .n { width: 28px; text-align: right; font-size: 15px; font-weight: 700; color: #F6EEF3 }
+.bd .days7 { display: flex; justify-content: space-between; margin: 6px 38px 0 48px; font-size: 11px; font-weight: 600; color: rgba(246,238,243,.4) }
+.bd .chips { display: flex; gap: 8px; margin-top: 16px }
+.bd .lead, .bd .pf { display: inline-flex; align-items: center; height: 30px; padding: 0 12px; border-radius: 15px; font-size: 13px; font-weight: 700; white-space: nowrap }
+.bd .lead { background: rgba(76,201,154,.15); color: #7FDDB8 }
+.bd .pf { background: rgba(246,238,243,.07); color: rgba(246,238,243,.75); font-weight: 600 }
+.bd .stake { display: flex; align-items: center; gap: 10px; margin-top: 16px; padding: 12px 14px; border-radius: 16px; background: rgba(195,177,255,.12) }
+.bd .stake .cup { font-size: 24px } .bd .stake b { display: block; font-size: 16px; color: #F6EEF3 } .bd .stake span { font-size: 12px; color: rgba(246,238,243,.6) }
+.bd .alt { margin-top: 8px; text-align: center; font-size: 13px; color: rgba(246,238,243,.45) } .bd .alt b { font-weight: 600; color: rgba(246,238,243,.6) }
+.bd .dev2 { position: relative; width: 220px; height: 220px; border-radius: 50%; background: #050305; box-shadow: 0 0 0 10px #1E171D, 0 0 0 11px rgba(246,238,243,.08), 0 18px 40px rgba(0,0,0,.5); display: flex; align-items: center; justify-content: center }
+.bd .dev2 > svg { width: 170px; height: 170px }
+.bd .buddy-dot { position: absolute; right: 34px; bottom: 30px; width: 40px; height: 40px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #E6DCFF, #8E7CF0 80%); box-shadow: 0 0 0 4px #050305; display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 800; color: #1B1426 }
+.bd .ping { position: absolute; right: -54px; top: 18px; display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border-radius: 15px; background: #2A2030; color: rgba(246,238,243,.85); font-size: 13px; font-weight: 600; white-space: nowrap; box-shadow: 0 8px 20px rgba(0,0,0,.4) }
+.bd .ping i { width: 8px; height: 8px; border-radius: 50%; background: #8E7CF0 }
+.bd .vs { position: absolute; left: 50%; bottom: -36px; transform: translateX(-50%); font-size: 14px; font-weight: 700; color: rgba(246,238,243,.75); white-space: nowrap }
+.bd .vs em { font-style: normal; color: #7FDDB8 }
+.bd .win { position: absolute; left: 50%; top: -44px; transform: translateX(-50%); font-size: 14px; font-weight: 800; letter-spacing: .12em; color: #F2BE3A; white-space: nowrap }
+.bd .cf { position: absolute; inset: -40px; pointer-events: none }
+.bd .cf i { position: absolute; width: 8px; height: 14px; border-radius: 2px; opacity: .9 }
