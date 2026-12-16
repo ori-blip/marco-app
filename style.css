@@ -199,8 +199,9 @@ input[type=time] { color-scheme: dark; margin: 0; width: auto; padding: 10px 12p
 .sec > span { display: flex; align-items: baseline; gap: 18px }
 .sec > span .lnk { margin: 0 }
 .slot { position: relative; border-radius: 22px; touch-action: pan-y }
-.swipe-bg { position: absolute; inset: 0; border-radius: 22px; background: #B9232B; color: #fff; font-size: 15px; font-weight: 700;
-  display: flex; align-items: center; justify-content: flex-end; padding-right: 18px; opacity: 0 }
+.swipe-bg { position: absolute; top: 0; bottom: 0; right: 0; left: auto; width: 88px; height: auto; margin: 0; padding: 0; border-radius: 22px; background: #B9232B; color: #fff;
+  font-size: 15px; font-weight: 700; display: flex; align-items: center; justify-content: center; opacity: 0; transition: opacity .15s }
+.slot.sw { overflow: hidden }                             /* the open card slides under the slot edge, not over its neighbour */
 .slot .hc { position: relative; height: 100% }
 .slot.drag .hc { transition: none }
 .slot.gone { animation: shrink .22s forwards }

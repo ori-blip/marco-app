@@ -105,9 +105,21 @@ async function remove(uids) {
   route();
 }
 
-// Swipe a card left: red Delete shows behind it; past 40% of its width it deletes.
+// Swipe a card left: it stays open on a red Delete button; tapping Delete deletes (with Undo).
+// Tap the card, swipe it back, or touch anywhere else to close it. Only one card is open at a time.
 // Press and hold (400 ms, finger still) lifts the card: drag it to a new spot, like phone apps.
 // Moving before the hold ends is a swipe (left) or a page scroll (up/down); a quick tap opens the card.
+const SW = 96;                                           // how far an open card slides (Delete button 88 + gap)
+let swOpen = null;
+function swClose(slot = swOpen) {
+  if (!slot) return;
+  const card = slot.querySelector('.hc'), bg = slot.querySelector('.swipe-bg');
+  card.style.transition = 'transform .2s ease'; card.style.transform = '';
+  bg.style.opacity = 0; bg.tabIndex = -1;
+  setTimeout(() => { if (swOpen !== slot) slot.classList.remove('sw'); }, 200);
+  if (swOpen === slot) swOpen = null;
+}
+document.addEventListener('pointerdown', e => { if (swOpen && !swOpen.contains(e.target)) swClose(); }, true);
 let dragging = false, routeLater = false;
 function swipe(card) {
   const slot = card.parentElement, bg = slot.querySelector('.swipe-bg'), grid = slot.parentElement;
@@ -115,11 +127,13 @@ function swipe(card) {
   card.addEventListener('contextmenu', e => e.preventDefault());
   // Once lifted, stop the page from scrolling under the finger.
   card.addEventListener('touchmove', e => { if (lift) e.preventDefault(); }, { passive: false });
+  let base = 0;                                          // 0 = closed, -SW = open
   card.addEventListener('pointerdown', e => {
     if (e.button || e.target.closest('[data-done],[data-undo]')) return;
-    x0 = e.clientX; y0 = e.clientY; dx = 0; horiz = null; delete card.dataset.swiped;
+    x0 = e.clientX; y0 = e.clientY; horiz = null; delete card.dataset.swiped;
+    base = swOpen === slot ? -SW : 0; dx = base;
     clearTimeout(hold);
-    hold = setTimeout(() => startLift(e.pointerId), 400);
+    if (!base) hold = setTimeout(() => startLift(e.pointerId), 400);   // an open card closes, it doesn't lift
   });
   function startLift(pid) {
     hold = null;
@@ -169,28 +183,29 @@ function swipe(card) {
     if (lift) return moveLift(mx, my);
     if (horiz == null && Math.hypot(mx, my) > 8) {
       clearTimeout(hold); hold = null;
-      horiz = Math.abs(mx) > Math.abs(my) && mx < 0; if (horiz) card.setPointerCapture(e.pointerId);
+      horiz = Math.abs(mx) > Math.abs(my) && (mx < 0 || base < 0);
+      if (horiz) { try { card.setPointerCapture(e.pointerId); } catch {} if (swOpen && swOpen !== slot) swClose(); }
     }
     if (!horiz) return;
-    dx = Math.min(0, mx);
-    slot.classList.add('drag');
+    let x = base + mx;
+    if (x < -SW) x = -SW - Math.sqrt(-SW - x) * 3;      // rubber band past the button: no full-swipe delete
+    dx = Math.min(0, x);
+    slot.classList.add('drag', 'sw');
     card.style.transform = `translateX(${dx}px)`;
-    bg.style.opacity = Math.min(1, -dx / 40);
+    bg.style.opacity = Math.min(1, -dx / 48);
   });
   const end = () => {
     clearTimeout(hold); hold = null;
     if (x0 == null) return;
     x0 = null;
     if (lift) return dropLift();
-    if (!horiz) return;
+    if (!horiz) { if (base) { card.dataset.swiped = '1'; swClose(slot); } return; }   // tap on an open card closes it
     card.dataset.swiped = '1';
     slot.classList.remove('drag');
-    card.style.transition = 'transform .2s';
-    if (-dx > card.offsetWidth * 0.4) {
-      card.style.transform = `translateX(${-card.offsetWidth - 20}px)`;
-      slot.classList.add('gone');
-      setTimeout(() => remove([+card.dataset.open]), 200);
-    } else { card.style.transform = ''; bg.style.opacity = 0; }
+    if (dx < -SW / 2) {
+      card.style.transition = 'transform .2s ease'; card.style.transform = `translateX(${-SW}px)`;
+      bg.style.opacity = 1; bg.tabIndex = 0; swOpen = slot;
+    } else swClose(slot);
   };
   card.addEventListener('pointerup', end);
   card.addEventListener('pointercancel', end);
@@ -210,6 +225,13 @@ function bind() {
     } catch (err) { pairState = { code, error: err.message }; route(); }
   });
 
+  swOpen = null;
+  root.querySelectorAll('[data-swdel]').forEach(b => b.addEventListener('click', e => {
+    e.stopPropagation();
+    const slot = b.parentElement; swOpen = null;
+    slot.classList.add('gone');
+    setTimeout(() => remove([+b.dataset.swdel]), 200);
+  }));
   root.querySelectorAll('[data-open]').forEach(c => {
     c.addEventListener('click', () => { if (!c.dataset.swiped) location.hash = '#/h/' + c.dataset.open; });
     swipe(c);

@@ -259,7 +259,7 @@ export function home(snap, view, openUid = null, mode = {}) {
     const ring = statusRing(c, justDone.has(c.uid));
     const tap = c.today === 'due' && !c.pending && !select ? `<button class="tapdone" data-done="${c.i}" aria-label="Mark ${esc(c.name)} done"></button>` : '';
     const mark = select ? `<span class="ck pick${on ? ' on' : ''}">${on ? CHECK : ''}</span>` : `<div class="sk">${streakText(c)}</div>`;
-    h += `<div class="slot" data-i="${c.i}"><div class="swipe-bg">Delete</div><div class="hc ${c.today}${c.pending ? ' sending' : ''}${on ? ' picked' : ''}" ${select ? 'data-pick' : 'data-open'}="${c.uid}" style="--acc:${acc}">
+    h += `<div class="slot" data-i="${c.i}"><button type="button" class="swipe-bg" data-swdel="${c.uid}" tabindex="-1">Delete</button><div class="hc ${c.today}${c.pending ? ' sending' : ''}${on ? ' picked' : ''}" ${select ? 'data-pick' : 'data-open'}="${c.uid}" style="--acc:${acc}">
       <div class="r1"><div class="srw">${ring}${tap}</div>${mark}</div>
       <div class="nm">${esc(c.name)}</div><div class="tm">${whenText(c)}</div>${weekDots(c)}</div></div>`;
   }
