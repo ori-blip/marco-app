@@ -468,22 +468,36 @@ function bind(scope = root) {
   });
   q('#pause')?.addEventListener('click', async () => { const [i, v] = cur(); await send('pause', { ...data.ref(v, i), on: !v.paused }); location.hash = '#/'; });
 
-  q('#push-on')?.addEventListener('click', async () => {
-    try { await data.push.enable(deviceId); await checkPush(); note('Reminders on'); } catch (e) { note(e.message); }
+  // Reminders: one switch. Turning it on sends one test alert, so you see what you'll get.
+  q('#push')?.addEventListener('click', async () => {
+    if (extra.push === 'unsupported') return note('Add Marco to your home screen first');
+    if (extra.push === 'on') { await data.push.disable().catch(() => {}); await checkPush(); return route(); }
+    try { await data.push.enable(deviceId); await checkPush(); await data.push.test().catch(() => {}); note('Reminders on · test sent'); } catch (e) { note(e.message); }
   });
-  q('#push-off')?.addEventListener('click', async () => { await data.push.disable().catch(() => {}); await checkPush(); route(); });
-  q('#push-test')?.addEventListener('click', async () => { await data.push.test().catch(() => {}); note('Sent · check your phone'); });
+  // Vacation: pause every habit at once (streaks are kept); turning it off resumes the ones it paused.
+  q('#vac')?.addEventListener('click', async () => {
+    const hs = snap.state?.habits ?? [], on = !ui.onVacation(snap);
+    let set;
+    if (on) { set = hs.filter(h => !h.paused).map(h => h.uid); localStorage.setItem('marco-vac', JSON.stringify(set)); }
+    else { const was = JSON.parse(localStorage.getItem('marco-vac') || 'null'); set = was?.length ? was : hs.map(h => h.uid); localStorage.removeItem('marco-vac'); }
+    for (const [i, h] of hs.entries()) if (set.includes(h.uid)) await send('pause', { ...data.ref(h, i), on });
+    note(on ? 'Vacation on · streaks kept' : 'Welcome back');
+  });
   q('#tz')?.addEventListener('click', async () => { await send('tz', data.tzArgs()); note('Time zone sent to Marco'); });
   q('#update')?.addEventListener('click', async () => { await send('update', {}); note('Marco is checking for an update'); });
   q('#backups')?.addEventListener('click', async () => {
-    try { extra.backups = await data.backups(); route(); } catch (e) { note(e.message); }
+    let list; try { list = await data.backups(); } catch (e) { return note(e.message); }
+    const tmp = document.createElement('div'); tmp.innerHTML = ui.backupSheet(list);
+    const el = tmp.firstElementChild; document.body.appendChild(el);
+    const close = () => { el.classList.add('out'); setTimeout(() => el.remove(), reduced.matches ? 0 : 180); };
+    el.addEventListener('click', async e => {
+      const b = e.target.closest('[data-restore],[data-tp-x]'); if (!b) return;
+      if ('tpX' in b.dataset) return close();
+      const bk = list[+b.dataset.restore];
+      if (!confirm(`Replace Marco's habits with the backup from ${bk.day}?`)) return;
+      close(); await send('restore', data.restoreArgs(bk)); location.hash = '#/';
+    });
   });
-  scope.querySelectorAll('[data-restore]').forEach(b => b.addEventListener('click', async () => {
-    const bk = extra.backups[+b.dataset.restore];
-    if (!confirm(`Replace Marco's habits with the backup from ${bk.day}?`)) return;
-    await send('restore', data.restoreArgs(bk));
-    extra.backups = null; location.hash = '#/';
-  }));
 
   const b = q('#b'), s = q('#s'), w = q('#w');
   if (b) {

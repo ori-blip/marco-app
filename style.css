@@ -342,3 +342,40 @@ input, textarea, [contenteditable] { -webkit-user-select: text; user-select: tex
 .tps .go { width: 100%; height: 56px; border-radius: 28px; margin-top: 18px; background: #4CC99A; color: #120B11; font-size: 17px; font-weight: 700 }
 .tbtn { width: auto !important; margin: 0; padding: 8px 14px; border-radius: 12px; background: rgba(246,238,243,.08); color: var(--act); font-size: 16px; font-weight: 600 }
 @media (prefers-reduced-motion: reduce) { .tps .tp, .tps .dim { animation: none !important } }
+
+/* Settings (2026-12-15): ORI formatting. Header at the top, rows centred between, footer anchored at the bottom. */
+.se.set { height: calc(100dvh - 32px - env(safe-area-inset-bottom)); min-height: 700px }
+.set .orb56 { width: 56px; height: 56px; flex: none; margin-top: 34px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+  background: radial-gradient(circle at 35% 30%, #C4F5E1, #3FB58C 75%); box-shadow: 0 6px 16px rgba(0,0,0,.35) }
+.set .ttl { flex: none; height: 46px; margin: 24px 0 0; font-size: 38px; line-height: 46px; letter-spacing: -.5px }
+.set .st { flex: none; height: 30px; display: flex; align-items: center; font-size: 16px; font-weight: 500; color: rgba(246,238,243,.75) }
+.set .st i { width: 7px; height: 7px; border-radius: 50%; background: #3FB58C; margin-right: 10px; flex: none }
+.set .st.off i { background: rgba(246,238,243,.35) }
+.set .mid3 { align-items: stretch; padding: 0 }
+.set .lbl3 { flex: none; margin-top: 26px; font-size: 13px; font-weight: 600; color: rgba(246,238,243,.5) }
+.set .lbl3:first-child { margin-top: 0 }
+.set .bri { flex: none; height: 40px; margin-top: 6px; display: flex; align-items: center; gap: 14px }
+.set .bri input { flex: 1; margin: 0; height: 28px; padding: 0; background: none; accent-color: var(--act) }
+.set .r3 { flex: none; width: 100%; margin: 14px 0 0; padding: 0; background: none; border-radius: 0; display: flex; gap: 12px; align-items: flex-start; text-align: left; color: inherit; font-weight: 400; cursor: pointer }
+.set .lbl3 + .r3 { margin-top: 10px }
+.set .bri + .r3 { margin-top: 10px }
+.set .r3 > svg { margin-top: 2px; flex: none }
+.set .r3 .tx { flex: 1; min-width: 0 }
+.set .r3 .tx b { display: block; font-size: 16px; font-weight: 500; color: rgba(246,238,243,.92); line-height: 21px }
+.set .r3 .tx em { font-style: normal; font-weight: 600; color: var(--act) }
+.set .r3 .tx small { display: block; margin-top: 2px; font-size: 13px; line-height: 17px; color: rgba(246,238,243,.6) }
+.set .tv { width: auto; margin: 0; padding: 0; background: none; color: var(--act); font: inherit; font-weight: 600 }
+.tg { position: relative; width: 44px; height: 26px; margin-top: 2px; border-radius: 13px; background: rgba(246,238,243,.16); flex: none; transition: background .2s }
+.tg::after { content: ''; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: rgba(246,238,243,.6); transition: transform .2s, background .2s }
+.tg.on { background: var(--act) } .tg.on::after { transform: translateX(18px); background: #1B1426 }
+.tg.dis { opacity: .4 }
+.set .foot3 { flex: none; padding-top: 12px }
+.set .foot3 .quiet { height: 40px; margin: 0; display: flex; align-items: center; justify-content: center; gap: 14px }
+.set .foot3 .lnk { margin: 0; color: rgba(246,238,243,.75) }
+.set .foot3 .quiet span { color: rgba(246,238,243,.3) }
+.set .tiny { text-align: center; font-size: 13px; color: rgba(246,238,243,.6); padding-bottom: 4px }
+.set .tiny b { color: rgba(246,238,243,.85); font-weight: 600 }
+.tps .bk { display: flex; flex-direction: column; gap: 8px; margin-top: 14px }
+.tps .bk button { height: 54px; display: flex; justify-content: space-between; align-items: center; padding: 0 16px; font-size: 16px }
+.tps .bk small { font-size: 13px; font-weight: 500; opacity: .7 }
+.tps .cx { display: block; width: 100%; height: 44px; margin-top: 10px; background: none; color: rgba(246,238,243,.75); font-size: 15px }

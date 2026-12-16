@@ -394,31 +394,52 @@ export function habitForm(habit, index, look = {}, count = 0) {
   </form>`;
 }
 
+// Settings (Ori, 2026-12-15): the fewest rows that do the most. ORI formatting: header at the top, the rows
+// centred in the space between, quiet footer links anchored at the bottom. Every row says what it controls.
+const SI = d => `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="rgba(246,238,243,.75)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+const S_MOON = SI('<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>');
+const S_BELL = SI('<path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/><path d="M3.26 15.33A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.67C19.41 13.96 18 12.5 18 8A6 6 0 0 0 6 8c0 4.5-1.41 5.96-2.74 7.33"/>');
+const S_PHONE = SI('<rect x="5" y="2" width="14" height="20" rx="2"/><path d="M12 18h.01"/>');
+const S_BAG = SI('<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2"/>');
+const S_GLOBE = SI('<circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20M2 12h20"/>');
+const SUN_S = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="rgba(246,238,243,.5)" stroke-width="2"><circle cx="12" cy="12" r="4"/></svg>`;
+const SUN_L = `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="rgba(246,238,243,.85)" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>`;
+export const onVacation = snap => { const hs = snap.state?.habits ?? []; return hs.length > 0 && hs.every(h => h.paused); };
 export function settings(snap, invite = null, extra = {}) {
   const s = { bright: 70, bed: 23 * 60, wake: 7 * 60, ...(snap.state?.screen ?? {}) };
-  const { push = 'off', phoneTz = '', backups = null, note = '' } = extra;
+  const { push = 'off', phoneTz = '', note = '' } = extra;
   const tz = snap.state?.tz || '';
-  const city = z => esc((z || 'Not set').split('/').pop().replace(/_/g, ' '));
-  const pushRow = push === 'unsupported'
-    ? `<div class="rw"><span>Reminders<small>Add Marco to your home screen first</small></span></div>`
-    : push === 'on'
-      ? `<div class="rw"><span>Reminders<small>On · set per habit</small></span><span class="pair2"><button type="button" id="push-test" class="mini">Test</button><button type="button" id="push-off" class="mini">Off</button></span></div>`
-      : `<div class="rw"><span>Reminders<small>Alerts when a habit is due</small></span><button type="button" id="push-on" class="mini wide on">Turn on</button></div>`;
-  const backupRows = backups === null ? `<div class="rw"><span>Restore<small>From a daily backup</small></span><button type="button" id="backups" class="mini wide">Show</button></div>`
-    : backups.length ? backups.slice(0, 3).map((b, k) => `<div class="rw"><span>${esc(b.day)}<small>${b.state.habits?.length ?? 0} habits</small></span><button type="button" class="mini wide" data-restore="${k}">Restore</button></div>`).join('')
-    : `<div class="rw"><span>Restore<small>No backups yet</small></span></div>`;
-  return titleBar('Settings') + `
-  <div class="lbl2">Screen</div>
-  <div class="grp"><div class="rw"><span>Brightness</span><input id="b" type="range" min="10" max="100" value="${s.bright}" aria-label="Brightness"></div>
-    <div class="rw"><span>Bedtime</span><button type="button" class="tbtn" data-time="s" data-title="Bedtime">${ampm(s.bed)}</button><input type="hidden" id="s" value="${hhmm(s.bed)}"></div>
-    <div class="rw"><span>Wakes up</span><button type="button" class="tbtn" data-time="w" data-title="Wakes up">${ampm(s.wake)}</button><input type="hidden" id="w" value="${hhmm(s.wake)}"></div></div>
-  <div class="lbl2">This phone</div>
-  <div class="grp">${pushRow}
-    <div class="rw"><span>Link a phone<small>${invite ? 'Enter it on the other phone · 10 min' : 'Get a 6-digit code'}</small></span>${invite ? `<b class="code sm">${esc(invite)}</b>` : `<button type="button" id="inv" class="mini wide">Get code</button>`}</div>
-    <div class="rw"><span>Time zone<small>${city(tz)}</small></span>${phoneTz && phoneTz !== tz ? `<button type="button" id="tz" class="mini wide">Use ${city(phoneTz)}</button>` : ''}</div></div>
-  <div class="lbl2">Marco</div>
-  <div class="grp"><div class="rw"><span>${snap.online ? 'Online' : 'Offline'}<small>Seen ${esc(ago(snap.seenAt || snap.stateAt))}${snap.state?.v ? ` · v${esc(snap.state.v)}` : ''}</small></span><button type="button" id="update" class="mini wide">Update</button></div>
-    ${backupRows}</div>
-  <div class="foot soft">No internet? Open <b>marco.local</b></div>
-  ${note ? `<div class="status">${esc(note)}</div>` : ''}`;
+  const city = z => esc((z || '').split('/').pop().replace(/_/g, ' '));
+  const vac = onVacation(snap);
+  const status = note ? esc(note) : snap.online ? 'Online' : `Offline · seen ${esc(ago(snap.seenAt || snap.stateAt))}`;
+  const tg = (on, dis = false) => `<i class="tg${on ? ' on' : ''}${dis ? ' dis' : ''}"></i>`;
+  const wash = '#3A3340', top = mixHex(wash, BASE, .24);
+  return `<div class="wash" data-top="${top}" style="--mood:${wash};--top:${top}"></div>
+  <div class="se set">
+    <div class="se-top"><a href="#/" class="ib" aria-label="Back"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="rgba(246,238,243,.85)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg></a></div>
+    <div class="orb56">${face(5, .36)}</div>
+    <h2 class="ttl serif">Marco</h2>
+    <div class="st${snap.online || note ? '' : ' off'}" role="status"><i></i>${status}</div>
+    <div class="mid3">
+      <div class="lbl3">Marco's screen</div>
+      <div class="bri">${SUN_S}<input id="b" type="range" min="10" max="100" value="${s.bright}" aria-label="Marco's screen brightness">${SUN_L}</div>
+      <div class="r3">${S_MOON}<div class="tx"><b>Sleeps <button type="button" class="tv" data-time="s" data-title="Bedtime">${ampm(s.bed)}</button> – <button type="button" class="tv" data-time="w" data-title="Wakes up">${ampm(s.wake)}</button></b><small>Screen turns off at night</small></div></div>
+      <input type="hidden" id="s" value="${hhmm(s.bed)}"><input type="hidden" id="w" value="${hhmm(s.wake)}">
+      <div class="lbl3">Habits</div>
+      <button type="button" class="r3" id="vac" role="switch" aria-checked="${vac}">${S_BAG}<div class="tx"><b>Vacation</b><small>${vac ? 'All habits paused · streaks kept' : 'Pause all habits, keep streaks'}</small></div>${tg(vac)}</button>
+      <div class="lbl3">This phone</div>
+      <button type="button" class="r3" id="push" role="switch" aria-checked="${push === 'on'}">${S_BELL}<div class="tx"><b>Reminders</b><small>${push === 'unsupported' ? 'Add Marco to your home screen first' : 'Alerts before a habit is due'}</small></div>${tg(push === 'on', push === 'unsupported')}</button>
+      <button type="button" class="r3" id="inv">${S_PHONE}<div class="tx"><b>Link another phone</b>${invite ? `<small>Code <em>${esc(invite)}</em> · type it on the other phone</small>` : ''}</div></button>
+      ${phoneTz && tz && phoneTz !== tz ? `<button type="button" class="r3" id="tz">${S_GLOBE}<div class="tx"><b>Phone is on <em>${city(phoneTz)}</em> time</b><small>Tap to use it for Marco too</small></div></button>` : ''}
+    </div>
+    <div class="foot3"><div class="quiet"><button type="button" id="update" class="lnk">Update Marco</button><span>·</span><button type="button" id="backups" class="lnk">Restore a backup</button></div>
+      <div class="tiny">No internet? Open <b>marco.local</b></div></div>
+  </div>`;
+}
+// Restore: a short list in the same bottom sheet as the time picker.
+export function backupSheet(list) {
+  return `<div class="tps"><div class="dim" data-tp-x></div><div class="tp" role="dialog" aria-label="Restore a backup">
+    <div class="tp-h"><span>Restore a backup</span></div>
+    <div class="bk">${list.length ? list.slice(0, 5).map((b, k) => `<button type="button" data-restore="${k}"><span>${esc(b.day)}</span><small>${b.state.habits?.length ?? 0} habits</small></button>`).join('') : '<p class="soft">No backups yet</p>'}</div>
+    <button type="button" class="lnk cx" data-tp-x>Cancel</button></div></div>`;
 }
