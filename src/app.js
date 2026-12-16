@@ -11,24 +11,106 @@ let invite = null;
 let pairState = {};
 let extra = { push: 'off', phoneTz: Intl.DateTimeFormat().resolvedOptions().timeZone, backups: null, note: '' };
 let openUid = null;
-let mode = { select: false, selected: new Set(), snack: null };   // home: Select mode, picked cards, Undo bar                    // the habit card that is open on the home screen
+let mode = { select: false, selected: new Set() };   // home: Select mode, picked cards                    // the habit card that is open on the home screen
 
 const themeMeta = document.querySelector('meta[name="theme-color"]');
 // Status bar (Android) takes the colour at the top of the page; other screens use the plain background.
 // A new screen fades in once (200 ms, content only, the background stays put); re-renders of the same screen don't.
 let shown = { screen: null, open: null }, dirty = true;
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+let enterT = null;
 const render = (html, screen = 'x') => {
   const fresh = screen !== shown.screen;
-  root.innerHTML = html; bind(); ui.animate(root);
+  if (fresh || screen !== 'home' || !morph(html)) { root.innerHTML = html; stamp(root); bind(); }
+  ui.animate(root);
   if (fresh) {
     scrollTo(0, 0);
-    if (shown.screen && !reduced.matches) { root.classList.remove('enter'); void root.offsetWidth; root.classList.add('enter'); }
+    if (shown.screen && !reduced.matches) {
+      root.classList.remove('enter'); void root.offsetWidth; root.classList.add('enter');
+      clearTimeout(enterT); enterT = setTimeout(() => root.classList.remove('enter'), 260);   // later updates must not fade in again
+    }
   }
   shown.screen = screen;
   const top = root.querySelector('.wash')?.dataset.top || ui.BASE;
   if (themeMeta && themeMeta.content !== top) themeMeta.content = top;
 };
+
+// Re-rendering the same screen (a live update, a timer) keeps every element whose HTML did not change,
+// so nothing flickers or replays its animation. Cards are matched by habit (data-u); when cards come
+// or go, the others glide to their new places (FLIP) and a returning card fades in.
+const key = el => el.dataset?.u ?? el.tagName + '.' + (el.classList[0] ?? '');
+// Marco's breathing phase moves with the clock and his SVG ids count up: neither is a real change.
+const norm = h => h.replace(/--bd:[-\d.]+s/g, '').replace(/\bm\d+([a-z])/g, 'm$1');
+function stamp(parent) {
+  for (const el of parent.children) { el.__h = norm(el.outerHTML); if (el.classList.contains('grid')) for (const c of el.children) c.__h = norm(c.outerHTML); }
+}
+function morph(html) {
+  const t = document.createElement('template'); t.innerHTML = html;
+  reconcile(root, [...t.content.children], (o, n, h) => {
+    if (n.classList.contains('grid') && o.classList.contains('grid')) { patchGrid(o, n, h); return o; }
+  });
+  if (swOpen && !swOpen.isConnected) swOpen = null;
+  return true;
+}
+// Walk old and new children side by side, matched by key. A kept element is never moved or
+// re-inserted (that would restart its animations); a changed one is swapped for its new version.
+function reconcile(parent, nu, deep = () => null) {
+  const old = [...parent.children], fresh = [];
+  let i = 0;
+  for (const n of nu) {
+    const h = norm(n.outerHTML), k = key(n);
+    let j = i; while (j < old.length && key(old[j]) !== k) j++;
+    if (j < old.length) {
+      for (; i < j; i++) old[i].remove();
+      const o = old[i++];
+      if (o.__h === h) continue;
+      if (deep(o, n, h)) continue;
+      n.__h = h; o.replaceWith(n); fresh.push(n);
+    } else {
+      n.__h = h; parent.insertBefore(n, old[i] ?? null); fresh.push(n);
+    }
+  }
+  for (; i < old.length; i++) old[i].remove();
+  fresh.forEach(n => bind(n));
+  return fresh;
+}
+function patchGrid(og, ng, h) {
+  const was = new Map();
+  for (const s of og.children) if (s.dataset.u) was.set(s.dataset.u, s.getBoundingClientRect());
+  og.className = ng.className; og.__h = h;
+  reconcile(og, [...ng.children]);
+  if (reduced.matches) return;
+  for (const k of og.children) {
+    if (!k.dataset.u) continue;
+    const w = was.get(k.dataset.u), r = k.getBoundingClientRect();
+    if (!w) k.animate([{ opacity: 0, transform: 'scale(.92)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.2,.8,.2,1)' });
+    else if (Math.abs(w.left - r.left) + Math.abs(w.top - r.top) > 1)
+      k.animate([{ transform: `translate(${w.left - r.left}px,${w.top - r.top}px)` }, { transform: 'none' }], { duration: 280, easing: 'cubic-bezier(.2,.8,.2,1)' });
+  }
+}
+
+// Undo bar: one element that lives outside the screen, so re-renders never touch it.
+// It rises in once, stays still while the screen updates, and sinks away once.
+const snackEl = Object.assign(document.createElement('div'), { className: 'snack', hidden: true });
+snackEl.innerHTML = '<span></span><button type="button" class="lnk">Undo</button>';
+document.body.appendChild(snackEl);
+let snackT = null, snackUndo = null;
+function showSnack(text, undo) {
+  clearTimeout(snackT); snackUndo = undo;
+  snackEl.firstChild.textContent = text;
+  if (snackEl.hidden || snackEl.classList.contains('out')) { snackEl.classList.remove('out'); snackEl.hidden = false; }
+  snackT = setTimeout(hideSnack, 5000);
+}
+function hideSnack() {
+  clearTimeout(snackT); snackUndo = null;
+  if (snackEl.hidden || snackEl.classList.contains('out')) return;
+  snackEl.classList.add('out');
+  setTimeout(() => { if (snackEl.classList.contains('out')) { snackEl.hidden = true; snackEl.classList.remove('out'); } }, reduced.matches ? 0 : 180);
+}
+snackEl.lastChild.addEventListener('click', async () => {
+  const u = snackUndo; hideSnack();
+  try { await u?.(); } catch (e) { alert("Can't reach the cloud: " + e.message); }
+});
 
 // Opening or closing a card on Home only adds or removes the card layer: Home itself is not rebuilt.
 function patchSheet(view) {
@@ -53,6 +135,7 @@ function route() {
   if (!deviceId) return render(ui.pairScreen(pairState), 'pair');
   const habits = snap.state?.habits ?? [];
   openUid = h.startsWith('#/h/') ? +h.slice(4) : null;   // #/h/<uid> = that card is open (back button closes it)
+  if (!(h === '#/' || h === '#' || h.startsWith('#/h/'))) hideSnack();
   if (h.startsWith('#/edit/')) {
     const i = +h.slice(7), habit = habits[i];
     return habit ? render(ui.habitForm(habit, i, snap.looks?.[habit.uid], habits.length), 'edit' + i) : (location.hash = '#/');
@@ -60,7 +143,8 @@ function route() {
   if (h === '#/add') return render(ui.habitForm(null), 'add');
   if (h === '#/settings') return render(ui.settings(snap, invite, extra), 'settings');
   if (h !== '#/' && h !== '#') mode.select = false;
-  const view = data.cards(snap);
+  if (mode.select) hideSnack();
+  const all = data.cards(snap), view = hiding.size ? { ...all, habits: all.habits.filter(c => !hiding.has(c.uid)) } : all;
   if (shown.screen === 'home' && !dirty && openUid !== shown.open && !mode.select) return patchSheet(view);
   const still = openUid != null && shown.screen === 'home' && shown.open === openUid;   // already open: no second rise
   dirty = false;
@@ -124,16 +208,18 @@ async function send(kind, args) {
 }
 
 // Delete one or several habits; an Undo bar stays for 5 s.
+// The card leaves at once (the others close the gap); the cloud call runs behind it.
+const hiding = new Set();
 async function remove(uids) {
   if (!uids.length) return route();
   const names = (snap.state?.habits ?? []).filter(h => uids.includes(h.uid)).map(h => h.name);
-  clearTimeout(mode.snack?.timer);
-  try {
-    const undo = await data.deleteHabits(deviceId, snap, uids);
-    const text = uids.length > 1 ? `Deleted ${uids.length} habits` : `Deleted ${names[0] ?? 'habit'}`;
-    mode.snack = { text, undo, timer: setTimeout(() => { mode.snack = null; if ((location.hash || '#/') === '#/') route(); }, 5000) };
-  } catch (e) { alert("Can't reach the cloud: " + e.message); }
-  route();
+  const text = uids.length > 1 ? `Deleted ${uids.length} habits` : `Deleted ${names[0] ?? 'habit'}`;
+  uids.forEach(u => hiding.add(u)); dirty = true; route();
+  let undo = null;
+  const done = data.deleteHabits(deviceId, snap, uids).then(f => (undo = f));
+  showSnack(text, async () => { await done; uids.forEach(u => hiding.delete(u)); await undo?.(); });
+  try { await done; }
+  catch (e) { uids.forEach(u => hiding.delete(u)); hideSnack(); dirty = true; route(); alert("Can't reach the cloud: " + e.message); }
 }
 
 // Swipe a card left: it stays open on a red Delete button; tapping Delete deletes (with Undo).
@@ -270,13 +356,9 @@ function bind(scope = root) {
   scope.querySelectorAll('[data-pick]').forEach(c => c.addEventListener('click', () => {
     const u = +c.dataset.pick; mode.selected.has(u) ? mode.selected.delete(u) : mode.selected.add(u); route();
   }));
-  q('[data-sel-on]')?.addEventListener('click', () => { mode = { select: true, selected: new Set(), snack: null }; route(); });
+  q('[data-sel-on]')?.addEventListener('click', () => { mode = { select: true, selected: new Set() }; route(); });
   q('[data-sel-off]')?.addEventListener('click', () => { mode.select = false; route(); });
   q('[data-sel-del]')?.addEventListener('click', () => { const u = [...mode.selected]; mode.select = false; remove(u); });
-  q('[data-snack-undo]')?.addEventListener('click', async () => {
-    const s = mode.snack; mode.snack = null; clearTimeout(s?.timer); route();
-    try { await s?.undo(); } catch (e) { alert("Can't reach the cloud: " + e.message); }
-  });
   scope.querySelectorAll('[data-close]').forEach(c => c.addEventListener('click', e => { e.stopPropagation(); history.length > 1 ? history.back() : (location.hash = '#/'); }));
   scope.querySelectorAll('[data-done]').forEach(b => b.addEventListener('click', e => {
     e.stopPropagation();

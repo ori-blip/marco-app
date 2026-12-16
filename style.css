@@ -103,7 +103,7 @@ input[type=time] { color-scheme: dark; margin: 0; width: auto; padding: 10px 12p
 .ht4 h2 { margin: 0; font-size: 25px; letter-spacing: -.2px; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 .ht4 .l2 { margin-top: 6px; font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 .ht4 .l3 { margin-top: 3px; font-size: 13px }
-.sec { display: flex; justify-content: space-between; align-items: center; margin: 20px 4px 12px }
+.sec { min-height: 36px; display: flex; justify-content: space-between; align-items: center; margin: 20px 4px 12px }
 .sec h3 { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -.2px }
 .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px }
 .hc { height: 100%; min-height: 128px; border-radius: 24px; padding: 12px 14px 12px; display: flex; flex-direction: column; cursor: pointer; transition: transform .15s, opacity .3s;
@@ -206,6 +206,9 @@ input[type=time] { color-scheme: dark; margin: 0; width: auto; padding: 10px 12p
 .snack { position: fixed; left: 50%; transform: translateX(-50%); width: min(398px, calc(100% - 32px)); bottom: calc(16px + env(safe-area-inset-bottom));
   background: #2E232D; color: #F6EEF3; border-radius: 16px; box-shadow: 0 8px 24px rgba(0,0,0,.4); padding: 14px 18px; display: flex; justify-content: space-between; align-items: center;
   font-size: 15px; font-weight: 600; animation: rise .25s cubic-bezier(.2,.8,.2,1) }
+.snack[hidden] { display: none }
+.snack.out { animation: sink .18s forwards }
+@media (prefers-reduced-motion: reduce) { .snack { animation: none } }
 .snack span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 .snack .lnk { color: #4CC99A; font-weight: 700; flex: none }
 

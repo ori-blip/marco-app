@@ -220,7 +220,7 @@ export function mixHex(a, b, t) {
 const phase = ms => `--bd:-${((Date.now() % ms) / 1000).toFixed(2)}s`;
 
 export function home(snap, view, openUid = null, mode = {}) {
-  const { select = false, selected = new Set(), snack = null, justDone = new Set(), fresh = -1, celebrate = false } = mode;
+  const { select = false, selected = new Set(), justDone = new Set(), fresh = -1, celebrate = false } = mode;
   const st = snap.state;
   const gear = `<a href="#/settings" class="ib" aria-label="Settings">${GEAR}</a>`;
   const mood = st ? (st.hero?.mood ?? 0) : 0;
@@ -259,7 +259,7 @@ export function home(snap, view, openUid = null, mode = {}) {
     const ring = statusRing(c, justDone.has(c.uid));
     const tap = c.today === 'due' && !c.pending && !select ? `<button class="tapdone" data-done="${c.i}" aria-label="Mark ${esc(c.name)} done"></button>` : '';
     const mark = select ? `<span class="ck pick${on ? ' on' : ''}">${on ? CHECK : ''}</span>` : `<div class="sk">${streakText(c)}</div>`;
-    h += `<div class="slot" data-i="${c.i}"><button type="button" class="swipe-bg" data-swdel="${c.uid}" tabindex="-1">Delete</button><div class="hc ${c.today}${c.pending ? ' sending' : ''}${on ? ' picked' : ''}" ${select ? 'data-pick' : 'data-open'}="${c.uid}" style="--acc:${acc}">
+    h += `<div class="slot" data-i="${c.i}" data-u="${c.uid}"><button type="button" class="swipe-bg" data-swdel="${c.uid}" tabindex="-1">Delete</button><div class="hc ${c.today}${c.pending ? ' sending' : ''}${on ? ' picked' : ''}" ${select ? 'data-pick' : 'data-open'}="${c.uid}" style="--acc:${acc}">
       <div class="r1"><div class="srw">${ring}${tap}</div>${mark}</div>
       <div class="nm">${esc(c.name)}</div><div class="tm">${whenText(c)}</div>${weekDots(c)}</div></div>`;
   }
@@ -267,7 +267,6 @@ export function home(snap, view, openUid = null, mode = {}) {
   h += `</div>`;
 
   if (select) h += `<div class="bar"><button class="btn2 red" data-sel-del ${selected.size ? '' : 'disabled'}>Delete${selected.size ? ` (${selected.size})` : ''}</button></div>`;
-  else if (snack) h += `<div class="snack"><span>${esc(snack.text)}</span><button class="lnk" data-snack-undo>Undo</button></div>`;
   const o = !select && openUid != null && view.habits.find(c => c.uid === openUid);
   if (o) h += sheet(o, mode.sheetStill);
   return h;
