@@ -50,6 +50,18 @@ function statusLine(snap) {
   return `Offline · seen ${ago(snap.seenAt || snap.stateAt)}`;
 }
 
+// Quiet sync state by the gear. Changes show instantly, so the first 3 s say nothing,
+// then a small pulsing dot; words only after 30 s, or when Marco or the phone is offline.
+function syncMark(snap, waitMs) {
+  let words = '';
+  if (snap.queued) words = `No internet · ${snap.queued} change${snap.queued > 1 ? 's' : ''} waiting`;
+  else if (snap.state && !snap.online) words = snap.pending.length ? "Marco is offline · will update when he's back" : `Marco is offline · seen ${ago(snap.seenAt || snap.stateAt)}`;
+  else if (snap.pending.length && waitMs >= 30000) words = 'Still sending to Marco…';
+  if (words) return `<span class="sync words" role="status">${esc(words)}</span>`;
+  if (snap.pending.length && waitMs >= 3000) return `<span class="sync dot" role="status" aria-label="Sending to Marco"></span>`;
+  return '';
+}
+
 // ---------- Screens ----------
 export function loading(text = 'Waking Marco up...') {
   return `<div class="center soft">${esc(text)}</div>`;
@@ -214,7 +226,7 @@ export function home(snap, view, openUid = null, mode = {}) {
   const mood = st ? (st.hero?.mood ?? 0) : 0;
   const calm = mood === 0 || mood === MOOD_DONE, wash = calm ? ORB_DARK[mood] : '#3A3340';   // waiting: neutral dusk, yellow stays on Marco, rings and times
   const top = mixHex(wash, BASE, .24);                     // the exact colour at y=0: app.js gives it to the phone's status bar
-  let h = `<div class="wash" data-top="${top}" style="--mood:${wash};--top:${top}"></div><div class="top"><h1 class="serif">Marco</h1>${gear}</div>`;
+  let h = `<div class="wash" data-top="${top}" style="--mood:${wash};--top:${top}"></div><div class="top"><h1 class="serif">Marco</h1>${syncMark(snap, mode.waitMs ?? 0)}${gear}</div>`;
   const hero = (inner, cls = '') => `<div class="hero4 ${cls}" style="--tint:${wash}"><div class="bump"></div>
     <div class="mw${celebrate ? ' hop' : ''}"><div class="msh" style="${phase(4000)}"></div>${celebrate ? burst() : ''}<div class="mbox" style="${phase(4000)}">${marco(mood, view.total, view.done, { fresh: celebrate ? -1 : fresh, close: celebrate })}</div></div>
     <div class="ht4">${inner}</div></div>`;
@@ -234,8 +246,6 @@ export function home(snap, view, openUid = null, mode = {}) {
     inner = `<h2 class="serif">${esc(st.hero?.title || 'Hi!')}</h2><div class="l3 soft">${esc(st.hero?.sub || VOICE[mood] || '')}</div>`;
   }
   h += hero(inner, perfect ? 'win' : '');
-  const line = statusLine(snap);
-  if (line) h += `<div class="status ${snap.online ? '' : 'off'}">${esc(line)}</div>`;
   for (const f of snap.failed.slice(-2)) h += `<div class="status off">Marco: ${esc(f.result)}</div>`;
 
   const PLUS = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="rgba(246,238,243,.85)" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>`;

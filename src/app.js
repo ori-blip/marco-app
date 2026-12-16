@@ -34,7 +34,7 @@ function route() {
   if (h === '#/settings') return render(ui.settings(snap, invite, extra));
   if (h !== '#/' && h !== '#') mode.select = false;
   const view = data.cards(snap);
-  render(ui.home(snap, view, openUid, { ...mode, ...homeMotion(view) }));
+  render(ui.home(snap, view, openUid, { ...mode, ...homeMotion(view), waitMs: pendingSince ? Date.now() - pendingSince : 0 }));
 }
 
 // Motion cues for the home screen: which cards were just checked in (ring fills), and the
@@ -56,8 +56,19 @@ function homeMotion(view) {
 }
 
 // Re-draw on live updates, but never while the user is typing in a form.
+// How long changes have been on their way to Marco (the home screen shows a dot after 3 s, words after 30 s).
+let pendingSince = null, waitTimers = [];
+function trackWait() {
+  if (!snap.pending?.length) { pendingSince = null; waitTimers.forEach(clearTimeout); waitTimers = []; return; }
+  if (pendingSince) return;
+  pendingSince = Date.now();
+  const again = () => { const h = location.hash || '#/'; if ((h === '#/' || h.startsWith('#/h/')) && !dragging) route(); };
+  waitTimers = [setTimeout(again, 3000), setTimeout(again, 30000)];
+}
+
 function onSnapshot(s) {
   snap = s;
+  trackWait();
   localStorage.setItem('marco-snap', JSON.stringify(s));
   const h = location.hash || '#/';
   if (h === '#/' || h === '#' || h.startsWith('#/h/')) { if (dragging) routeLater = true; else route(); }
