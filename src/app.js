@@ -207,10 +207,101 @@ function patchSheet(view) {
   shown.open = openUid;
 }
 
+
+// ---- First run (c60, Ori 2026-12-15): Welcome, Link, Say hi, First habit, Home screen, Reminders, then Home ----
+// The step is saved on the phone (marco-fr), so a reload carries on where it was. Phones that already have a
+// Marco never see it. iPhone: a home-screen app keeps its own storage, apart from Safari, so the home-screen step
+// comes before linking there (link once, inside the installed app); everywhere else it comes after the first habit.
+const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+let installEvt = null;
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; if (fr === 'install') route(); });
+let fr = localStorage.getItem('marco-fr');
+let frO = { code: '', busy: false, error: '', help: false, boops: null, hiOk: false, habit: JSON.parse(localStorage.getItem('marco-fr-habit') || 'null') };
+function frSteps() {
+  const iosBrowser = isIOS && !standalone(), s = [];
+  if (!(isIOS && standalone())) s.push('welcome');
+  if (iosBrowser) s.push('install');
+  s.push('link', 'hi', 'habit');
+  if (!isIOS && !standalone()) s.push('install');
+  if (!iosBrowser && data.push.supported()) s.push('remind');
+  return s;
+}
+function frSet(step) {
+  fr = step || null;
+  if (fr) localStorage.setItem('marco-fr', fr); else { localStorage.removeItem('marco-fr'); localStorage.removeItem('marco-fr-habit'); }
+  frO.busy = false; frO.error = '';
+  if (fr === 'hi') { frO.boops = typeof snap.state?.boops === 'number' ? snap.state.boops : null; frO.hiOk = false; }
+}
+function frNext() {
+  const s = frSteps(), nx = s[s.indexOf(fr) + 1];
+  if (!nx) { frSet(null); dirty = true; if (location.hash !== '#/') location.hash = '#/'; return route(); }
+  frSet(nx); route();
+}
+function routeFr() {
+  const s = frSteps();
+  if (!fr) frSet(s[0]);
+  if (!s.includes(fr)) frSet(deviceId ? (s.includes('remind') ? 'remind' : null) : 'link');   // e.g. just opened from the home screen
+  if (!fr) return route();
+  if (!deviceId && s.indexOf(fr) > s.indexOf('link')) frSet('link');
+  if (deviceId && fr === 'link') frSet('hi');                     // linked meanwhile (a #pair= link)
+  if (fr === 'habit') return render(ui.habitForm(null, -1, {}, 0, { first: true, dots: ui.frDots(s.indexOf(fr), s.length) }), 'fr-habit');
+  const platform = isIOS ? 'ios' : installEvt ? 'prompt' : 'menu';
+  render(ui.firstRun(fr, { ...frO, at: s.indexOf(fr), n: s.length, platform }), 'fr-' + fr + (frO.hiOk ? '-ok' : ''));
+  if (fr === 'link' && !frO.busy) root.querySelector('#frCode')?.focus({ preventScroll: true });
+}
+async function frPair(code) {
+  frO = { ...frO, code, busy: true, error: '' }; route();
+  try {
+    const id = await data.pair(code);
+    if (!id) { frO = { ...frO, code: '', busy: false, error: 'Wrong or expired code' }; return route(); }
+    frO = { ...frO, code: '', busy: false }; useDevice(id); frNext();
+  } catch (e) { frO = { ...frO, code: '', busy: false, error: navigator.onLine ? e.message : 'No internet' }; route(); }
+}
+function bindFr(q) {
+  q('#frGo')?.addEventListener('click', async () => {
+    if (fr === 'install' && installEvt) {
+      const ev = installEvt; installEvt = null;
+      try { await ev.prompt(); await ev.userChoice; } catch {}
+      return frNext();
+    }
+    if (fr === 'remind') {
+      frO.busy = true; route();
+      try { await data.push.enable(deviceId); extra.push = 'on'; frNext(); }
+      catch (e) { frO.busy = false; frO.error = e.message; route(); }
+      return;
+    }
+    frNext();
+  });
+  q('#frQuiet')?.addEventListener('click', () => { if (fr === 'link') { frO.help = true; route(); } else frNext(); });
+  const inp = q('#frCode');
+  inp?.addEventListener('input', () => {
+    const v = inp.value.replace(/\D/g, '').slice(0, 6); inp.value = v;
+    q('#frBoxes').querySelectorAll('span:not(.gap)').forEach((x, k) => { x.textContent = v[k] || ''; x.classList.toggle('cur', k === v.length); });
+    if (frO.error) { frO.error = ''; const h = q('#frHint'); h.classList.remove('err'); h.textContent = 'Links by itself on the last digit'; }
+    if (v.length === 6) frPair(v);
+  });
+  const idea = q('#idea'), form = q('#habit.se.first');
+  if (idea && form) {
+    form.n.addEventListener('input', () => { idea.style.visibility = form.n.value.trim() ? 'hidden' : ''; });
+    idea.addEventListener('click', () => {
+      document.body.insertAdjacentHTML('beforeend', ui.ideasSheet());
+      const sh = document.body.lastElementChild, close = () => sh.remove();
+      sh.querySelectorAll('[data-tp-x]').forEach(b => b.addEventListener('click', close));
+      sh.querySelectorAll('[data-idea]').forEach(b => b.addEventListener('click', () => {
+        const [n, t] = ui.FR_IDEAS[+b.dataset.idea];
+        form.n.value = n; form.n.dispatchEvent(new Event('input'));
+        form.t.value = ui.hhmm(t); q('#whenTx').textContent = 'by ' + ui.ampm(t);
+        close();
+      }));
+    });
+  }
+}
+
 let buddyAt = 0, buddyGot = false;
 function route() {
   const h = location.hash || '#/';
-  if (!deviceId) return render(ui.pairScreen(pairState), 'pair');
+  if (fr || !deviceId) return routeFr();
   const habits = snap.state?.habits ?? [];
   openUid = h.startsWith('#/h/') ? +h.slice(4) : null;   // #/h/<uid> = that card is open (back button closes it)
   if (!(h === '#/' || h === '#' || h.startsWith('#/h/'))) hideSnack();
@@ -264,6 +355,14 @@ function onSnapshot(s) {
   snap = s; dirty = true;
   trackWait();
   localStorage.setItem('marco-snap', JSON.stringify(s));
+  if (fr) {                                         // first run: only "Say hi" listens (the side button counts up)
+    const b = s.state?.boops;
+    if (fr === 'hi' && !frO.hiOk && typeof b === 'number') {
+      if (frO.boops == null) frO.boops = b;
+      else if (b > frO.boops) { frO.hiOk = true; navigator.vibrate?.(20); route(); }
+    }
+    return;
+  }
   const h = location.hash || '#/';
   if (h === '#/' || h === '#' || h.startsWith('#/h/')) { if (dragging) routeLater = true; else route(); }
 }
@@ -409,6 +508,7 @@ function swipe(card) {
 
 function bind(scope = root) {
   const q = s => scope.querySelector(s);
+  bindFr(q);
 
   q('#pair')?.addEventListener('submit', async e => {
     e.preventDefault();
@@ -444,6 +544,13 @@ function bind(scope = root) {
     const i = +b.dataset.done, v = snap.state.habits[i];
     send('done', data.ref(v, i));                     // shows as done instantly
   }));
+  scope.querySelectorAll('[data-yday]').forEach(b => b.addEventListener('click', e => {   // log / unlog yesterday
+    e.stopPropagation();
+    const i = +b.dataset.yday, v = snap.state.habits[i];
+    if (!v || b.classList.contains('sent')) return;
+    b.classList.add('sent'); navigator.vibrate?.(10);
+    send(b.dataset.on === '1' ? 'done' : 'undo', { ...data.ref(v, i), day: 'yesterday' });
+  }));
   scope.querySelectorAll('[data-undo]').forEach(b => b.addEventListener('click', e => {
     e.stopPropagation();
     const i = +b.dataset.undo; send('undo', data.ref(snap.state.habits[i], i));
@@ -466,6 +573,7 @@ function bind(scope = root) {
     if (i >= 0) { const v = snap.state.habits[i]; uid = v.uid; await send('edit', { ...args, ...data.ref(v, i) }); }
     else { uid = crypto.getRandomValues(new Uint32Array(1))[0] || 1; await send('add', { ...args, uid }); }
     if (uid) data.setLook(deviceId, uid, look).catch(() => {});
+    if (fr === 'habit') { frO.habit = { name: args.name, deadline: args.deadline, remind: look.remind }; localStorage.setItem('marco-fr-habit', JSON.stringify(frO.habit)); return frNext(); }
     location.hash = '#/';
   });
 
@@ -474,7 +582,7 @@ function bind(scope = root) {
   if (form) {
     const ico = q('#ico'), goal = q('#goal');
     let n = +goal.value || 3;
-    form.n.addEventListener('input', () => { ico.innerHTML = ui.formIcon(form.n.value, form.emoji.value); ico.classList.toggle('empty', !form.n.value.trim() && !form.emoji.value); });
+    form.n.addEventListener('input', () => { if (!ico) return; ico.innerHTML = ui.formIcon(form.n.value, form.emoji.value); ico.classList.toggle('empty', !form.n.value.trim() && !form.emoji.value); });   // no icon in the first run
     const t = q('#t');
     q('#when').addEventListener('click', () => pickTime(toMin(t.value), 'Done by', v => { t.value = ui.hhmm(v); q('#whenTx').textContent = 'by ' + ui.ampm(v); }));
     q('#remind').addEventListener('change', e => { q('#remTx').innerHTML = ui.remindLine(+e.target.value); });
@@ -595,6 +703,7 @@ function bind(scope = root) {
 async function claimFromLink() {
   const m = location.hash.match(/pair=(\d{6})/);
   if (!m) return false;
+  if (!deviceId && !fr) frSet(frSteps()[0]);         // a new phone opened by a link still gets the first run
   history.replaceState(null, '', location.pathname + '#/');
   pairState = { code: m[1], busy: true }; render(ui.pairScreen(pairState));
   try {

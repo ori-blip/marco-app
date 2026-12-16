@@ -177,6 +177,9 @@ input[type=time] { color-scheme: dark; margin: 0; width: auto; padding: 10px 12p
 .cal2 i.pending { background: transparent; border: 2px solid }
 .cal2 i.future { width: 6px; height: 6px; background: rgba(246,238,243,.14) }
 .cal2 i.e { visibility: hidden }
+.cal2 i.yd { position: relative; cursor: pointer; box-shadow: 0 0 0 2px #221922, 0 0 0 3.5px rgba(246,238,243,.5) }   /* yesterday: tap to log */
+.cal2 i.yd::after { content: ''; position: absolute; inset: -8px }
+.ydh { margin-top: 8px; text-align: center; font-size: 13px; color: rgba(246,238,243,.6) }
 .acts { display: flex; gap: 10px; margin-top: 22px }
 .btn2 { flex: 1; height: 50px; margin: 0; padding: 0; border-radius: 25px; background: rgba(246,238,243,.08); color: #F6EEF3; display: flex; align-items: center; justify-content: center; font-size: 16px; font-weight: 600 }
 .btn2.main { background: #4CC99A; color: #120B11; font-weight: 700 }
@@ -477,3 +480,70 @@ input, textarea, [contenteditable] { -webkit-user-select: text; user-select: tex
 .bd h2 { margin-top: 0 }
 @media (min-height: 840px) { .bd .art { zoom: 1.08 } }
 @media (min-height: 890px) { .bd .art { zoom: 1.14 } }
+
+/* ---- First run (c60, Ori 2026-12-15): Welcome, Link, Say hi, First habit, Home screen, Reminders ---- */
+.fr { position: relative; display: flex; flex-direction: column; align-items: center; text-align: center; padding: calc(14px + env(safe-area-inset-top)) 8px 0;
+height: 100dvh; min-height: 600px; padding-bottom: calc(16px + env(safe-area-inset-bottom)); box-sizing: border-box }
+.fr .prog, .se .prog { height: 40px; display: flex; align-items: center; justify-content: center; gap: 6px; flex: none; align-self: stretch }
+.fr .prog i, .se .prog i { width: 6px; height: 6px; border-radius: 3px; background: rgba(246,238,243,.18) } .fr .prog i.on, .se .prog i.on { width: 18px; background: #F6EEF3 }
+.fr .mid { flex: 1; min-height: 0; width: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center }
+.fr h2 { margin: 28px 0 0; font-family: 'Fraunces', Georgia, serif; font-weight: 600; font-size: 36px; line-height: 44px; letter-spacing: -.5px; color: #F6EEF3 }
+.fr p { margin: 10px 0 0; max-width: 300px; font-size: 16px; line-height: 23px; color: rgba(246,238,243,.75) }
+.fr p b { color: #F6EEF3; font-weight: 600 }
+.fr .foot2 { flex: none; width: 100% }
+.fr .foot2 .go { height: 56px; border-radius: 28px; font-size: 17px; width: 100%; margin: 0 }
+.fr .foot2 .go.ghost { visibility: hidden }
+.fr .foot2 .quiet { height: 44px; margin: 0; display: flex; align-items: center; justify-content: center }
+.fr .foot2 .quiet .lnk { margin: 0; color: rgba(246,238,243,.75) }
+.fr .mw2 { width: 210px; height: 210px } .fr .mw2 svg { width: 100%; height: 100% }
+.fr .dev { position: relative; width: 196px; height: 196px; border-radius: 50%; background: #050305; box-shadow: 0 0 0 10px #1E171D, 0 0 0 11px rgba(246,238,243,.08), 0 18px 40px rgba(0,0,0,.5);
+display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px }
+.fr .dev small { font-size: 12px; font-weight: 600; color: rgba(246,238,243,.6) }
+.fr .dev b { font-size: 34px; font-weight: 700; letter-spacing: 3px; color: #F6EEF3; font-variant-numeric: tabular-nums }
+.fr .dev .lil { display: flex; gap: 14px; margin-bottom: 4px } .fr .dev .lil i { width: 10px; height: 14px; border-radius: 50%; background: #F6EEF3 }
+.fr .boxes { margin-top: 26px; display: flex; gap: 8px; justify-content: center }
+.fr .boxes span { width: 46px; height: 58px; border-radius: 14px; background: rgba(246,238,243,.07); display: flex; align-items: center; justify-content: center; font-size: 26px; font-weight: 700; color: #F6EEF3 }
+.fr .boxes span.cur { box-shadow: inset 0 0 0 2px rgba(246,238,243,.7) }
+.fr .boxes .gap { width: 6px; background: none }
+.fr .hint { margin-top: 12px; font-size: 13px; color: rgba(246,238,243,.6) }
+.fr .devs { position: relative; width: 196px; height: 196px }
+.fr .devs .face { position: absolute; inset: 0; border-radius: 50%; background: #050305; box-shadow: 0 0 0 10px #1E171D, 0 0 0 11px rgba(246,238,243,.08), 0 18px 40px rgba(0,0,0,.5); display: flex; align-items: center; justify-content: center }
+.fr .devs .face svg { width: 148px; height: 148px }
+.fr .devs .btnx { position: absolute; right: -19px; top: 76px; width: 9px; height: 44px; border-radius: 0 5px 5px 0; background: #3A3038; box-shadow: 0 0 0 2px rgba(246,238,243,.8) }
+.fr .devs .ring { position: absolute; right: -50px; top: 68px; width: 60px; height: 60px; border-radius: 50%; border: 2px solid rgba(246,238,243,.6); opacity: 0; animation: frping 1.6s ease-out infinite }
+@keyframes frping { 0% { transform: scale(.4); opacity: .9 } 100% { transform: scale(1.3); opacity: 0 } }
+.fr .wait3 { margin-top: 22px; height: 22px; display: flex; align-items: center; gap: 10px; font-size: 14px; color: rgba(246,238,243,.6) }
+.fr .wait3 i { width: 7px; height: 7px; border-radius: 50%; background: rgba(246,238,243,.6); animation: syncp 1.6s ease-in-out infinite }
+.fr .wait3.ok { color: #7FDDB8 }
+.fr .bell { width: 120px; height: 120px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: radial-gradient(circle at 35% 30%, #C4F5E1, #3FB58C 75%); position: relative }
+.fr .bell .badge { position: absolute; right: -6px; top: 4px; width: 46px; height: 46px; border-radius: 50%; background: #2E232D; display: flex; align-items: center; justify-content: center; box-shadow: 0 6px 16px rgba(0,0,0,.4) }
+.fr .note { margin-top: 24px; width: 100%; box-sizing: border-box; display: flex; gap: 12px; align-items: center; text-align: left; padding: 12px 14px; border-radius: 18px; background: rgba(246,238,243,.06) }
+.fr .note .ap { width: 36px; height: 36px; border-radius: 9px; flex: none; background: #3FB58C; display: flex; align-items: center; justify-content: center }
+.fr .note b { display: block; font-size: 14px; color: #F6EEF3 } .fr .note span { font-size: 13px; color: rgba(246,238,243,.7) }
+.se .idea { flex: none; display: inline-flex; align-items: center; gap: 8px; margin: 0 0 34px !important; width: auto; padding: 0; background: none; color: rgba(246,238,243,.75); font-size: 15px; font-weight: 500 }
+.idl { display: flex; flex-direction: column; gap: 8px; margin-top: 16px }
+.tps .idl button { height: 56px; display: flex; align-items: center; gap: 14px; padding: 0 16px; font-size: 16px; font-weight: 600; text-align: left; border-radius: 16px }
+.idl .ic { width: 34px; height: 34px; border-radius: 50%; flex: none; display: flex; align-items: center; justify-content: center; box-shadow: inset 0 0 0 1.5px rgba(246,238,243,.2) }
+.idl .ic svg { width: 18px; height: 18px }
+.idl small { margin-left: auto; font-size: 13px; font-weight: 500; color: rgba(246,238,243,.5) }
+.fr { --g: clamp(0px, (100dvh - 780px) * .45, 56px) }
+@media (min-height: 820px) { .fr .mid > :first-child { zoom: 1.22 } }
+@media (min-height: 860px) { .fr .mid > :first-child { zoom: 1.4 } }
+@media (min-height: 900px) { .fr .mid > :first-child { zoom: 1.5 } }
+.fr .mid::before, .fr .mid::after { content: ''; flex: 1 1 0 }
+.fr .mid .gp2 { flex: 3 1 0; min-height: 28px; max-height: 80px }
+.fr .mid h2 { margin-top: 0 }
+.fr .mid .boxes, .fr .mid .wait3, .fr .mid .note { margin-top: calc(22px + var(--g) * .25) }
+.se.first .quiet.ghost0 { display: flex; visibility: hidden }
+/* first run, live (not in the mock): code boxes take a real input on top; home-screen step */
+.fr .codein { position: relative }
+.fr .codein input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; font-size: 16px; border: 0; padding: 0; margin: 0; caret-color: transparent }
+.fr .hint.err { color: #FF6B5E }
+.fr .appic { width: 132px; height: 132px; border-radius: 32px; background: radial-gradient(circle at 35% 30%, #C4F5E1, #3FB58C 75%); display: flex; align-items: center; justify-content: center; box-shadow: 0 18px 40px rgba(0,0,0,.45) }
+.fr .appic svg { width: 112px; height: 112px }
+.fr .appnm { margin-top: 10px; font-size: 13px; font-weight: 600; color: rgba(246,238,243,.75) }
+.fr .how { margin-top: 22px; display: flex; flex-direction: column; gap: 10px; text-align: left }
+.fr .how div { display: flex; align-items: center; gap: 12px; font-size: 16px; color: rgba(246,238,243,.75) }
+.fr .how b { color: #F6EEF3; font-weight: 600 }
+.fr .how i { width: 26px; height: 26px; border-radius: 50%; flex: none; font-style: normal; font-size: 13px; font-weight: 700; display: flex; align-items: center; justify-content: center; background: rgba(246,238,243,.1); color: #F6EEF3 }
+.fr .how svg { vertical-align: -3px }

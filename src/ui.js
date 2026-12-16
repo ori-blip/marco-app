@@ -322,7 +322,11 @@ function openCard(c) {
   const lead = (first.weekday + 6) % 7;                         // Monday first
   const dim = new Date(Date.UTC(yy, mm, 0)).getUTCDate();
   let cal = 'MTWTFSS'.split('').map(L => `<b>${L}</b>`).join('') + '<i class="e"></i>'.repeat(lead + (+first.date.slice(8) - 1));
-  for (const d of month) cal += `<i class="${d.state}"${d.state === 'pending' ? ` style="border-color:${acc}"` : ''}></i>`;
+  // Log yesterday (Ori, 2026-12-15): only yesterday's dot can be tapped (done <-> not done), with a soft ring.
+  const yd = !c.paused && days.length > 1 && ['done', 'missed'].includes(days[days.length - 2].state) ? days[days.length - 2] : null;
+  for (const d of month) cal += d === yd
+    ? `<i class="${d.state} yd" data-yday="${c.i}" data-on="${d.state === 'done' ? 0 : 1}" role="button" tabindex="0" aria-label="Yesterday: ${d.state === 'done' ? 'done. Tap to undo' : 'not done. Tap to mark done'}"></i>`
+    : `<i class="${d.state}"${d.state === 'pending' ? ` style="border-color:${acc}"` : ''}></i>`;
   for (let k = +last.date.slice(8) + 1; k <= dim; k++) cal += `<i class="future"></i>`;
   const monthName = new Date(Date.UTC(yy, mm - 1, 1)).toLocaleDateString('en-US', { month: 'long', timeZone: 'UTC' });
   // While Marco hasn't confirmed yet, the button already shows the new state, just quieter (no "Sending..." text).
@@ -332,7 +336,7 @@ function openCard(c) {
   return `<div class="dim" data-close></div><div class="open2" role="dialog">
     <div class="hd"><div><h4>${label(c)}</h4><div class="soft sub2">${esc(c.paused ? 'Paused' : c.schedule)} · ${esc(c.due)}</div></div><button class="x" data-close aria-label="Close">&#x2715;</button></div>
     <div class="stats2"><div><b>${c.streak}</b><span>Streak</span></div><div><b>${c.best}</b><span>Best</span></div><div><b>${pct}%</b><span>This month</span></div></div>
-    <div class="mh">${esc(monthName)}</div><div class="cal2">${cal}</div>
+    <div class="mh">${esc(monthName)}</div><div class="cal2">${cal}</div>${yd && yd.state === 'missed' && month.includes(yd) ? '<div class="ydh">Forgot yesterday? Tap it</div>' : ''}
     <div class="acts">${action}<a class="btn2" href="#/edit/${c.i}">Edit habit</a></div></div>`;
 }
 
@@ -370,7 +374,8 @@ export const remindLine = v => v < 0 ? 'No reminder' : `Remind me <b>${(REMIND.f
 
 // Edit / Add habit (Streaks / Reminders spirit): the name is the title, one tappable line each for time and reminder,
 // the 7 days (or "any N a week"), one Save. One fixed layout for both screens: every row sits at the same height.
-export function habitForm(habit, index, look = {}, count = 0) {
+export function habitForm(habit, index, look = {}, count = 0, opts = {}) {
+  const first = !!opts.first;      // first run: step dots instead of Back, no icon, an ideas link
   const edit = !!habit;
   const name = habit?.name ?? '', dl = habit?.deadline ?? 20 * 60, days = habit?.days ?? 0x7F, goal = habit?.goal ?? 0;
   const remind = look.remind ?? 30, weekly = goal > 0, n = weekly ? goal : 3;
@@ -385,12 +390,12 @@ export function habitForm(habit, index, look = {}, count = 0) {
     dz += `<input type="checkbox" id="d${bit}" name="d${bit}" ${days & (1 << bit) ? 'checked' : ''}><label for="d${bit}">${'MTWTFSS'[k]}</label>`;
   }
   return `<div class="wash" data-top="${top}" style="--mood:${wash};--top:${top}"></div>
-  <form id="habit" class="se${weekly ? ' weekly' : ''}" data-i="${edit ? index : -1}" autocomplete="off">
-    <div class="se-top"><a href="#/" class="ib" aria-label="Back"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="rgba(246,238,243,.85)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg></a></div>
-    ${ico}
-    <input id="n" name="n" class="nmx" required maxlength="30" placeholder="New habit" value="${esc(name)}" aria-label="Habit name"${edit ? '' : ' autofocus'}>
+  <form id="habit" class="se${weekly ? ' weekly' : ''}${first ? ' first' : ''}" data-i="${edit ? index : -1}" autocomplete="off">
+    ${first ? opts.dots : `<div class="se-top"><a href="#/" class="ib" aria-label="Back"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="rgba(246,238,243,.85)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg></a></div>
+    ${ico}`}
+    <input id="n" name="n" class="nmx" required maxlength="30" placeholder="${first ? 'Your first habit' : 'New habit'}" value="${esc(name)}" aria-label="Habit name"${edit || first ? '' : ' autofocus'}${first ? ' style="margin-top:34px"' : ''}>
     <button type="button" class="when" id="when" aria-label="Done by"><span id="whenTx">by ${ampm(dl)}</span>${DOWN}</button><input type="hidden" name="t" id="t" value="${hhmm(dl)}">
-    <div class="mid3">
+    <div class="mid3">${first ? `<button type="button" class="idea" id="idea"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="rgba(246,238,243,.75)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2Z"/></svg>Need an idea?</button>` : ''}
     <div class="dz">${dz}</div>
     <div class="wk" aria-live="polite"><button type="button" class="stp" id="wk-dn" aria-label="Fewer">&minus;</button><span id="wkTx">${n}× a week</span><button type="button" class="stp" id="wk-up" aria-label="More">+</button></div>
     <input type="hidden" name="goal" id="goal" value="${goal}">
@@ -504,4 +509,64 @@ export function buddy(at = 0, got = false) {
     <div class="bd-top"><button type="button" class="ib" id="bX" aria-label="Close">${B_X}</button><div class="prog">${buddySlides().map((_, j) => `<i class="${j === at ? 'on' : ''}"></i>`).join('')}</div></div>
     <div class="trk" style="transform:translateX(${-at * 100}%)">${buddySlides().map(s => bSlide(s)).join('')}</div>
     <div class="bd-foot">${buddyFoot(at)}</div></div>`;
+}
+
+// ---- First run (c60, Ori 2026-12-15) ----
+// One layout for every step (ORI formatting): step dots at the top, picture + title + one line centred,
+// one button and one quiet link anchored at the bottom. Steps are picked per phone in app.js.
+const frWash = (c = '#3A3340') => { const top = mixHex(c, BASE, .24); return `<div class="wash" data-top="${top}" style="--mood:${c};--top:${top}"></div>`; };
+export const frDots = (at, n) => `<div class="prog">${Array.from({ length: n }, (_, k) => `<i class="${k === at ? 'on' : ''}"></i>`).join('')}</div>`;
+const frFoot = (go, quiet, goId = 'frGo', quietId = 'frQuiet') => `<div class="foot2">${go ? `<button type="button" class="go" id="${goId}">${go}</button>` : '<button type="button" class="go ghost" tabindex="-1" aria-hidden="true">&nbsp;</button>'}<div class="quiet">${quiet ? `<button type="button" class="lnk" id="${quietId}">${quiet}</button>` : '&nbsp;'}</div></div>`;
+const FR_BELL = `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#F6EEF3" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/><path d="M3.26 15.33A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.67C19.41 13.96 18 12.5 18 8A6 6 0 0 0 6 8c0 4.5-1.41 5.96-2.74 7.33"/></svg>`;
+const FR_SHARE = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="#F6EEF3" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M8 7l4-4 4 4"/><path d="M6 11H5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-1"/></svg>`;
+const FR_PLUS = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="#F6EEF3" stroke-width="2" stroke-linecap="round"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M12 8v8M8 12h8"/></svg>`;
+const FR_DOTS3 = `<svg viewBox="0 0 24 24" width="18" height="18" fill="#F6EEF3"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg>`;
+export const FR_IDEAS = [['Read 10 pages', 21 * 60], ['Drink water', 18 * 60], ['Walk 10 min', 13 * 60], ['Stretch', 22 * 60], ['Meditate 5 min', 8 * 60]];
+export function ideasSheet() {
+  return `<div class="tps"><div class="dim" data-tp-x></div><div class="tp" role="dialog" aria-label="Ideas to start with"><div class="tp-h">Ideas to start with</div>
+    <div class="idl">${FR_IDEAS.map(([n, t], k) => `<button type="button" data-idea="${k}"><span class="ic">${formIcon(n)}</span>${n}<small>by ${ampm(t)}</small></button>`).join('')}</div>
+    <button type="button" class="lnk cx" data-tp-x>Close</button></div></div>`;
+}
+// o: { at, n, code, busy, error, help, hiOk, platform: 'ios' | 'prompt' | 'menu', habit: {name, deadline, remind} }
+export function firstRun(step, o = {}) {
+  const dots = frDots(o.at ?? 0, o.n ?? 5);
+  const wrap = (wash, mid, foot) => `${frWash(wash)}<div class="fr">${dots}<div class="mid">${mid}</div>${foot}</div>`;
+  if (step === 'welcome') return wrap('#2E6B57', `<div class="mw2">${marco(5, 0, 0)}</div><i class="gp2"></i>
+    <h2>Hi, I'm Marco</h2><p>I live on your desk and cheer you on. Keep your habits and I stay happy.</p>`, frFoot("Let's start"));
+  if (step === 'link') {
+    const c = (o.code || '').padEnd(6).split('');
+    const box = k => `<span class="${k === (o.code || '').length && !o.busy ? 'cur' : ''}">${esc(c[k].trim())}</span>`;
+    const hint = o.error ? `<div class="hint err" id="frHint">${esc(o.error)}</div>`
+      : `<div class="hint" id="frHint">${o.busy ? 'Linking…' : o.help ? 'Tap his screen. Or on a linked phone: Settings › Link another phone' : 'Links by itself on the last digit'}</div>`;
+    return wrap(undefined, `<div class="dev"><div class="lil"><i></i><i></i></div><small>Your code</small><b>••• •••</b></div><i class="gp2"></i>
+      <h2>Link Marco</h2><p>Type the code on <b>Marco's screen</b>.</p>
+      <label class="boxes codein" id="frBoxes">${box(0)}${box(1)}${box(2)}<span class="gap"></span>${box(3)}${box(4)}${box(5)}
+        <input id="frCode" inputmode="numeric" pattern="[0-9]*" autocomplete="one-time-code" maxlength="6" aria-label="6-digit code" value="${esc(o.code || '')}" ${o.busy ? 'disabled' : ''}></label>${hint}`,
+      frFoot('', o.help ? '' : 'No code on Marco?'));
+  }
+  if (step === 'hi') return wrap(undefined, `<div class="devs"><div class="face">${marco(o.hiOk ? 5 : 0, 0, 0)}</div><div class="btnx"></div>${o.hiOk ? '' : '<div class="ring"></div>'}</div><i class="gp2"></i>
+    <h2>Say hi to Marco</h2><p>Press the <b>button on his side</b>. He reacts a little differently each time.</p>
+    ${o.hiOk ? '<div class="wait3 ok">✓ Marco says hi back</div>' : '<div class="wait3"><i></i>Waiting for a hello…</div>'}`,
+    o.hiOk ? frFoot('Continue') : frFoot('', 'Skip'));
+  if (step === 'install') {
+    const icon = `<div class="appic">${face(5, .9)}</div><div class="appnm">Marco</div><i class="gp2"></i>`;
+    if (o.platform === 'ios') return wrap(undefined, `${icon}<h2>Add me to your<br>home screen</h2>
+      <div class="how"><div><i>1</i><span>Tap <b>Share</b> ${FR_SHARE} below</span></div><div><i>2</i><span>Tap <b>Add to Home Screen</b> ${FR_PLUS}</span></div><div><i>3</i><span>Open <b>Marco</b> from there</span></div></div>`,
+      frFoot('', 'Not now'));
+    if (o.platform === 'prompt') return wrap(undefined, `${icon}<h2>Add me to your<br>home screen</h2><p>I'll open like an app, one tap away.</p>`,
+      frFoot('Add to home screen', 'Not now'));
+    return wrap(undefined, `${icon}<h2>Add me to your<br>home screen</h2>
+      <div class="how"><div><i>1</i><span>Tap the menu ${FR_DOTS3}</span></div><div><i>2</i><span>Tap <b>Add to Home screen</b></span></div></div>`,
+      frFoot('Done', 'Not now'));
+  }
+  if (step === 'remind') {
+    const h = o.habit;
+    const when = h && h.remind >= 0 ? (h.remind === 0 ? 'when it\'s due' : `<b>${h.remind >= 60 ? h.remind / 60 + ' h' : h.remind + ' min'} before</b> it's due`) : 'before a habit is due';
+    return wrap(undefined, `<div class="bell">${face(5, .8)}<div class="badge">${FR_BELL}</div></div><i class="gp2"></i>
+      <h2>Want a nudge?</h2><p>I'll ping you ${when}.</p>
+      ${h ? `<div class="note"><div class="ap">${face(5, .22)}</div><div><b>Marco</b><span>${esc(h.name)} is due by ${ampm(h.deadline)}</span></div></div>` : ''}
+      ${o.error ? `<div class="hint err">${esc(o.error)}</div>` : ''}`,
+      frFoot(o.busy ? 'Turning on…' : 'Turn on reminders', 'Not now'));
+  }
+  return loading();
 }
