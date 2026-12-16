@@ -72,20 +72,99 @@ function orb(mood) {
     <div class="ball" style="background:linear-gradient(${ORB_LIGHT[mood]},${ORB_DARK[mood]})">${face(mood, 1.15)}</div>`;
 }
 
-// ---------- Home: Marco on top, one card per habit (2 per row). Tap a card = it opens in place. ----------
+// ---------- Marco, drawn the way the device draws him (pet/face.cpp) ----------
+// Device units: the face is a circle of radius 88 around (100,100). Eyes, cheeks and mouth use the device's numbers,
+// so ball, ring and face are centred by construction. The progress ring sits around the ball at radius 102.
+const CHEEK = ['#FF8FAE', '#FF9F80', '#FF8E72', '#B3122A', '#FF3E8E', '#FF8FAE'];
+const STAGE = [0, 1, 2, 3, 4, 0];                        // app mood -> device stage (5 = done uses happy eyes)
+const VOICE = ['Marco is calm', 'Marco is waiting', 'Marco is restless', 'Marco is grumpy', 'Marco misses you', 'Marco is proud'];
+const FEAT = '#3A2436';
+let uidSeq = 0;
+
+export function marco(mood, total = 0, done = 0, { fresh = -1 } = {}) {
+  const id = 'm' + (++uidSeq), st = STAGE[mood] ?? 0, happy = mood === MOOD_DONE;
+  const ln = (d, w) => `<path d="${d}" stroke="${FEAT}" stroke-width="${w}" fill="none" stroke-linecap="round"/>`;
+  const mx = x => 200 - x;
+  const ry = [17, 17, 16, 15, 13][st], dx = st === 1 ? 5 : 0;
+  const crx = st === 4 ? 20 : 15, cry = st === 4 ? 13 : 9;
+  let f = '';
+  // cheeks
+  for (const x of [52, 148]) f += `<ellipse cx="${x}" cy="129" rx="${crx}" ry="${cry}" fill="${CHEEK[mood] ?? CHEEK[0]}" opacity=".7" filter="url(#${id}b)"/>`;
+  // eyes
+  if (happy) {
+    f += ln('M62 108Q73 96 84 108', 4.6) + ln(`M${mx(62)} 108Q${mx(73)} 96 ${mx(84)} 108`, 4.6);
+  } else {
+    for (const cx of [73 + dx, 127 + dx]) {
+      const lid = st === 1;
+      const s = lid ? `<circle cx="${cx + 5}" cy="${106 + 6}" r="3.6" fill="#fff"/><circle cx="${cx - 4}" cy="${106 + 10}" r="1.6" fill="#fff" opacity=".8"/>`
+        : `<ellipse cx="${cx + 4}" cy="${(106 - .42 * ry).toFixed(1)}" rx="5" ry="5.6" fill="#fff"/><circle cx="${cx - 4.5}" cy="${(106 + .42 * ry).toFixed(1)}" r="2.1" fill="#fff" opacity=".9"/>`;
+      f += `<g class="eye"${lid ? ` clip-path="url(#${id}l)"` : ''}><ellipse cx="${cx}" cy="106" rx="12.5" ry="${ry}" fill="url(#${id}e)"/>${s}</g>`;
+    }
+  }
+  // brows + mouth
+  f += [
+    ln('M64 82Q73 77 82 81', 4.2) + ln(`M${mx(64)} 82Q${mx(73)} 77 ${mx(82)} 81`, 4.2) + ln('M88 126Q94 134 100 126Q106 134 112 126', 4.4),
+    ln(`M${60 + dx} 105L${86 + dx} 105`, 3.5) + ln(`M${114 + dx} 105L${140 + dx} 105`, 3.5) + ln('M60 84L84 85', 4.5) + ln('M118 80Q130 70 142 76', 4.5) + ln('M94 132L106 132', 4.4),
+    ln('M64 86L84 89', 4.4) + ln('M136 86L116 89', 4.4) + ln('M93 133Q100 129 107 133', 4.2),
+    ln('M60 78L86 89', 5.2) + ln('M140 78L114 89', 5.2) + ln('M89 137Q100 129.5 111 137', 4),
+    ln('M56 72L88 92', 6.5) + ln('M144 72L112 92', 6.5) + `<ellipse cx="100" cy="136" rx="6" ry="4" fill="${FEAT}"/>`,
+  ][st];
+  // progress ring: one segment per habit; whole circle when everything is done
+  const n = Math.max(total, 1), R = 102, C = 2 * Math.PI * R, gap = n > 1 && done < total ? 9 : 0, seg = C / n - gap + (gap ? 0 : .5);
+  let ring = '';
+  for (let k = 0; k < n; k++) {
+    const on = total && k < done;
+    ring += `<circle class="${k === fresh ? 'seg-new' : ''}" cx="100" cy="100" r="${R}" stroke="${on ? '#3FB58C' : 'rgba(246,238,243,.16)'}" stroke-dasharray="${seg.toFixed(1)} ${C.toFixed(1)}" stroke-dashoffset="${(-(k * C / n + gap / 2)).toFixed(1)}" style="--seg:${seg.toFixed(1)}px;--c:${C.toFixed(1)}px" transform="rotate(-90 100 100)"/>`;
+  }
+  const L = ORB_LIGHT[mood], D = ORB_DARK[mood];
+  return `<svg class="msvg" viewBox="-8 -8 216 216" aria-hidden="true"><defs>
+    <linearGradient id="${id}g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${L}"/><stop offset="1" stop-color="${D}"/></linearGradient>
+    <radialGradient id="${id}h" cx=".34" cy=".26" r=".42"><stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+    <radialGradient id="${id}s" cx=".5" cy=".42" r=".62"><stop offset=".72" stop-color="#1E0A18" stop-opacity="0"/><stop offset="1" stop-color="#1E0A18" stop-opacity=".28"/></radialGradient>
+    <linearGradient id="${id}e" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5A3E58"/><stop offset="1" stop-color="#1E1220"/></linearGradient>
+    <filter id="${id}b" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="5"/></filter>
+    <clipPath id="${id}c"><circle cx="100" cy="100" r="88"/></clipPath>
+    <clipPath id="${id}l"><rect x="0" y="105" width="200" height="40"/></clipPath>
+  </defs>
+  <g fill="none" stroke-width="6" stroke-linecap="round" class="mring">${ring}</g>
+  <g class="mb"><circle cx="100" cy="100" r="88" fill="url(#${id}g)"/><g clip-path="url(#${id}c)">${f}
+    <circle cx="100" cy="100" r="88" fill="url(#${id}s)"/><circle cx="100" cy="100" r="88" fill="url(#${id}h)"/></g></g></svg>`;
+}
+
+// ---------- Home (v4): Marco on top, one card per habit (2 per row). Tap a card = it opens in place. ----------
 const CHECK = `<svg width="12" height="12" viewBox="0 0 14 14"><path d="M3 7.4l2.6 2.6L11 4.4" fill="none" stroke="#120B11" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 const ORDER = { due: 0, done: 1, off: 2, paused: 3 };
-
-function ring(total, done, R, sw) {
-  const S = 2 * (R + sw), C = 2 * Math.PI * R, n = Math.max(total, 1), gap = n > 1 ? 10 : 0, seg = C / n - gap;
-  let g = '';
-  for (let k = 0; k < n; k++) {
-    const col = total && k < done ? '#3FB58C' : 'rgba(246,238,243,.14)';
-    g += `<circle cx="${S / 2}" cy="${S / 2}" r="${R}" stroke="${col}" stroke-dasharray="${seg.toFixed(1)} ${C.toFixed(1)}" stroke-dashoffset="${(-(k * C / n + gap / 2)).toFixed(1)}"/>`;
-  }
-  return `<svg class="ring" width="${S}" height="${S}" viewBox="0 0 ${S} ${S}"><g transform="rotate(-90 ${S / 2} ${S / 2})" fill="none" stroke-width="${sw}" stroke-linecap="round">${g}</g></svg>`;
+// Line icons (Lucide shapes, ISC licence), picked from the habit name. The emoji field wins when it is set.
+const ICONS = {
+  drop: '<path d="M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5s-3.5-4-4-6.5c-.5 2.5-2 4.9-4 6.5C6 11.1 5 13 5 15a7 7 0 0 0 7 7z"/>',
+  gym: '<path d="m6.5 6.5 11 11"/><path d="m21 21-1-1"/><path d="m3 3 1 1"/><path d="m18 22 4-4"/><path d="m2 6 4-4"/><path d="m3 10 7-7"/><path d="m14 21 7-7"/>',
+  book: '<path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>',
+  stretch: '<circle cx="12" cy="5" r="1"/><path d="m9 20 3-6 3 6"/><path d="m6 8 6 2 6-2"/><path d="M12 10v4"/>',
+  sprout: '<path d="M7 20h10"/><path d="M10 20c5.5-2.5.8-6.4 3-10"/><path d="M9.5 9.4c1.1.8 1.8 2.2 2.3 3.7-2 .4-3.5.4-4.8-.3-1.2-.6-2.3-1.9-3-4.2 2.8-.5 4.4 0 5.5.8z"/><path d="M14.1 6a7 7 0 0 0-1.1 4c1.9-.1 3.3-.6 4.3-1.4 1-1 1.6-2.3 1.7-4.6-2.7.1-4 1-4.9 2z"/>',
+  walk: '<path d="M4 16v-2.38C4 11.5 2.97 10.5 3 8c.03-2.72 1.49-6 4.5-6C9.37 2 10 3.8 10 5.5c0 3.11-2 5.66-2 8.68V16a2 2 0 1 1-4 0Z"/><path d="M20 20v-2.38c0-2.12 1.03-3.12 1-5.62-.03-2.72-1.49-6-4.5-6C14.63 6 14 7.8 14 9.5c0 3.11 2 5.66 2 8.68V20a2 2 0 1 0 4 0Z"/><path d="M16 17h4"/><path d="M4 13h4"/>',
+  moon: '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
+  pill: '<path d="m10.5 20.5 10-10a4.95 4.95 0 1 0-7-7l-10 10a4.95 4.95 0 1 0 7 7Z"/><path d="m8.5 8.5 7 7"/>',
+};
+const ICON_WORDS = [[/water|drink|hydrat/i, 'drop'], [/gym|workout|lift|exercis|train|push|weights?/i, 'gym'], [/read|book|study|learn/i, 'book'],
+  [/stretch|yoga|mobility/i, 'stretch'], [/meditat|breath|calm|mindful|journal|gratitude/i, 'sprout'], [/walk|run|step|jog|bike|cycl/i, 'walk'],
+  [/sleep|bed|nap/i, 'moon'], [/vitamin|pill|med(s|icine)?\b|supplement/i, 'pill']];
+function habitIcon(c, col) {
+  if (c.emoji) return `<span class="emo">${esc(c.emoji)}</span>`;
+  const k = ICON_WORDS.find(([re]) => re.test(c.name))?.[1];
+  if (!k) return `<span class="ini" style="color:${col}">${esc((c.name.trim()[0] || '?').toUpperCase())}</span>`;
+  return `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="${col}" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${ICONS[k]}</svg>`;
 }
-const streakText = c => `${c.streak}<span> ${c.streakUnit === 'week' ? (c.streak === 1 ? 'wk' : 'wks') : (c.streak === 1 ? 'day' : 'days')}</span>`;
+// Status ring around the icon (Streaks-style): yellow ring = due, filled mint disc = done, grey = off/paused.
+function statusRing(c, fill) {
+  const C = (2 * Math.PI * 20.5).toFixed(1), acc = ACCENT[c.mood] ?? ACCENT[1];
+  if (c.today === 'done') {
+    return `<div class="sr done${fill ? ' fill' : ''}" style="--c:${C}"><svg viewBox="0 0 46 46"><circle class="disc" cx="23" cy="23" r="22" fill="#3FB58C"/>
+      <circle class="arc" cx="23" cy="23" r="20.5" fill="none" stroke="#3FB58C" stroke-width="3" stroke-dasharray="${C}" transform="rotate(-90 23 23)"/></svg><span>${habitIcon(c, '#10251C')}</span></div>`;
+  }
+  const col = c.today === 'due' ? acc : 'rgba(246,238,243,.22)';
+  return `<div class="sr ${c.today}"><svg viewBox="0 0 46 46"><circle cx="23" cy="23" r="20.5" fill="none" stroke="${col}" stroke-width="3"/></svg><span>${habitIcon(c, 'rgba(246,238,243,.9)')}</span></div>`;
+}
+const streakText = c => `<b>${c.streak}</b><span>${c.streakUnit === 'week' ? (c.streak === 1 ? 'wk' : 'wks') : (c.streak === 1 ? 'day' : 'days')}</span>`;
 const label = c => (c.emoji ? esc(c.emoji) + ' ' : '') + esc(c.name);
 function whenText(c) {
   if (c.paused) return 'Paused';
@@ -93,7 +172,10 @@ function whenText(c) {
   if (c.today === 'off') return esc(c.schedule);
   return esc(c.due);
 }
-const weekBar = c => `<div class="wk">${c.week.map(d => `<i class="${d.state}"></i>`).join('')}</div>`;
+const weekDots = c => {
+  const todayIdx = c.week.findIndex(d => d.state === 'future') - 1;
+  return `<div class="dots">${c.week.map((d, k) => `<i class="${d.state}${k === (todayIdx < 0 ? 6 : todayIdx) ? ' now' : ''}"></i>`).join('')}</div>`;
+};
 
 // Days before the habit's first check-in are "before it existed", not missed.
 function cleanDays(c) {
@@ -101,45 +183,66 @@ function cleanDays(c) {
   return c.days.map((d, k) => (d.state === 'missed' && (first < 0 || k < first)) ? { ...d, state: 'off' } : d);
 }
 
-export function home(snap, view, openUid = null, mode = {}) {
-  const { select = false, selected = new Set(), snack = null } = mode;
-  const st = snap.state;
-  const gear = `<a href="#/settings" class="gear" aria-label="Settings">${GEAR}</a>`;
-  const day = new Date().toLocaleDateString('en-US', { weekday: 'long' });
-  let h = `<div class="top"><div><div class="kick soft">${esc(day)}</div><h1>Marco</h1></div>${gear}</div>`;
-  if (!st) return h + `<div class="hero2" style="--tint:${ORB_DARK[0]}"><div class="face2">${ring(0, 0, 55, 4)}<div class="ball2" style="background:linear-gradient(${ORB_LIGHT[0]},${ORB_DARK[0]})">${face(0, .64)}</div></div>
-    <div class="ht"><div class="title">Hi!</div><div class="when soft">${esc(statusLine(snap))}</div></div></div>`;
+// Perfect days in a row, ending today: every habit done or not scheduled, at least one done.
+function perfectRun(habits) {
+  const live = habits.filter(c => !c.paused);
+  if (!live.length) return 0;
+  let run = 0;
+  for (let k = 34; k >= 0; k--) {
+    const st = live.map(c => cleanDays(c)[k].state);
+    if (st.some(s => s === 'missed' || s === 'pending') || !st.includes('done')) break;
+    run++;
+  }
+  return run;
+}
 
-  const mood = st.hero?.mood ?? 0;
+// Phase-locked loop: re-renders don't restart the breathing.
+const phase = ms => `--bd:-${((Date.now() % ms) / 1000).toFixed(2)}s`;
+
+export function home(snap, view, openUid = null, mode = {}) {
+  const { select = false, selected = new Set(), snack = null, justDone = new Set(), fresh = -1, celebrate = false } = mode;
+  const st = snap.state;
+  const gear = `<a href="#/settings" class="ib" aria-label="Settings">${GEAR}</a>`;
+  const day = new Date().toLocaleDateString('en-US', { weekday: 'long' });
+  const mood = st ? (st.hero?.mood ?? 0) : 0;
+  let h = `<div class="wash" style="--mood:${ORB_DARK[mood]}"></div><div class="top"><div><div class="kick soft">${esc(day)}</div><h1 class="serif">Marco</h1></div>${gear}</div>`;
+  const hero = (inner, cls = '') => `<div class="hero4 ${cls}" style="--tint:${ORB_DARK[mood]}"><div class="bump"></div>
+    <div class="mw${celebrate ? ' hop' : ''}"><div class="msh" style="${phase(4000)}"></div>${celebrate ? burst() : ''}<div class="mbox" style="${phase(4000)}">${marco(mood, view.total, view.done, { fresh })}</div></div>
+    <div class="ht4">${inner}</div></div>`;
+  if (!st) return h + hero(`<h2 class="serif">Hi!</h2><div class="l3 soft">${esc(statusLine(snap))}</div>`);
+
   const cards = [...view.habits].sort((a, b) => (ORDER[a.today] - ORDER[b.today]) || (a.deadline - b.deadline));
   const next = cards.find(c => c.today === 'due');
-  const kick = mood === MOOD_DONE ? 'All done' : !next ? esc(st.hero?.title || '') : mood === MOOD_DUE ? 'Up next' : esc(st.hero?.title || 'Up next');
-  const title = next ? label(next) : esc(st.hero?.title || '');
-  const when = next ? esc(next.due) : esc(st.hero?.sub || '');
-  h += `<div class="hero2" style="--tint:${ORB_DARK[mood]}">
-    <div class="face2">${ring(view.total, view.done, 55, 4)}<div class="ball2" style="background:linear-gradient(${ORB_LIGHT[mood]},${ORB_DARK[mood]})"><i class="cl"></i><i class="cr"></i>${face(mood, .64)}</div></div>
-    <div class="ht"><div class="kick2" style="color:${ACCENT[mood]}">${kick}</div><div class="title">${title}</div><div class="when soft">${when}</div>
-    ${view.total ? `<div class="cnt soft">${view.done} of ${view.total} done</div>` : ''}</div></div>`;
+  const perfect = view.total > 0 && view.done >= view.total && !next;
+  let inner;
+  if (perfect) {
+    const run = perfectRun(view.habits);
+    inner = `<h2 class="serif">Perfect day</h2><div class="l2" style="color:#7FDDB8">${run > 1 ? `${run} in a row` : 'Every habit done'}</div><div class="l3 soft">${VOICE[5]}</div>`;
+  } else if (next) {
+    inner = `<h2 class="serif">${label(next)}</h2><div class="l2" style="color:${ACCENT[mood]}">${esc(next.due)}</div><div class="l3 soft">${VOICE[mood] ?? ''}</div>`;
+  } else {
+    inner = `<h2 class="serif">${esc(st.hero?.title || 'Hi!')}</h2><div class="l3 soft">${esc(st.hero?.sub || VOICE[mood] || '')}</div>`;
+  }
+  h += hero(inner, perfect ? 'win' : '');
   const line = statusLine(snap);
   if (line) h += `<div class="status ${snap.online ? '' : 'off'}">${esc(line)}</div>`;
   for (const f of snap.failed.slice(-2)) h += `<div class="status off">Marco: ${esc(f.result)}</div>`;
 
+  const SEL = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="rgba(246,238,243,.85)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 17 2 2 4-4"/><path d="m3 7 2 2 4-4"/><path d="M13 6h8"/><path d="M13 12h8"/><path d="M13 18h8"/></svg>`;
   h += select
     ? `<div class="sec"><h3>${selected.size ? `${selected.size} selected` : 'Select habits'}</h3><button class="lnk" data-sel-off>Cancel</button></div><div class="grid sel">`
-    : `<div class="sec"><h3>Today</h3><span>${cards.length > 1 ? `<button class="lnk soft" data-sel-on>Select</button>` : ''}<a href="#/add" class="soft">+ Add habit</a></span></div><div class="grid">`;
+    : `<div class="sec"><h3>Today</h3>${cards.length > 1 ? `<button class="ib s" data-sel-on aria-label="Select habits">${SEL}</button>` : ''}</div><div class="grid${perfect ? ' perfect' : next ? ' busy' : ''}">`;
   for (const c of cards) {
     const acc = ACCENT[c.mood] ?? ACCENT[0];
-    const status = c.today === 'done' ? `<span class="ck done">${CHECK}</span>`
-      : c.today === 'due' && !c.pending ? `<button class="ck due" data-done="${c.i}" aria-label="Mark done" style="border-color:${acc}"></button>`
-      : c.today === 'due' ? `<span class="ck due" style="border-color:${acc}"></span>` : '';
     const on = selected.has(c.uid);
-    const mark = select ? `<span class="ck pick${on ? ' on' : ''}">${on ? CHECK : ''}</span>` : status;
+    const ring = statusRing(c, justDone.has(c.uid));
+    const tap = c.today === 'due' && !c.pending && !select ? `<button class="tapdone" data-done="${c.i}" aria-label="Mark ${esc(c.name)} done"></button>` : '';
+    const mark = select ? `<span class="ck pick${on ? ' on' : ''}">${on ? CHECK : ''}</span>` : `<div class="sk">${streakText(c)}</div>`;
     h += `<div class="slot"><div class="swipe-bg">Delete</div><div class="hc ${c.today}${c.pending ? ' sending' : ''}${on ? ' picked' : ''}" ${select ? 'data-pick' : 'data-open'}="${c.uid}" style="--acc:${acc}">
-      <div class="r1"><div class="nm">${label(c)}</div>${mark}</div>
-      <div class="tm">${whenText(c)}</div>
-      <div class="bot">${weekBar(c)}<div class="sk">${streakText(c)}</div></div></div></div>`;
+      <div class="r1"><div class="srw">${ring}${tap}</div>${mark}</div>
+      <div class="nm">${esc(c.name)}</div><div class="tm">${whenText(c)}</div>${weekDots(c)}</div></div>`;
   }
-  if (!cards.length) h += `<a href="#/add" class="hc empty"><div class="nm">Add your first habit</div><div class="tm">Start tiny</div></a>`;
+  if (!select) h += `<a href="#/add" class="addrow"><span class="pl">+</span>${cards.length ? 'Add habit' : 'Add your first habit'}</a>`;
   h += `</div>`;
 
   if (select) h += `<div class="bar"><button class="btn2 red" data-sel-del ${selected.size ? '' : 'disabled'}>Delete${selected.size ? ` (${selected.size})` : ''}</button></div>`;
@@ -147,6 +250,33 @@ export function home(snap, view, openUid = null, mode = {}) {
   const o = !select && openUid != null && view.habits.find(c => c.uid === openUid);
   if (o) h += openCard(o);
   return h;
+}
+
+// Soft burst for the all-done moment: mint + off-white dots, no sparkles, no glow.
+function burst() {
+  let s = '<div class="burst" aria-hidden="true">';
+  for (let k = 0; k < 12; k++) {
+    const a = (k / 12) * 2 * Math.PI + (k % 2) * .2, r = 92 + (k % 3) * 12, z = 4 + (k % 3) * 1.5;
+    s += `<i style="--dx:${(Math.cos(a) * r).toFixed(0)}px;--dy:${(Math.sin(a) * r).toFixed(0)}px;--z:${z}px;background:${k % 3 ? 'rgba(196,245,225,.85)' : 'rgba(246,238,243,.75)'};animation-delay:${(k % 4) * 40}ms"></i>`;
+  }
+  return s + '</div>';
+}
+
+// Motion that lives outside the HTML: Marco blinks every 2-6 s like the device (1 in 5 is a double blink).
+let blinkTimer = null;
+export function animate(root) {
+  clearTimeout(blinkTimer);
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const blink = () => {
+    const m = root.querySelector('.mbox');
+    if (m && !m.closest('.hop')) {
+      m.classList.add('blink');
+      setTimeout(() => m.classList.remove('blink'), 200);
+      if (Math.random() < .2) setTimeout(() => { m.classList.add('blink'); setTimeout(() => m.classList.remove('blink'), 200); }, 290);
+    }
+    blinkTimer = setTimeout(blink, 2000 + Math.random() * 4000);
+  };
+  blinkTimer = setTimeout(blink, 1500);
 }
 
 function openCard(c) {

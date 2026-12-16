@@ -14,7 +14,7 @@ let hist = null;                       // { uid, days } for the history screen
 let openUid = null;
 let mode = { select: false, selected: new Set(), snack: null };   // home: Select mode, picked cards, Undo bar                    // the habit card that is open on the home screen
 
-const render = html => { root.innerHTML = html; bind(); };
+const render = html => { root.innerHTML = html; bind(); ui.animate(root); };
 
 function route() {
   const h = location.hash || '#/';
@@ -37,7 +37,26 @@ function route() {
   if (h === '#/add') return render(ui.habitForm(null));
   if (h === '#/settings') return render(ui.settings(snap, invite, extra));
   if (h !== '#/' && h !== '#') mode.select = false;
-  render(ui.home(snap, data.cards(snap), openUid, mode));
+  const view = data.cards(snap);
+  render(ui.home(snap, view, openUid, { ...mode, ...homeMotion(view) }));
+}
+
+// Motion cues for the home screen: which cards were just checked in (ring fills), and the
+// once-a-day all-done celebration (hop + burst). Only changes between renders animate.
+let lastToday = null;
+function homeMotion(view) {
+  const now = new Map(view.habits.map(c => [c.uid, c.today]));
+  const justDone = new Set();
+  if (lastToday) for (const [u, t] of now) if (t === 'done' && lastToday.get(u) === 'due') justDone.add(u);
+  lastToday = now;
+  const all = view.total > 0 && view.done >= view.total && ![...now.values()].includes('due');
+  const day = String(snap.state?.today ?? '');
+  const celebrate = all && localStorage.getItem('marco-cheer') !== day;
+  if (celebrate) {
+    localStorage.setItem('marco-cheer', day);
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) navigator.vibrate?.([12, 70, 24]);
+  }
+  return { justDone, fresh: justDone.size ? view.done - 1 : -1, celebrate };
 }
 
 // Re-draw on live updates, but never while the user is typing in a form.
