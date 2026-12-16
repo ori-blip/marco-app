@@ -309,7 +309,7 @@ let moodAt = -1, moodSent = false, moodTimer = 0;
 function routeMoods() {
   if (moodAt < 0) {
     moodAt = 0; moodSent = false;
-    if (deviceId) data.send(deviceId, 'demo').then(() => { moodSent = true; if (location.hash === '#/moods') route(); }).catch(e => console.warn('demo', e));
+    if (deviceId) data.send(deviceId, 'demo').then(() => { moodSent = !!snap.online; if (location.hash === '#/moods') route(); }).catch(e => console.warn('demo', e));
   }
   clearTimeout(moodTimer);
   if (moodAt < ui.MOODS.length) moodTimer = setTimeout(() => { moodAt++; route(); }, ui.MOOD_MS);

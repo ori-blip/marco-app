@@ -516,7 +516,7 @@ export function buddyFoot(at) {
 export const MOODS = [['Calm', 'Nothing due yet'], ['Waiting', 'A habit is due'], ['Restless', '30 min late'],
   ['Grumpy', 'Over an hour late'], ['Misses you', 'Way overdue'], ['Proud', 'Every habit done']];
 export const MOOD_MS = 3000;
-export const MOODS_ON = false;   // off until Ori OKs it and Marco has the 'demo' command: hides both links
+export const MOODS_ON = true;    // Ori OK'd c66; 'demo' flashed and verified on Marco (2026-12-15)
 export function moods(at = 0, sent = false) {
   const m = Math.min(at, MOODS.length - 1), wash = ORB_DARK[m], top = mixHex(wash, BASE, .24), end = at >= MOODS.length;
   return `<div class="wash" data-top="${top}" style="--mood:${wash};--top:${top}"></div><div class="bd mo">
