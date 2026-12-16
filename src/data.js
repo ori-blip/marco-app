@@ -315,7 +315,7 @@ function firstBad(p, cur, now, real, end) {        // first instant rule p disag
 
 // Rule times past 24 h (Israel's M3.4.4/26) are standard POSIX but not yet checked on Marco's board (newlib):
 // until they are, such zones get exact dates for the next year (+ until), which Marco surely reads.
-const TZ_OVER_24 = false;
+const TZ_OVER_24 = true;                                    // checked on the board (tztest, 2026-12-15); negative times are not
 function build(tz, now) {
   now = Math.floor(now / MIN) * MIN;
   const end = now + 6 * YEAR, real = changes(tz, now, end), cur = offsetMin(tz, now), [c1, c2] = real;
@@ -333,7 +333,7 @@ function build(tz, now) {
       for (const w of new Set(last ? [5, Math.ceil(dd / 7)] : [Math.ceil(dd / 7)]))
         out.push({ d: `M${d.getUTCMonth() + 1}.${w}.${d.getUTCDay()}`, t: mins + k * 1440 });
     }
-    return out.filter(r => TZ_OVER_24 || (r.t >= 0 && r.t <= 1440));
+    return out.filter(r => r.t >= 0 && (TZ_OVER_24 || r.t <= 1440));
   };
   const fits = (r, before, list) => {              // does this one date rule hit every real change of its kind (6 years)?
     let i = 0;
