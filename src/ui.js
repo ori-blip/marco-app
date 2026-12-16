@@ -75,9 +75,32 @@ function syncMark(snap, waitMs) {
   else if (snap.state && !snap.online) { words = 'Offline'; tail = snap.pending.length ? 'will send' : agoShort(snap.seenAt || snap.stateAt); }
   else if (snap.pending.length && waitMs >= 30000) words = 'Sending…';
   if (words) return `<span class="sync words${snap.queued ? ' q' : ''}" role="status"><i></i>${esc(words)}${tail ? `<span class="tl">· ${esc(tail)}</span>` : ''}</span>`;
+  const b = battery(snap);                              // offline wins the slot (a stale reading says nothing)
+  if (b) return `<span class="sync words bat${b.low ? ' low' : ''}" role="status" aria-label="${batLabel(b)}">${b.pct}%${batGlyph(b)}</span>`;
   if (snap.pending.length && waitMs >= 3000) return `<span class="sync dot" role="status" aria-label="Sending to Marco"></span>`;
   return '';
 }
+// Marco's battery (design/battery/BATTERY_SPEC.md, option A): a small glyph + %, only when he's on battery or charging.
+const BOLT = 'M13.5 1.5 5 13.2h6.2L10 22.5l9-12.4h-6.4z', CORAL = '#FF6B5E';
+export function batGlyph({ pct = 64, chg = false, low = false, w = 24, h = 12, sw = 1.5, ink = 'rgba(246,238,243,.75)', bg = '#120B11' } = {}) {
+  const nub = Math.max(2, h * .17), W = w + nub + 1, r = h * .32, g = sw + 1.2, fc = low ? CORAL : ink;
+  const fw = Math.max(low ? h * .28 : 0, (w - 2 * g) * Math.min(100, Math.max(0, pct)) / 100);
+  let s = `<svg width="${W}" height="${h}" viewBox="0 0 ${W} ${h}" style="display:block;overflow:visible" aria-hidden="true">`;
+  s += `<rect x="${sw / 2}" y="${sw / 2}" width="${w - sw}" height="${h - sw}" rx="${r}" fill="none" stroke="${ink}" stroke-width="${sw}" opacity=".6"/>`;
+  s += `<path d="M${w + 1} ${h * .33}h${nub * .5}a${nub * .5} ${nub * .5} 0 0 1 ${nub * .5} ${nub * .5}v${h * .34 - nub}a${nub * .5} ${nub * .5} 0 0 1 -${nub * .5} ${nub * .5}h-${nub * .5}z" fill="${ink}" opacity=".6"/>`;
+  s += `<rect x="${g}" y="${g}" width="${fw.toFixed(1)}" height="${h - 2 * g}" rx="${Math.max(1, r - g * .6)}" fill="${fc}"/>`;
+  if (chg) { const k = h * 1.25 / 24; s += `<path d="${BOLT}" transform="translate(${(w / 2 - 12 * k).toFixed(2)} ${(h / 2 - 12 * k).toFixed(2)}) scale(${k.toFixed(3)})" fill="${ink}" stroke="${bg}" stroke-width="${(2.2 / k).toFixed(2)}" paint-order="stroke" stroke-linejoin="round"/>`; }
+  return s + '</svg>';
+}
+// null = nothing to show (no battery data, offline, or plugged in and full).
+export function battery(snap, always = false) {
+  const b = snap.state?.bat;
+  if (!b || typeof b.pct !== 'number' || !snap.online) return null;
+  const pct = Math.round(b.pct), chg = !!b.charging, full = b.usb && !chg;
+  if (full && !always) return null;
+  return { pct, chg, full, low: !chg && !full && pct <= (b.low ?? 20) };
+}
+const batLabel = b => `Marco's battery ${b.pct}%${b.chg ? ', charging' : ''}`;
 function agoShort(iso) {
   const s = (Date.now() - new Date(iso).getTime()) / 1000;
   if (!(s >= 0)) return '';
@@ -118,7 +141,7 @@ const STAGE = [0, 1, 2, 3, 4, 0];                        // app mood -> device s
 // and only every third day (fixed per day, so it never flickers between renders).
 const boopHint = st => typeof st?.boops === 'number' && st.boops < 5 && (st.today ?? 0) % 3 === 0;
 // Waiting for Ori's OK + the device face (2026-12-15): ON = mood 4 is 'Heartbroken', and tapping Marco opens his moods.
-export const HEART_ON = false, TAP_MOODS = false;
+export const HEART_ON = true, TAP_MOODS = true;      // both OK'd by Ori (2026-12-15)
 const VOICE = ['Marco is calm', 'Marco is waiting', 'Marco is restless', 'Marco is grumpy', HEART_ON ? 'Marco is heartbroken' : 'Marco misses you', 'Marco is proud'];
 const FEAT = '#3A2436';
 let uidSeq = 0;
@@ -137,11 +160,13 @@ export function marco(mood, total = 0, done = 0, { fresh = -1, close = false } =
     f += ln('M62 108Q73 96 84 108', 4.6) + ln(`M${mx(62)} 108Q${mx(73)} 96 ${mx(84)} 108`, 4.6);
   } else {
     for (const cx of [73 + dx, 127 + dx]) {
-      const lid = st === 1;
+      const lid = st === 1 || st === 4, heavy = st === 4;   // heartbroken: heavy lids, only the part below the lid shows
       const s = lid ? `<circle cx="${cx + 5}" cy="${106 + 6}" r="3.6" fill="#fff"/><circle cx="${cx - 4}" cy="${106 + 10}" r="1.6" fill="#fff" opacity=".8"/>`
         : `<ellipse cx="${cx + 4}" cy="${(106 - .42 * ry).toFixed(1)}" rx="5" ry="5.6" fill="#fff"/><circle cx="${cx - 4.5}" cy="${(106 + .42 * ry).toFixed(1)}" r="2.1" fill="#fff" opacity=".9"/>`;
-      f += `<g class="eye"${lid ? ` clip-path="url(#${id}l)"` : ''}><ellipse cx="${cx}" cy="106" rx="12.5" ry="${ry}" fill="url(#${id}e)"/>${s}</g>`;
+      f += `<g class="eye"${lid ? ` clip-path="url(#${id}${heavy ? 'd' : 'l'})"` : ''}><ellipse cx="${cx}" cy="106" rx="12.5" ry="${ry}" fill="url(#${id}e)"/>${s}</g>`;
+      if (heavy) f += ln(`M${cx - 13} 104Q${cx} 107 ${cx + 13} 104`, 3.8);
     }
+    if (st === 4) f += `<ellipse class="tear" cx="${66 + dx}" cy="119" rx="3.2" ry="4.6" fill="#D4F1FF"/>`;   // one tear, left cheek, every 5.2 s
   }
   // brows + mouth
   f += [
@@ -149,7 +174,7 @@ export function marco(mood, total = 0, done = 0, { fresh = -1, close = false } =
     ln(`M${60 + dx} 105L${86 + dx} 105`, 3.5) + ln(`M${114 + dx} 105L${140 + dx} 105`, 3.5) + ln('M60 84L84 85', 4.5) + ln('M118 80Q130 70 142 76', 4.5) + ln('M94 132L106 132', 4.4),
     ln('M64 86L84 89', 4.4) + ln('M136 86L116 89', 4.4) + ln('M93 133Q100 129 107 133', 4.2),
     ln('M60 78L86 89', 5.2) + ln('M140 78L114 89', 5.2) + ln('M89 137Q100 129.5 111 137', 4),
-    ln('M56 72L88 92', 6.5) + ln('M144 72L112 92', 6.5) + `<ellipse cx="100" cy="136" rx="6" ry="4" fill="${FEAT}"/>`,
+    ln('M58 90Q72 86 86 72', 5.6) + ln('M142 90Q128 86 114 72', 5.6) + ln('M87 140Q100 130 113 140', 4.4),   // heartbroken: sad brows, frown
   ][st];
   // progress ring: one segment per habit; whole circle when everything is done
   const n = Math.max(total, 1), R = 102, C = 2 * Math.PI * R, gap = n > 1 && (done < total || close) ? 9 : 0, seg = C / n - gap + (gap ? 0 : .5);
@@ -167,6 +192,7 @@ export function marco(mood, total = 0, done = 0, { fresh = -1, close = false } =
     <filter id="${id}b" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="5"/></filter>
     <clipPath id="${id}c"><circle cx="100" cy="100" r="88"/></clipPath>
     <clipPath id="${id}l"><rect x="0" y="105" width="200" height="40"/></clipPath>
+    <clipPath id="${id}d"><rect x="0" y="104.05" width="200" height="40"/></clipPath>
   </defs>
   <g fill="none" stroke-width="6" stroke-linecap="round" class="mring">${ring}${close ? `<circle class="ring-close" cx="100" cy="100" r="${R}" stroke="#3FB58C" stroke-width="7" stroke-dasharray="${C.toFixed(1)} ${C.toFixed(1)}" style="--c:${C.toFixed(1)}px" transform="rotate(-90 100 100)"/>` : ''}</g>
   <g class="mb"><circle cx="100" cy="100" r="88" fill="url(#${id}g)"/><g clip-path="url(#${id}c)">${f}
@@ -189,6 +215,17 @@ const ICONS = {
 const ICON_WORDS = [[/water|drink|hydrat/i, 'drop'], [/gym|workout|lift|exercis|train|push|weights?/i, 'gym'], [/read|book|study|learn/i, 'book'],
   [/stretch|yoga|mobility/i, 'stretch'], [/meditat|breath|calm|mindful|journal|gratitude/i, 'sprout'], [/walk|run|step|jog|bike|cycl/i, 'walk'],
   [/sleep|bed|nap/i, 'moon'], [/vitamin|pill|med(s|icine)?\b|supplement/i, 'pill']];
+// Habit names: Marco keeps at most 38 bytes (UTF-8), so Hebrew and emoji names are cut by whole characters, never mid-letter.
+export const NAME_BYTES = 38;
+const enc = new TextEncoder();
+export const nameBytes = t => enc.encode(t).length;
+export function fitName(t) {
+  t = String(t).replace(/[\u0000-\u001F\u007F\u2028\u2029]/g, '');       // no line breaks or control characters
+  if (nameBytes(t) <= NAME_BYTES) return t;
+  let out = '';
+  for (const g of seg ? [...seg.segment(t)].map(x => x.segment) : [...t]) { if (nameBytes(out + g) > NAME_BYTES) break; out += g; }
+  return out;
+}
 // The first character as a person sees it: "👨‍👩‍👧 Family" gives the whole family emoji, never half of one (break-it M6).
 const seg = typeof Intl !== 'undefined' && Intl.Segmenter ? new Intl.Segmenter() : null;
 function initial(name) {
@@ -430,7 +467,7 @@ export function habitForm(habit, index, look = {}, count = 0, opts = {}) {
   <form id="habit" class="se${weekly ? ' weekly' : ''}${first ? ' first' : ''}" data-i="${edit ? index : -1}"${edit ? ` data-u="${habit.uid}"` : ''} autocomplete="off" novalidate>
     ${first ? opts.dots : `<div class="se-top"><a href="#/" data-back class="ib" aria-label="Back"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="rgba(246,238,243,.85)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg></a></div>
     ${ico}`}
-    <input id="n" name="n" class="nmx" required maxlength="30" placeholder="${first ? 'Your first habit' : 'New habit'}" value="${esc(name)}" aria-label="Habit name"${edit || first ? '' : ' autofocus'}${first ? ' style="margin-top:34px"' : ''}>
+    <div class="nmw"><input id="n" name="n" class="nmx" dir="auto" placeholder="${first ? 'Your first habit' : 'New habit'}" value="${esc(name)}" aria-label="Habit name" aria-describedby="nmc"${edit || first ? '' : ' autofocus'}><span class="nmc" id="nmc" aria-live="polite"></span></div>
     <button type="button" class="when" id="when" aria-label="Done by"><span id="whenTx">by ${ampm(dl)}</span>${DOWN}</button><input type="hidden" name="t" id="t" value="${hhmm(dl)}">
     <div class="mid3">${first ? `<button type="button" class="idea" id="idea"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="rgba(246,238,243,.75)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2Z"/></svg>Need an idea?</button>` : ''}
     <div class="dz">${dz}</div>
@@ -460,13 +497,18 @@ const S_GLOBE = SI('<circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0
 const SUN_S = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="rgba(246,238,243,.5)" stroke-width="2"><circle cx="12" cy="12" r="4"/></svg>`;
 const SUN_L = `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="rgba(246,238,243,.85)" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>`;
 export const onVacation = snap => { const st = snap.state; if (typeof st?.vacation === 'boolean') return st.vacation; const hs = st?.habits ?? []; return hs.length > 0 && hs.every(h => h.paused); };
+// Settings status line: "Online · ▭ 64%" (battery always when online), or the short note after an action.
+export function statusHtml(snap, note = '') {
+  const bt = !note && battery(snap, true);
+  return '<i></i>' + (note ? esc(note) : snap.online ? `Online${bt ? `<span class="sep">·</span><span class="bt${bt.low ? ' low' : ''}" aria-label="${bt.full ? "Marco's plugged in" : batLabel(bt)}">${bt.full ? 'Plugged in' : `${batGlyph({ ...bt, w: 22, h: 11 })}${bt.pct}%`}</span>` : ''}` : `Offline · seen ${esc(ago(snap.seenAt || snap.stateAt))}`);
+}
 export function settings(snap, invite = null, extra = {}) {
   const s = { bright: 70, bed: 23 * 60, wake: 7 * 60, ...(snap.state?.screen ?? {}) };
   const { push = 'off', phoneTz = '', note = '', buddy = false, buddyWant = false } = extra;
   const tz = snap.state?.tz || '';
   const city = z => esc((z || '').split('/').pop().replace(/_/g, ' '));
   const vpend = extra.vac != null, vac = vpend ? extra.vac : onVacation(snap);
-  const status = note ? esc(note) : snap.online ? 'Online' : `Offline · seen ${esc(ago(snap.seenAt || snap.stateAt))}`;
+  const status = statusHtml(snap, note);
   const tg = (on, dis = false) => `<i class="tg${on ? ' on' : ''}${dis ? ' dis' : ''}"></i>`;
   const wash = '#3A3340', top = mixHex(wash, BASE, .24);
   return `<div class="wash" data-top="${top}" style="--mood:${wash};--top:${top}"></div>
@@ -474,7 +516,7 @@ export function settings(snap, invite = null, extra = {}) {
     <div class="se-top"><a href="#/" data-back class="ib" aria-label="Back"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="rgba(246,238,243,.85)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg></a></div>
     <div class="orb56">${face(5, .36)}</div>
     <h2 class="ttl serif">Marco</h2>
-    <div class="st${snap.online || note ? '' : ' off'}" role="status"><i></i>${status}</div>
+    <div class="st${snap.online || note ? '' : ' off'}" role="status">${status}</div>
     <div class="mid3">
       <div class="lbl3">Marco's screen</div>
       <div class="bri">${SUN_S}<input id="b" type="range" min="10" max="100" value="${s.bright}" aria-label="Marco's screen brightness">${SUN_L}</div>

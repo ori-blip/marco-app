@@ -610,3 +610,29 @@ display: flex; flex-direction: column; align-items: center; justify-content: cen
 .cb-in .lnk { margin: 0; flex: none; font-size: 16px }
 /* Settings with the extra time-zone row: tighter still on short phones (360x780 with a link code) */
 .se.set.more { --u: clamp(-6px, min((100dvh - 812px) / 11, (100dvh - 812px) / 5), 14px) }
+
+/* ---- Review fixes + battery + Heartbroken (2026-12-15) ---- */
+/* Tap targets >= 44 px (the look stays the same) */
+.open2 .hd .x { width: 46px; height: 46px; margin: -6px -6px 0 0; background: none; position: relative }
+.open2 .hd .x::before { content: ""; position: absolute; inset: 6px; border-radius: 50%; background: rgba(246,238,243,.08); z-index: -1 }
+.open2 .hd .x { isolation: isolate }
+.snack .lnk { min-height: 44px; padding: 0 12px; margin: -12px -12px -12px 0 }
+.set .tv { padding: 12px 3px; margin: -12px -3px }
+.tps .tp:focus { outline: none }
+/* Habit name: counter only near Marco's 38-byte limit */
+.nmw { position: relative; flex: none; width: 100% }
+.nmx.cnt { padding-right: 64px }
+.nmc { position: absolute; right: 0; top: 24px; height: 46px; display: flex; align-items: center; font-size: 13px; font-weight: 600; color: rgba(246,238,243,.6); pointer-events: none; font-variant-numeric: tabular-nums }
+/* Battery (option A): by the gear on Home, in the Settings status line */
+.sync.bat { gap: 6px; font-variant-numeric: tabular-nums; font-weight: 500 }
+.sync.bat.low { color: #FF6B5E }
+.set .st .bt { display: inline-flex; align-items: center; gap: 6px; font-variant-numeric: tabular-nums }
+.set .st .bt.low { color: #FF6B5E }
+.set .st .sep { margin: 0 8px; opacity: .6 }
+/* Heartbroken: one tear slides down the left cheek every 5.2 s (like Marco's screen) */
+.tear { opacity: 0; transform-box: fill-box; transform-origin: 50% 50%; animation: tear 5.2s linear infinite }
+@keyframes tear {
+  0% { opacity: 0; transform: translateY(0) scale(.7) } 6% { opacity: .94 } 12.5% { transform: translateY(3.7px) scale(1) }
+  25% { transform: translateY(12px) scale(1) } 40% { opacity: .94; transform: translateY(21.5px) scale(1) } 50% { opacity: 0; transform: translateY(24px) scale(1) } 100% { opacity: 0 } }
+@media (prefers-reduced-motion: reduce) { .tear { animation: none; opacity: .8; transform: translateY(8px) } }
+.mbox.blink .tear { opacity: 0 }

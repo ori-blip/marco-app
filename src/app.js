@@ -483,6 +483,11 @@ function onSnapshot(s) {
   const h = location.hash || '#/';
   if (h === '#/' || h === '#' || h.startsWith('#/h/')) { if (dragging) routeLater = true; else route(); }
   else if (h.startsWith('#/edit/') && shown.screen === 'loading-edit') route();
+  else if (h === '#/settings' && !extra.note) {      // live status + battery, without rebuilding the page (a slider may be moving)
+    const st = root.querySelector('.set .st'), html = ui.statusHtml(s);
+    if (st && st.innerHTML !== html) { st.innerHTML = html; st.classList.toggle('off', !s.online); }
+    if (extra.vac != null && ui.onVacation({ state: s.state }) === extra.vac) { extra.vac = null; route(); }
+  }
   else if (h === '#/settings' && extra.vac != null && ui.onVacation({ state: s.state }) === extra.vac) { extra.vac = null; route(); }
 }
 
@@ -492,7 +497,7 @@ async function checkPush() {
 const note = t => { extra.note = t; route(); setTimeout(() => { extra.note = ''; if (location.hash === '#/settings') route(); }, 4000); };
 
 function useDevice(id) {
-  if (id !== deviceId) localStorage.removeItem('marco-snap');
+  if (id !== deviceId) { localStorage.removeItem('marco-snap'); snap = { state: null, pending: [], failed: [], online: false }; dirty = true; }
   deviceId = id;
   localStorage.setItem('marco-device', id);
   stopWatch?.();
@@ -585,9 +590,9 @@ function swipe(card) {
     slot.classList.remove('lift');
     setTimeout(async () => {
       dragging = false;
-      if (to !== from) {
-        const i = +slot.dataset.i, target = +slots[to].dataset.i, v = snap.state.habits[i];
-        await send('move', { ...data.ref(v, i), to: target });
+      if (to !== from) {                               // by id: a live update during the drag can't move the wrong habit
+        const hs = snap.state?.habits ?? [], i = hs.findIndex(x => x.uid === +slot.dataset.u), target = hs.findIndex(x => x.uid === +slots[to].dataset.u);
+        if (i >= 0 && target >= 0 && i !== target) await send('move', { ...data.ref(hs[i], i), to: target });
       }
       routeLater = false; route();
     }, 190);
@@ -696,6 +701,7 @@ function bind(scope = root) {
     const [hh, mm] = f.t.value.split(':').map(Number);
     const args = { name: f.n.value.trim(), deadline: hh * 60 + mm, days, goal: +f.goal.value };
     if (!args.name) { f.n.value = ''; f.n.focus(); return toast('Give the habit a name'); }
+    if (/[\u0000-\u001F\u007F]/.test(args.name) || ui.nameBytes(args.name) > ui.NAME_BYTES) { f.n.focus(); return toast('Use a shorter name, on one line'); }
     if (!days) return toast('Pick at least one day');
     const look = { emoji: f.emoji.value.trim() || null, color: null, remind: +f.remind.value };
     let uid;
@@ -721,6 +727,14 @@ function bind(scope = root) {
   if (form) {
     const ico = q('#ico'), goal = q('#goal');
     let n = +goal.value || 3;
+    const nmc = q('#nmc');
+    const fitN = () => {
+      const v = ui.fitName(form.n.value);
+      if (v !== form.n.value) { const at = form.n.selectionStart; form.n.value = v; try { form.n.setSelectionRange(Math.min(at, v.length), Math.min(at, v.length)); } catch {} }
+      const left = ui.NAME_BYTES - ui.nameBytes(v.trim());
+      nmc.textContent = left <= 8 ? (left > 0 ? `${left} left` : 'Full') : ''; form.n.classList.toggle('cnt', left <= 8);
+    };
+    form.n.addEventListener('input', fitN); fitN();
     form.n.addEventListener('input', () => { if (!ico) return; ico.innerHTML = ui.formIcon(form.n.value, form.emoji.value); ico.classList.toggle('empty', !form.n.value.trim() && !form.emoji.value); });   // no icon in the first run
     const t = q('#t');
     q('#when').addEventListener('click', () => pickTime(toMin(t.value), 'Done by', v => { t.value = ui.hhmm(v); q('#whenTx').textContent = 'by ' + ui.ampm(v); }));
@@ -898,6 +912,15 @@ async function main() {
   if (!(await claimFromLink())) route();
 }
 
+// Sheets: the newest one takes the focus; Escape closes it (or the open card).
+new MutationObserver(ms => { for (const m of ms) for (const n of m.addedNodes) if (n.classList?.contains('tps')) {
+  const tp = n.querySelector('.tp'); if (tp) { tp.tabIndex = -1; setTimeout(() => tp.focus({ preventScroll: true }), 0); } } }).observe(document.body, { childList: true });
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape') return;
+  const t = [...document.querySelectorAll('.tps:not(.out)')].pop();
+  if (t) { e.preventDefault(); return t.querySelector('.dim[data-tp-x], [data-tp-x]')?.click(); }
+  const x = root.querySelector('.ov .x[data-close]'); if (x) { e.preventDefault(); x.click(); }
+});
 // No long-press menu outside text fields (feels like an app, not a web page).
 document.addEventListener('contextmenu', e => { if (!e.target.closest('input, textarea, [contenteditable]')) e.preventDefault(); });
 
