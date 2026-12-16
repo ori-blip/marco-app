@@ -640,3 +640,9 @@ display: flex; flex-direction: column; align-items: center; justify-content: cen
 /* Moods player: a slideshow only, nothing to drag or tap but the ✕ and the buttons */
 .bd.mo .trk { pointer-events: none; touch-action: none }
 .bd.mo .prog { pointer-events: none }
+
+/* First start with no cloud */
+.nocl { display: flex; flex-direction: column; align-items: center; gap: 6px; margin-top: 38vh }
+.nocl > div:first-child { color: var(--ink, #F6EEF3); font-weight: 600 }
+.nocl-s { font-size: 14px; color: rgba(246,238,243,.6) }
+.nocl .btn2 { flex: none; margin-top: 18px; width: 180px }

@@ -115,6 +115,11 @@ export function loading(text = 'Waking Marco up...') {
   return `<div class="center soft">${esc(text)}</div>`;
 }
 
+// First start with no cloud: say so plainly, with one way out.
+export function noCloud() {
+  return `<div class="center soft nocl"><div>Can't reach the cloud</div><div class="nocl-s">Check your internet</div><button type="button" class="btn2" id="retry">Try again</button></div>`;
+}
+
 export function pairScreen({ code = '', error = '', busy = false } = {}) {
   return `<div class="top"><h1>Marco</h1></div>
   <div class="orb">${orb(0)}</div>

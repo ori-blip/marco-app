@@ -666,7 +666,7 @@ function bind(scope = root) {
   scope.querySelectorAll('[data-pick]').forEach(c => c.addEventListener('click', () => {
     const u = +c.dataset.pick; mode.selected.has(u) ? mode.selected.delete(u) : mode.selected.add(u); route();
   }));
-  q('[data-sel-on]')?.addEventListener('click', () => { mode = { select: true, selected: new Set() }; route(); });
+  q('[data-sel-on]')?.addEventListener('click', () => { tipClose(); mode = { select: true, selected: new Set() }; route(); });   // the tip never covers Delete
   scope.querySelectorAll('[data-sel-off]').forEach(b => b.addEventListener('click', () => { mode.select = false; route(); }));
   q('[data-sel-del]')?.addEventListener('click', () => { const u = [...mode.selected]; if (!u.length || !mode.select) return; mode.select = false; remove(u); });
   scope.querySelectorAll('[data-close]').forEach(c => c.addEventListener('click', e => { e.stopPropagation(); goBack('#/'); }));
@@ -902,12 +902,19 @@ async function claimFromLink() {
 async function main() {
   addEventListener('hashchange', async () => { stampNav(); if (!(await claimFromLink())) route(); });
   if (deviceId && snap.state) route(); else render(ui.loading());   // instant: last known state
+  // With nothing to show yet, don't sit on "Waking Marco up..." for long: after 6 s (or at once with no
+  // internet) say we can't reach the cloud, with Try again. If the cloud answers later, carry on as normal.
+  const noCloud = () => { if (deviceId && snap.state) return;
+    render(ui.noCloud(), 'nocloud'); q('#retry')?.addEventListener('click', () => location.reload()); };
+  const slow = setTimeout(noCloud, navigator.onLine ? 6000 : 0);
   try {
     await data.start();
   } catch (e) {
+    clearTimeout(slow);
     if (deviceId && snap.state) { snap.online = false; return route(); }  // offline: keep showing what we know
-    return render(ui.loading("Can't reach the cloud"));
+    return noCloud();
   }
+  clearTimeout(slow);
   const mine = data.myMarcos();
   if (deviceId && !mine.some(d => d.id === deviceId)) deviceId = null;   // unlinked meanwhile
   if (!deviceId && mine.length) deviceId = mine[0].id;
