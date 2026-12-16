@@ -461,7 +461,7 @@ export function settings(snap, invite = null, extra = {}) {
       ${phoneTz && tz && phoneTz !== tz ? `<button type="button" class="r3" id="tz">${S_GLOBE}<div class="tx"><b>Phone is on <em>${city(phoneTz)}</em> time</b><small>Tap to use it for Marco too</small></div></button>` : ''}
     </div>
     <div class="foot3"><div class="quiet"><button type="button" id="update" class="lnk">Update Marco</button><span>·</span><button type="button" id="backups" class="lnk">Restore a backup</button></div>
-      <div class="quiet"><button type="button" id="moods" class="lnk">Meet Marco's moods</button></div>
+      ${MOODS_ON ? `<div class="quiet"><button type="button" id="moods" class="lnk">Meet Marco's moods</button></div>` : ''}
       <div class="tiny">No internet? Open <b>marco.local</b></div></div>
   </div>`;
 }
@@ -516,6 +516,7 @@ export function buddyFoot(at) {
 export const MOODS = [['Calm', 'Nothing due yet'], ['Waiting', 'A habit is due'], ['Restless', '30 min late'],
   ['Grumpy', 'Over an hour late'], ['Misses you', 'Way overdue'], ['Proud', 'Every habit done']];
 export const MOOD_MS = 3000;
+export const MOODS_ON = false;   // off until Ori OKs it and Marco has the 'demo' command: hides both links
 export function moods(at = 0, sent = false) {
   const m = Math.min(at, MOODS.length - 1), wash = ORB_DARK[m], top = mixHex(wash, BASE, .24), end = at >= MOODS.length;
   return `<div class="wash" data-top="${top}" style="--mood:${wash};--top:${top}"></div><div class="bd mo">
@@ -574,7 +575,7 @@ export function firstRun(step, o = {}) {
   if (step === 'hi') return wrap(undefined, `<div class="devs"><div class="face">${marco(o.hiOk ? 5 : 0, 0, 0)}</div><div class="btnx"></div>${o.hiOk ? '' : '<div class="ring"></div>'}</div><i class="gp2"></i>
     <h2>Say hi to Marco</h2><p>Press the <b>button on his side</b>. He reacts a little differently each time.</p>
     ${o.hiOk ? '<div class="wait3 ok">✓ Marco says hi back</div>' : '<div class="wait3"><i></i>Waiting for a hello…</div>'}`,
-    o.hiOk ? frFoot('Continue', 'See all his moods') : frFoot('', 'Skip'));
+    o.hiOk ? frFoot('Continue', MOODS_ON ? 'See all his moods' : '') : frFoot('', 'Skip'));
   if (step === 'install') {
     const icon = `<div class="appic">${face(5, .9)}</div><div class="appnm">Marco</div><i class="gp2"></i>`;
     if (o.platform === 'ios') return wrap(undefined, `${icon}<h2>Add me to your<br>home screen</h2>
