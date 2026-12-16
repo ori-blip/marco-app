@@ -605,7 +605,7 @@ export function buddyFoot(at) {
 // Same frame as the Buddy teaser: ✕ + dots at the top, Marco's screen + mood name + when centred, one button at the bottom.
 export const MOODS = [['Calm', 'Nothing due yet'], ['Waiting', 'A habit is due'], ['Restless', '30 min late'],
   ['Grumpy', 'Over an hour late'], [HEART_ON ? 'Heartbroken' : 'Misses you', 'Way overdue'], ['Proud', 'Every habit done']];
-export const MOOD_MS = 3000;
+export const MOOD_MS = 2000;   // one face every 2 s, in step with Marco's demo (firmware v4)
 export const MOODS_ON = true;    // Ori OK'd c66; 'demo' flashed and verified on Marco (2026-12-15)
 export function moods(at = 0, sent = false, first = false) {
   const m = Math.min(at, MOODS.length - 1), wash = ORB_DARK[m], top = mixHex(wash, BASE, .24), end = at >= MOODS.length;
