@@ -133,7 +133,6 @@ export function marco(mood, total = 0, done = 0, { fresh = -1, close = false } =
 
 // ---------- Home (v4): Marco on top, one card per habit (2 per row). Tap a card = it opens in place. ----------
 const CHECK = `<svg width="12" height="12" viewBox="0 0 14 14"><path d="M3 7.4l2.6 2.6L11 4.4" fill="none" stroke="#120B11" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
-const ORDER = { due: 0, done: 1, off: 2, paused: 3 };
 // Line icons (Lucide shapes, ISC licence), picked from the habit name. The emoji field wins when it is set.
 const ICONS = {
   drop: '<path d="M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5s-3.5-4-4-6.5c-.5 2.5-2 4.9-4 6.5C6 11.1 5 13 5 15a7 7 0 0 0 7 7z"/>',
@@ -221,8 +220,9 @@ export function home(snap, view, openUid = null, mode = {}) {
     <div class="ht4">${inner}</div></div>`;
   if (!st) return h + hero(`<h2 class="serif">Hi!</h2><div class="l3 soft">${esc(statusLine(snap))}</div>`);
 
-  const cards = [...view.habits].sort((a, b) => (ORDER[a.today] - ORDER[b.today]) || (a.deadline - b.deadline));
-  const next = cards.find(c => c.today === 'due');
+  // Cards keep Ori's own order (press and hold to drag one, like phone apps); colour shows what is due.
+  const cards = view.habits;
+  const next = cards.filter(c => c.today === 'due').sort((a, b) => a.deadline - b.deadline)[0];
   const perfect = view.total > 0 && view.done >= view.total && !next;
   let inner;
   if (perfect) {
@@ -249,7 +249,7 @@ export function home(snap, view, openUid = null, mode = {}) {
     const ring = statusRing(c, justDone.has(c.uid));
     const tap = c.today === 'due' && !c.pending && !select ? `<button class="tapdone" data-done="${c.i}" aria-label="Mark ${esc(c.name)} done"></button>` : '';
     const mark = select ? `<span class="ck pick${on ? ' on' : ''}">${on ? CHECK : ''}</span>` : `<div class="sk">${streakText(c)}</div>`;
-    h += `<div class="slot"><div class="swipe-bg">Delete</div><div class="hc ${c.today}${c.pending ? ' sending' : ''}${on ? ' picked' : ''}" ${select ? 'data-pick' : 'data-open'}="${c.uid}" style="--acc:${acc}">
+    h += `<div class="slot" data-i="${c.i}"><div class="swipe-bg">Delete</div><div class="hc ${c.today}${c.pending ? ' sending' : ''}${on ? ' picked' : ''}" ${select ? 'data-pick' : 'data-open'}="${c.uid}" style="--acc:${acc}">
       <div class="r1"><div class="srw">${ring}${tap}</div>${mark}</div>
       <div class="nm">${esc(c.name)}</div><div class="tm">${whenText(c)}</div>${weekDots(c)}</div></div>`;
   }
@@ -321,54 +321,35 @@ const REMIND = [[-1, 'Off'], [0, 'At the time'], [15, '15 min before'], [30, '30
 // Screens below Home share one compact look: a title bar, grouped rows (iOS-settings style), one main button.
 // Rule (Ori, 2026-12-15): every page fits on one phone screen (~393x800) without scrolling.
 const titleBar = t => `<div class="tb"><a href="#/" class="ib tbk" aria-label="Back"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="rgba(246,238,243,.85)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg></a><h2 class="serif">${t}</h2></div>`;
-const CHEV = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="rgba(246,238,243,.5)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>`;
 
 export function habitForm(habit, index, look = {}, count = 0) {
+  // The roomy card look. Rule (Ori, 2026-12-15): fits one screen (~393x800) without squeezing:
+  // History lives in the opened card on Home, reordering is press-and-hold on Home.
   const edit = !!habit;
   const name = habit?.name ?? '', t = hhmm(habit?.deadline ?? 20 * 60), days = habit?.days ?? 0x7F, goal = habit?.goal ?? 0;
   const L = 'MTWTFSS';
-  let h = titleBar(edit ? 'Edit habit' : 'New habit') + `<form id="habit" class="frm" data-i="${edit ? index : -1}">
-    <div class="grp"><div class="rw nm"><input id="n" name="n" required maxlength="30" autocomplete="off" placeholder="${edit ? 'Habit name' : 'e.g. Read 10 pages · start tiny'}" value="${esc(name)}" aria-label="Habit name"></div>`;
+  let h = `${back}<h2>${edit ? 'Edit habit' : 'New habit'}</h2>
+  <form id="habit" class="hf" data-i="${edit ? index : -1}">
+    <div class="card"><div class="lab">What</div><div class="nmrow"><input id="n" name="n" required maxlength="30" autocomplete="off" placeholder="e.g. Read 10 pages" value="${esc(name)}" aria-label="Habit name"><input name="emoji" maxlength="4" class="emoji" value="${esc(look.emoji ?? '')}" placeholder="🙂" aria-label="Emoji"></div>`;
   if (!edit) {
-    h += `<div class="rw chips">` + ['Drink water', 'Walk 10 min', 'Stretch', 'Read 10 pages', 'Meditate 5 min']
+    h += `<div class="chips">` + ['Drink water', 'Walk 10 min', 'Stretch', 'Read 10 pages', 'Meditate 5 min']
       .map(c => `<button type="button" class="chip" data-chip="${esc(c)}">${esc(c)}</button>`).join('') + `</div>`;
   }
-  h += `<label class="rw"><span>Done by</span><input name="t" type="time" required value="${t}"></label>
-    <div class="rw days">`;
+  h += `</div><div class="card"><div class="pair" style="margin:0"><span class="lab">Done by</span><input name="t" type="time" required value="${t}"></div>
+    <div class="pair"><span>Reminder</span><select name="remind">` +
+    REMIND.map(([v, l]) => `<option value="${v}" ${(look.remind ?? 30) === v ? 'selected' : ''}>${l}</option>`).join('') +
+    `</select></div></div>
+    <div class="card"><div class="lab">Days</div><div class="days">`;
   for (let k = 0; k < 7; k++) {                     // Mon..Sun on screen; bit 0 = Sunday
     const bit = (k + 1) % 7;
     h += `<input type="checkbox" id="d${bit}" name="d${bit}" ${days & (1 << bit) ? 'checked' : ''}><label for="d${bit}">${L[k]}</label>`;
   }
-  h += `</div><label class="rw"><span>How often</span><select name="goal">` +
+  h += `</div><div class="pair"><span>How often</span><select name="goal">` +
     [0, 1, 2, 3, 4, 5, 6].map(g => `<option value="${g}" ${g === goal ? 'selected' : ''}>${g ? `${g}× a week` : 'Every day picked'}</option>`).join('') +
-    `</select></label></div>
-    <div class="grp"><label class="rw"><span>Emoji</span><input name="emoji" maxlength="4" class="emoji" value="${esc(look.emoji ?? '')}" placeholder="Auto"></label>
-    <label class="rw"><span>Reminder</span><select name="remind">` +
-    REMIND.map(([v, l]) => `<option value="${v}" ${(look.remind ?? 30) === v ? 'selected' : ''}>${l}</option>`).join('') +
-    `</select></label></div>`;
-  if (edit) {
-    h += `<div class="grp"><a href="#/history/${index}" class="rw"><span>History</span>${CHEV}</a>
-      <div class="rw"><span>Order</span><span class="pair2"><button type="button" class="mini" id="up" aria-label="Move up" ${index ? '' : 'disabled'}>&uarr;</button><button type="button" class="mini" id="down" aria-label="Move down" ${index < count - 1 ? '' : 'disabled'}>&darr;</button></span></div>
-      <div class="rw"><span>${habit.paused ? 'Paused' : 'Going away?'}<small>${habit.paused ? 'Streak kept' : 'Pause keeps the streak'}</small></span><button type="button" id="pause" class="mini wide">${habit.paused ? 'Resume' : 'Pause'}</button></div></div>`;
-  }
-  h += `<button class="main">${edit ? 'Save' : 'Add habit'}</button></form>`;
-  if (edit) h += `<button id="del" class="del">Delete habit</button>`;
+    `</select></div></div>
+    <button>${edit ? 'Save' : 'Add habit'}</button></form>`;
+  if (edit) h += `<div class="quiet"><button type="button" id="pause" class="lnk">${habit.paused ? 'Resume' : 'Pause'}</button><span>·</span><button type="button" id="del" class="lnk red">Delete habit</button></div>`;
   return h;
-}
-
-// Calendar of the last weeks + numbers. days = sorted day numbers it was done.
-export function historyScreen(habit, days, today, weeks = 10) {
-  const done = new Set(days);
-  const monday = today - ((((today % 7) + 7 + 3) % 7));                  // day 0 was a Thursday
-  let h = `<div class="top"><a href="#/" class="soft back">&lsaquo; Marco</a></div><h2>${esc(habit.name)}</h2>
-    <div class="card stats"><div><b>${habit.streak}</b><span class="soft">now</span></div><div><b>${habit.best ?? habit.streak}</b><span class="soft">best</span></div>
-    <div><b>${days.filter(d => d > today - 30).length}</b><span class="soft">last 30 days</span></div></div><div class="card"><div class="cal">`;
-  h += 'MTWTFSS'.split('').map(L => `<div class="soft">${L}</div>`).join('');
-  for (let d = monday - (weeks - 1) * 7; d < monday + 7; d++) {
-    const cls = d > today ? 'future' : done.has(d) ? 'on' : '';
-    h += `<div class="c ${cls}" title="${new Date(d * 864e5).toISOString().slice(0, 10)}"></div>`;
-  }
-  return h + `</div></div>`;
 }
 
 export function settings(snap, invite = null, extra = {}) {

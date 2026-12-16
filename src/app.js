@@ -10,7 +10,6 @@ let stopWatch = null;
 let invite = null;
 let pairState = {};
 let extra = { push: 'off', phoneTz: Intl.DateTimeFormat().resolvedOptions().timeZone, backups: null, note: '' };
-let hist = null;                       // { uid, days } for the history screen
 let openUid = null;
 let mode = { select: false, selected: new Set(), snack: null };   // home: Select mode, picked cards, Undo bar                    // the habit card that is open on the home screen
 
@@ -30,15 +29,6 @@ function route() {
   if (h.startsWith('#/edit/')) {
     const i = +h.slice(7), habit = habits[i];
     return habit ? render(ui.habitForm(habit, i, snap.looks?.[habit.uid], habits.length)) : (location.hash = '#/');
-  }
-  if (h.startsWith('#/history/')) {
-    const i = +h.slice(10), habit = habits[i];
-    if (!habit) return (location.hash = '#/');
-    if (hist?.uid !== habit.uid) {
-      hist = { uid: habit.uid, days: [] };
-      data.history(deviceId, habit.uid).then(d => { hist = { uid: habit.uid, days: d }; if (location.hash === h) route(); }).catch(() => {});
-    }
-    return render(ui.historyScreen(habit, hist.days, snap.state.today ?? Math.floor(Date.now() / 864e5)));
   }
   if (h === '#/add') return render(ui.habitForm(null));
   if (h === '#/settings') return render(ui.settings(snap, invite, extra));
@@ -70,7 +60,7 @@ function onSnapshot(s) {
   snap = s;
   localStorage.setItem('marco-snap', JSON.stringify(s));
   const h = location.hash || '#/';
-  if (h === '#/' || h === '#' || h.startsWith('#/h/') || h.startsWith('#/history/')) route();
+  if (h === '#/' || h === '#' || h.startsWith('#/h/')) { if (dragging) routeLater = true; else route(); }
 }
 
 async function checkPush() {
@@ -105,14 +95,71 @@ async function remove(uids) {
 }
 
 // Swipe a card left: red Delete shows behind it; past 40% of its width it deletes.
+// Press and hold (400 ms, finger still) lifts the card: drag it to a new spot, like phone apps.
+// Moving before the hold ends is a swipe (left) or a page scroll (up/down); a quick tap opens the card.
+let dragging = false, routeLater = false;
 function swipe(card) {
-  const slot = card.parentElement, bg = slot.querySelector('.swipe-bg');
-  let x0 = null, y0 = 0, dx = 0, horiz = null;
-  card.addEventListener('pointerdown', e => { x0 = e.clientX; y0 = e.clientY; dx = 0; horiz = null; delete card.dataset.swiped; });
+  const slot = card.parentElement, bg = slot.querySelector('.swipe-bg'), grid = slot.parentElement;
+  let x0 = null, y0 = 0, dx = 0, horiz = null, hold = null, lift = null;
+  card.addEventListener('contextmenu', e => e.preventDefault());
+  // Once lifted, stop the page from scrolling under the finger.
+  card.addEventListener('touchmove', e => { if (lift) e.preventDefault(); }, { passive: false });
+  card.addEventListener('pointerdown', e => {
+    if (e.button || e.target.closest('[data-done],[data-undo]')) return;
+    x0 = e.clientX; y0 = e.clientY; dx = 0; horiz = null; delete card.dataset.swiped;
+    clearTimeout(hold);
+    hold = setTimeout(() => startLift(e.pointerId), 400);
+  });
+  function startLift(pid) {
+    hold = null;
+    if (x0 == null || horiz != null) return;
+    const slots = [...grid.querySelectorAll('.slot')];
+    lift = { slots, rects: slots.map(s => s.getBoundingClientRect()), from: slots.indexOf(slot), to: slots.indexOf(slot) };
+    dragging = true;
+    try { card.setPointerCapture(pid); } catch {}
+    card.dataset.swiped = '1';                          // no click after a hold
+    grid.classList.add('reorder'); slot.classList.add('lift');
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) navigator.vibrate?.(12);
+  }
+  function moveLift(mx, my) {
+    const { slots, rects, from } = lift, r = rects[from];
+    slot.style.transform = `translate(${mx}px,${my}px)`;
+    const cx = r.left + r.width / 2 + mx, cy = r.top + r.height / 2 + my;
+    let to = 0, best = Infinity;
+    rects.forEach((q, k) => { const d = Math.hypot(q.left + q.width / 2 - cx, q.top + q.height / 2 - cy); if (d < best) { best = d; to = k; } });
+    lift.to = to;
+    // The other cards slide over to show where it will land.
+    slots.forEach((s, k) => {
+      if (s === slot) return;
+      let n = k;
+      if (from < to && k > from && k <= to) n = k - 1;
+      if (from > to && k >= to && k < from) n = k + 1;
+      s.style.transform = n === k ? '' : `translate(${rects[n].left - rects[k].left}px,${rects[n].top - rects[k].top}px)`;
+    });
+  }
+  function dropLift() {
+    const { slots, rects, from, to } = lift; lift = null;
+    const r = rects[to], o = rects[from];
+    slot.style.transition = 'transform .18s ease';
+    slot.style.transform = `translate(${r.left - o.left}px,${r.top - o.top}px)`;
+    slot.classList.remove('lift');
+    setTimeout(async () => {
+      dragging = false;
+      if (to !== from) {
+        const i = +slot.dataset.i, target = +slots[to].dataset.i, v = snap.state.habits[i];
+        await send('move', { ...data.ref(v, i), to: target });
+      }
+      routeLater = false; route();
+    }, 190);
+  }
   card.addEventListener('pointermove', e => {
     if (x0 == null) return;
     const mx = e.clientX - x0, my = e.clientY - y0;
-    if (horiz == null && Math.hypot(mx, my) > 8) { horiz = Math.abs(mx) > Math.abs(my) && mx < 0; if (horiz) card.setPointerCapture(e.pointerId); }
+    if (lift) return moveLift(mx, my);
+    if (horiz == null && Math.hypot(mx, my) > 8) {
+      clearTimeout(hold); hold = null;
+      horiz = Math.abs(mx) > Math.abs(my) && mx < 0; if (horiz) card.setPointerCapture(e.pointerId);
+    }
     if (!horiz) return;
     dx = Math.min(0, mx);
     slot.classList.add('drag');
@@ -120,8 +167,10 @@ function swipe(card) {
     bg.style.opacity = Math.min(1, -dx / 40);
   });
   const end = () => {
+    clearTimeout(hold); hold = null;
     if (x0 == null) return;
     x0 = null;
+    if (lift) return dropLift();
     if (!horiz) return;
     card.dataset.swiped = '1';
     slot.classList.remove('drag');
@@ -201,8 +250,6 @@ function bind() {
     await send('delete', data.ref(v, i));
     location.hash = '#/';
   });
-  q('#up')?.addEventListener('click', async () => { const [i, v] = cur(); await send('move', { ...data.ref(v, i), to: i - 1 }); location.hash = '#/'; });
-  q('#down')?.addEventListener('click', async () => { const [i, v] = cur(); await send('move', { ...data.ref(v, i), to: i + 1 }); location.hash = '#/'; });
   q('#pause')?.addEventListener('click', async () => { const [i, v] = cur(); await send('pause', { ...data.ref(v, i), on: !v.paused }); location.hash = '#/'; });
 
   q('#push-on')?.addEventListener('click', async () => {
