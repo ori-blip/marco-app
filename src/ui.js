@@ -394,7 +394,9 @@ export function habitForm(habit, index, look = {}, count = 0) {
     <div class="dz">${dz}</div>
     <div class="wk" aria-live="polite"><button type="button" class="stp" id="wk-dn" aria-label="Fewer">&minus;</button><span id="wkTx">${n}× a week</span><button type="button" class="stp" id="wk-up" aria-label="More">+</button></div>
     <input type="hidden" name="goal" id="goal" value="${goal}">
+    <i class="gp"></i>
     <button type="button" class="q flex" id="flex" role="switch" aria-checked="${weekly}">${CAL}<span id="flexTx">${flexLine(weekly, n)}</span><i class="tg${weekly ? ' on' : ''}"></i></button>
+    <i class="gp"></i>
     <label class="q rem">${BELL}<span id="remTx">${remindLine(remind)}</span><select name="remind" id="remind" aria-label="Reminder">` +
     REMIND.map(([v, l]) => `<option value="${v}" ${remind === v ? 'selected' : ''}>${l}</option>`).join('') + `</select></label>
     </div>
@@ -485,7 +487,7 @@ function buddySlides() {
      'Sunday, a winner', 'Marco calls it. Sam owes you a coffee.', ''],
   ];
 }
-const bSlide = ([art, h, p, cap], cls = '') => `<section class="sl ${cls}"><div class="art">${art}</div><h2>${h}</h2><p>${p}</p><div class="cap">${cap || '&nbsp;'}</div></section>`;
+const bSlide = ([art, h, p, cap], cls = '') => `<section class="sl ${cls}"><div class="art">${art}</div><i class="gp2"></i><h2>${h}</h2><p>${p}</p><div class="cap">${cap || '&nbsp;'}</div></section>`;
 export function buddyFoot(at) {
   return at < BUDDY_N - 1
     ? `<button type="button" class="go nx" id="bNext">Next</button><div class="quiet">&nbsp;</div>`
@@ -496,7 +498,7 @@ export function buddy(at = 0, got = false) {
   const head = `<div class="wash" data-top="${top}" style="--mood:${wash};--top:${top}"></div>`;
   if (got) return `${head}<div class="bd">
     <div class="bd-top"><button type="button" class="ib" id="bX" aria-label="Close">${B_X}</button></div>
-    <div class="trk"><section class="sl got"><div class="art"><div class="dev2">${marco(5, 0, 0)}</div></div><h2>Got it!</h2><p>Marco will tell you when it's ready.</p><div class="cap">&nbsp;</div></section></div>
+    <div class="trk"><section class="sl got"><div class="art"><div class="dev2">${marco(5, 0, 0)}</div></div><i class="gp2"></i><h2>Got it!</h2><p>Marco will tell you when it's ready.</p><div class="cap">&nbsp;</div></section></div>
     <div class="bd-foot"><button type="button" class="go" id="bDone">Done</button><div class="quiet">&nbsp;</div></div></div>`;
   return `${head}<div class="bd">
     <div class="bd-top"><button type="button" class="ib" id="bX" aria-label="Close">${B_X}</button><div class="prog">${buddySlides().map((_, j) => `<i class="${j === at ? 'on' : ''}"></i>`).join('')}</div></div>

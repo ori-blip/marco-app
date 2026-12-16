@@ -289,13 +289,13 @@ body:has(.se), body:has(.fr) { padding-bottom: 0 }
 .se.weekly .dz { display: none } .se.weekly .wk { display: flex }
 .se .q { flex: none; height: 24px; display: flex; align-items: center; gap: 8px; font-size: 15px; color: rgba(246,238,243,.75) }
 .se .q b { color: var(--act); font-weight: 600 }
-.se .flex { margin-top: 34px; width: auto; padding: 0; background: none; font-size: 15px; font-weight: 500; color: rgba(246,238,243,.75) }
+.se .flex { margin-top: 0; width: auto; padding: 0; background: none; font-size: 15px; font-weight: 500; color: rgba(246,238,243,.75) }
 .se .flex .tg { width: 34px; height: 20px; margin: 0 0 0 4px; border-radius: 10px }
 .se .flex .tg::after { top: 3px; left: 3px; width: 14px; height: 14px }
 .se .flex .tg.on::after { transform: translateX(14px) }
 .se .flex b { color: #F6EEF3 } .se.weekly .flex b { color: var(--act) }
 .se .flex .tg.on { background: rgba(246,238,243,.85) }
-.se .rem { position: relative; margin-top: 34px; cursor: pointer }
+.se .rem { position: relative; margin-top: 0; cursor: pointer }
 .se .rem select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; padding: 0; cursor: pointer }
 .se .foot2 { flex: none }
 .se .go { height: 56px; border-radius: 28px; font-size: 17px }
@@ -358,13 +358,16 @@ input, textarea, [contenteditable] { -webkit-user-select: text; user-select: tex
 .set .st i { width: 7px; height: 7px; border-radius: 50%; background: #3FB58C; margin-right: 10px; flex: none }
 .set .st.off i { background: rgba(246,238,243,.35) }
 .set .mid3 { align-items: stretch; padding: 0 }
-.set .lbl3 { flex: none; margin-top: 26px; font-size: 13px; font-weight: 600; color: rgba(246,238,243,.5) }
+/* Ori: taller phone = more room between rows, not a bigger empty band. --u grows from 0 (360x780) to ~9px (412x915),
+   so the bands above and below the rows shrink toward ~50px. 11 = row gaps (7) + 2 group gaps counted twice. */
+.se.set { --u: clamp(0px, (100dvh - 812px) / 11, 14px) }
+.set .lbl3 { flex: none; margin-top: calc(26px + 2 * var(--u)); font-size: 13px; font-weight: 600; color: rgba(246,238,243,.5) }
 .set .lbl3:first-child { margin-top: 0 }
-.set .bri { flex: none; height: 40px; margin-top: 6px; display: flex; align-items: center; gap: 14px }
+.set .bri { flex: none; height: 40px; margin-top: calc(6px + var(--u)); display: flex; align-items: center; gap: 14px }
 .set .bri input { flex: 1; margin: 0; height: 28px; padding: 0; background: none; accent-color: var(--act) }
-.set .r3 { flex: none; width: 100%; margin: 14px 0 0; padding: 0; background: none; border-radius: 0; display: flex; gap: 12px; align-items: flex-start; text-align: left; color: inherit; font-weight: 400; cursor: pointer }
-.set .lbl3 + .r3 { margin-top: 10px }
-.set .bri + .r3 { margin-top: 10px }
+.set .r3 { flex: none; width: 100%; margin: calc(14px + var(--u)) 0 0; padding: 0; background: none; border-radius: 0; display: flex; gap: 12px; align-items: flex-start; text-align: left; color: inherit; font-weight: 400; cursor: pointer }
+.set .lbl3 + .r3 { margin-top: calc(10px + var(--u)) }
+.set .bri + .r3 { margin-top: calc(10px + var(--u)) }
 .set .r3 > svg { margin-top: 2px; flex: none }
 .set .r3 .tx { flex: 1; min-width: 0 }
 .set .r3 .tx b { display: block; font-size: 16px; font-weight: 500; color: rgba(246,238,243,.92); line-height: 21px }
@@ -461,3 +464,16 @@ input, textarea, [contenteditable] { -webkit-user-select: text; user-select: tex
 .bd .win { position: absolute; left: 50%; top: -44px; transform: translateX(-50%); font-size: 14px; font-weight: 800; letter-spacing: .12em; color: #F2BE3A; white-space: nowrap }
 .bd .cf { position: absolute; inset: -40px; pointer-events: none }
 .bd .cf i { position: absolute; width: 8px; height: 14px; border-radius: 2px; opacity: .9 }
+
+/* Edit/Add (Ori): on a taller phone the days, Flexible and Remind rows spread out instead of floating in a small
+   block. Spacers between rows grow 3x faster than the bands above and below; rows never get closer than 34px. */
+.se .mid3::before, .se .mid3::after { content: ''; flex: 1 1 0; min-height: 0 }
+.se .mid3 .gp { flex: 3 1 0; min-height: 34px; max-height: clamp(90px, 90px + (100dvh - 780px) * .45, 140px); display: block }
+.set .mid3::before, .set .mid3::after { flex: 0 0 0 }
+.set .mid3 { justify-content: center }
+/* Buddy slides (Ori): on a taller phone the picture grows and the gaps open up; the bands above and below shrink. */
+.bd .sl::before, .bd .sl::after { content: ''; flex: 1 1 0 }
+.bd .sl .gp2 { flex: 3 1 0; min-height: 28px; max-height: 80px }
+.bd h2 { margin-top: 0 }
+@media (min-height: 840px) { .bd .art { zoom: 1.08 } }
+@media (min-height: 890px) { .bd .art { zoom: 1.14 } }

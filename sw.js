@@ -1,6 +1,6 @@
 ﻿// sw.js - lets the app install and open instantly. App files: cache first, refreshed in the background.
 // The cloud data itself is never cached here (it is always live).
-const CACHE = 'marco-20261215181235';
+const CACHE = 'marco-20261215182220';
 const SHELL = ['./', 'index.html', 'style.css', 'manifest.webmanifest', 'src/app.js', 'src/data.js', 'src/ui.js',
   'icons/icon-192.png', 'icons/icon-512.png'];
 
