@@ -15,26 +15,57 @@ let mode = { select: false, selected: new Set(), snack: null };   // home: Selec
 
 const themeMeta = document.querySelector('meta[name="theme-color"]');
 // Status bar (Android) takes the colour at the top of the page; other screens use the plain background.
-const render = html => {
+// A new screen fades in once (200 ms, content only, the background stays put); re-renders of the same screen don't.
+let shown = { screen: null, open: null }, dirty = true;
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+const render = (html, screen = 'x') => {
+  const fresh = screen !== shown.screen;
   root.innerHTML = html; bind(); ui.animate(root);
+  if (fresh) {
+    scrollTo(0, 0);
+    if (shown.screen && !reduced.matches) { root.classList.remove('enter'); void root.offsetWidth; root.classList.add('enter'); }
+  }
+  shown.screen = screen;
   const top = root.querySelector('.wash')?.dataset.top || ui.BASE;
   if (themeMeta && themeMeta.content !== top) themeMeta.content = top;
 };
 
+// Opening or closing a card on Home only adds or removes the card layer: Home itself is not rebuilt.
+function patchSheet(view) {
+  const old = root.querySelector('.ov');
+  if (old) {
+    old.classList.add('out');
+    old.querySelectorAll('[data-close]').forEach(e => e.removeAttribute('data-close'));
+    setTimeout(() => old.remove(), reduced.matches ? 0 : 180);
+  }
+  const o = openUid != null && view.habits.find(c => c.uid === openUid);
+  if (o) {
+    const tmp = document.createElement('div');
+    tmp.innerHTML = ui.sheet(o);
+    const layer = tmp.firstElementChild;
+    root.appendChild(layer); bind(layer);
+  }
+  shown.open = openUid;
+}
+
 function route() {
   const h = location.hash || '#/';
-  if (!deviceId) return render(ui.pairScreen(pairState));
+  if (!deviceId) return render(ui.pairScreen(pairState), 'pair');
   const habits = snap.state?.habits ?? [];
   openUid = h.startsWith('#/h/') ? +h.slice(4) : null;   // #/h/<uid> = that card is open (back button closes it)
   if (h.startsWith('#/edit/')) {
     const i = +h.slice(7), habit = habits[i];
-    return habit ? render(ui.habitForm(habit, i, snap.looks?.[habit.uid], habits.length)) : (location.hash = '#/');
+    return habit ? render(ui.habitForm(habit, i, snap.looks?.[habit.uid], habits.length), 'edit' + i) : (location.hash = '#/');
   }
-  if (h === '#/add') return render(ui.habitForm(null));
-  if (h === '#/settings') return render(ui.settings(snap, invite, extra));
+  if (h === '#/add') return render(ui.habitForm(null), 'add');
+  if (h === '#/settings') return render(ui.settings(snap, invite, extra), 'settings');
   if (h !== '#/' && h !== '#') mode.select = false;
   const view = data.cards(snap);
-  render(ui.home(snap, view, openUid, { ...mode, ...homeMotion(view), waitMs: pendingSince ? Date.now() - pendingSince : 0 }));
+  if (shown.screen === 'home' && !dirty && openUid !== shown.open && !mode.select) return patchSheet(view);
+  const still = openUid != null && shown.screen === 'home' && shown.open === openUid;   // already open: no second rise
+  dirty = false;
+  render(ui.home(snap, view, openUid, { ...mode, ...homeMotion(view), sheetStill: still, waitMs: pendingSince ? Date.now() - pendingSince : 0 }), 'home');
+  shown.open = openUid;
 }
 
 // Motion cues for the home screen: which cards were just checked in (ring fills), and the
@@ -67,7 +98,7 @@ function trackWait() {
 }
 
 function onSnapshot(s) {
-  snap = s;
+  snap = s; dirty = true;
   trackWait();
   localStorage.setItem('marco-snap', JSON.stringify(s));
   const h = location.hash || '#/';
@@ -211,8 +242,8 @@ function swipe(card) {
   card.addEventListener('pointercancel', end);
 }
 
-function bind() {
-  const q = s => root.querySelector(s);
+function bind(scope = root) {
+  const q = s => scope.querySelector(s);
 
   q('#pair')?.addEventListener('submit', async e => {
     e.preventDefault();
@@ -225,18 +256,18 @@ function bind() {
     } catch (err) { pairState = { code, error: err.message }; route(); }
   });
 
-  swOpen = null;
-  root.querySelectorAll('[data-swdel]').forEach(b => b.addEventListener('click', e => {
+  if (scope === root) swOpen = null;
+  scope.querySelectorAll('[data-swdel]').forEach(b => b.addEventListener('click', e => {
     e.stopPropagation();
     const slot = b.parentElement; swOpen = null;
     slot.classList.add('gone');
     setTimeout(() => remove([+b.dataset.swdel]), 200);
   }));
-  root.querySelectorAll('[data-open]').forEach(c => {
+  scope.querySelectorAll('[data-open]').forEach(c => {
     c.addEventListener('click', () => { if (!c.dataset.swiped) location.hash = '#/h/' + c.dataset.open; });
     swipe(c);
   });
-  root.querySelectorAll('[data-pick]').forEach(c => c.addEventListener('click', () => {
+  scope.querySelectorAll('[data-pick]').forEach(c => c.addEventListener('click', () => {
     const u = +c.dataset.pick; mode.selected.has(u) ? mode.selected.delete(u) : mode.selected.add(u); route();
   }));
   q('[data-sel-on]')?.addEventListener('click', () => { mode = { select: true, selected: new Set(), snack: null }; route(); });
@@ -246,18 +277,18 @@ function bind() {
     const s = mode.snack; mode.snack = null; clearTimeout(s?.timer); route();
     try { await s?.undo(); } catch (e) { alert("Can't reach the cloud: " + e.message); }
   });
-  root.querySelectorAll('[data-close]').forEach(c => c.addEventListener('click', e => { e.stopPropagation(); history.length > 1 ? history.back() : (location.hash = '#/'); }));
-  root.querySelectorAll('[data-done]').forEach(b => b.addEventListener('click', e => {
+  scope.querySelectorAll('[data-close]').forEach(c => c.addEventListener('click', e => { e.stopPropagation(); history.length > 1 ? history.back() : (location.hash = '#/'); }));
+  scope.querySelectorAll('[data-done]').forEach(b => b.addEventListener('click', e => {
     e.stopPropagation();
     const i = +b.dataset.done, v = snap.state.habits[i];
     send('done', data.ref(v, i));                     // shows as done instantly
   }));
-  root.querySelectorAll('[data-undo]').forEach(b => b.addEventListener('click', e => {
+  scope.querySelectorAll('[data-undo]').forEach(b => b.addEventListener('click', e => {
     e.stopPropagation();
     const i = +b.dataset.undo; send('undo', data.ref(snap.state.habits[i], i));
   }));
 
-  root.querySelectorAll('[data-chip]').forEach(b => b.addEventListener('click', () => { q('#n').value = b.dataset.chip; }));
+  scope.querySelectorAll('[data-chip]').forEach(b => b.addEventListener('click', () => { q('#n').value = b.dataset.chip; }));
 
   q('#habit')?.addEventListener('submit', async e => {
     e.preventDefault();
@@ -317,7 +348,7 @@ function bind() {
   q('#backups')?.addEventListener('click', async () => {
     try { extra.backups = await data.backups(); route(); } catch (e) { note(e.message); }
   });
-  root.querySelectorAll('[data-restore]').forEach(b => b.addEventListener('click', async () => {
+  scope.querySelectorAll('[data-restore]').forEach(b => b.addEventListener('click', async () => {
     const bk = extra.backups[+b.dataset.restore];
     if (!confirm(`Replace Marco's habits with the backup from ${bk.day}?`)) return;
     await send('restore', data.restoreArgs(bk));
@@ -374,6 +405,9 @@ async function main() {
   checkPush().then(() => { if (location.hash === '#/settings') route(); });
   if (!(await claimFromLink())) route();
 }
+
+// No long-press menu outside text fields (feels like an app, not a web page).
+document.addEventListener('contextmenu', e => { if (!e.target.closest('input, textarea, [contenteditable]')) e.preventDefault(); });
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js');
 main();

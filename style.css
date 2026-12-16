@@ -1,4 +1,3 @@
-@import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600&family=Inter:wght@400;500;600;700&display=swap');
 /* Marco app styles. Fonts fall back to the system font when offline. */
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent }
 body { margin: 0 auto; max-width: 430px; padding: 0 16px calc(32px + env(safe-area-inset-bottom)); background: #120B11; color: #F6EEF3;
@@ -34,15 +33,12 @@ input, select, button { width: 100%; font: inherit; font-size: 16px; padding: 14
 button { background: #4CC99A; color: #120B11; font-weight: 700; margin-top: 16px }
 button:disabled { opacity: .5 }
 h2 { font-size: 30px; font-weight: 800; margin: 18px 0 0 }
-.lab { font-size: 18px; font-weight: 700 }
-.chips { margin-top: 4px }
 .chip { display: inline-block; width: auto; padding: 9px 14px; border-radius: 999px; margin: 8px 6px 0 0; font-size: 14px; font-weight: 600; background: #2A1F29; color: #F6EEF3 }
 .days { display: flex; justify-content: space-between; margin-top: 14px }
 .days input { display: none }
 .days label { width: 38px; height: 38px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 15px; background: #2A1F29; color: rgba(246,238,243,.75) }
 .days input:checked + label { background: #4CC99A; color: #120B11 }
 .del { background: none; color: #FF6B5E; font-weight: 600; margin-top: 8px }
-.tip { font-size: 13px; margin-top: 12px; line-height: 1.4 }
 input[type=range] { padding: 0; margin-top: 18px; height: 28px; background: none; accent-color: #4CC99A }
 input[type=time] { color-scheme: dark; margin: 0; width: auto; padding: 10px 12px }
 .pair { display: flex; justify-content: space-between; align-items: center; margin-top: 14px }
@@ -50,7 +46,6 @@ input[type=time] { color-scheme: dark; margin: 0; width: auto; padding: 10px 12p
 .code.big { font-size: 40px; margin-top: 14px }
 .err { color: #FF6B5E; margin-top: 10px; font-size: 14px }
 /* v2 controls (functional shell; the design session restyles these) */
-.ghost { background: #2A1F29; color: #F6EEF3; font-weight: 600; margin-top: 10px }
 .mini { width: auto; padding: 8px 14px; margin: 0 0 0 8px; font-size: 14px }
 .check.undo { background: none; border: 1px solid rgba(246,238,243,.3); color: inherit }
 .pair select { width: auto; margin: 0; padding: 10px 12px }
@@ -61,13 +56,6 @@ input[type=time] { color-scheme: dark; margin: 0; width: auto; padding: 10px 12p
 .colors input { display: none }
 .colors label { width: 30px; height: 30px; border-radius: 50%; border: 3px solid transparent }
 .colors input:checked + label { border-color: #F6EEF3 }
-.stats { display: flex; justify-content: space-around; text-align: center }
-.stats b { display: block; font-size: 28px }
-.stats span { font-size: 13px }
-.cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; text-align: center; font-size: 12px }
-.cal .c { aspect-ratio: 1; border-radius: 6px; background: #2A1F29 }
-.cal .c.on { background: #4CC99A }
-.cal .c.future { opacity: .25 }
 
 /* ---------- Home v4 "Evening calm" (2026-12-15). Mockup: design/home/directions/c4_*.png ---------- */
 .serif { font-family: 'Fraunces', Georgia, serif; font-optical-sizing: auto; font-weight: 600 }
@@ -176,10 +164,6 @@ input[type=time] { color-scheme: dark; margin: 0; width: auto; padding: 10px 12p
 .open2 h4 { margin: 0; font-size: 24px; font-weight: 700; letter-spacing: -.4px }
 .sub2 { font-size: 14px; margin-top: 3px }
 .x { width: 34px; height: 34px; flex: none; margin: 0; padding: 0; border-radius: 50%; background: rgba(246,238,243,.08); color: rgba(246,238,243,.75); font-size: 15px; font-weight: 400 }
-.stats2 { display: flex; margin-top: 20px; padding: 14px 0; border-top: 1px solid rgba(246,238,243,.07); border-bottom: 1px solid rgba(246,238,243,.07) }
-.stats2 div { flex: 1; text-align: center }
-.stats2 b { display: block; font-size: 26px; font-weight: 700; letter-spacing: -.5px }
-.stats2 span { font-size: 12px; color: rgba(246,238,243,.75) }
 .mh { margin-top: 18px; font-size: 15px; font-weight: 600 }
 .cal2 { display: grid; grid-template-columns: repeat(7, 1fr); grid-auto-rows: 30px; gap: 4px 0; margin-top: 12px; justify-items: center; align-items: center }
 .cal2 b { font-size: 11px; font-weight: 600; color: rgba(246,238,243,.5) }
@@ -236,28 +220,15 @@ input[type=time] { color-scheme: dark; margin: 0; width: auto; padding: 10px 12p
 .rw input, .rw select { width: auto; margin: 0; padding: 8px 12px; border-radius: 12px; font-size: 16px; background: rgba(246,238,243,.08) }
 .rw input[type=time] { padding: 7px 10px }
 .rw input[type=range] { flex: 1; max-width: 200px; padding: 0; height: 28px; background: none }
-.rw.nm input { width: 100%; padding: 12px 0; background: none; font-size: 18px; font-weight: 600 }
-.rw .emoji { width: 72px; text-align: center }
-.rw.chips { flex-wrap: wrap; justify-content: flex-start; gap: 6px; padding: 8px 0 10px }
-.rw.chips .chip { margin: 0; padding: 7px 12px; font-size: 13px }
-.rw.days { padding: 10px 0; margin-top: 0 }
-.rw.days label { width: 38px; height: 38px; font-size: 14px }
 .pair2 { display: flex; gap: 8px }
 .mini { width: auto; min-width: 44px; height: 34px; margin: 0; padding: 0 12px; border-radius: 17px; font-size: 14px; font-weight: 600; background: rgba(246,238,243,.10); color: #F6EEF3 }
 .mini.wide { min-width: 76px }
 .mini.on { background: #4CC99A; color: #120B11 }
 .mini:disabled { opacity: .35 }
-.frm .main { height: 52px; margin-top: 16px; padding: 0; border-radius: 26px; font-size: 16px }
 .del { display: block; width: auto; margin: 6px auto 0; padding: 10px 16px; background: none; color: #FF6B5E; font-size: 15px; font-weight: 600 }
 .code.sm { font-size: 22px; letter-spacing: 4px }
 .foot { margin-top: 14px; text-align: center; font-size: 13px }
 
-/* Edit / Add habit: the roomy card look (Ori preferred it). Emoji sits beside the name; Pause and Delete are one quiet line. */
-.hf .nmrow { display: flex; gap: 10px; margin-top: 10px }
-.hf .nmrow input { margin: 0 }
-.hf .nmrow #n { flex: 1; min-width: 0 }
-.hf .nmrow .emoji { flex: none; width: 52px; padding: 14px 0; font-size: 20px }
-.hf .chips { margin-top: 2px }
 .quiet { display: flex; justify-content: center; align-items: center; gap: 12px; margin-top: 14px; font-size: 15px; color: rgba(246,238,243,.4) }
 .quiet .lnk { margin: 0; padding: 10px 4px; color: rgba(246,238,243,.75) }
 .quiet .lnk.red { color: #FF6B5E }
@@ -269,7 +240,6 @@ input[type=time] { color-scheme: dark; margin: 0; width: auto; padding: 10px 12p
 .grid.reorder .slot:not(.lift) { transition: transform .2s ease }
 .grid.reorder .hc:active { transform: none }
 .slot.lift .swipe-bg { display: none }
-.hf .nmrow .emoji::placeholder { opacity: .35 }
 
 /* Sync state by the gear: absolutely placed, so it never moves the page. */
 .top { position: relative }
@@ -317,3 +287,21 @@ input[type=time] { color-scheme: dark; margin: 0; width: auto; padding: 10px 12p
 .se .go { height: 56px; border-radius: 28px; font-size: 17px }
 .se .quiet { height: 44px; margin: 0 }
 .se .quiet.ghost0 { visibility: hidden }
+
+
+/* Feels like an app, not a website (Ori, 2026-12-15): no text selection or long-press menu, no zoom,
+   no pull-to-refresh or rubber-band bounce, no tap flashes. Inputs still select and edit normally. */
+html, body { overscroll-behavior: none; touch-action: manipulation; -webkit-text-size-adjust: 100% }
+body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; overflow-x: hidden }
+input, textarea, [contenteditable] { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default }
+
+/* Smooth moves: a new screen's content fades in once; the opened card rises in and sinks out on its own layer. */
+#app.enter > :not(.wash):not(.ov) { animation: enter .2s ease-out both }
+@keyframes enter { from { opacity: 0 } }
+.ov.still .dim, .ov.still .open2 { animation: none }
+.ov.out .dim { animation: fadeo .18s forwards }
+.ov.out .open2 { animation: sink .18s forwards }
+.ov.out { pointer-events: none }
+@keyframes fadeo { to { opacity: 0 } }
+@keyframes sink { to { opacity: 0; transform: translate(-50%, 24px) scale(.97) } }
+@media (prefers-reduced-motion: reduce) { #app.enter > *, .ov .dim, .ov .open2 { animation: none !important } }

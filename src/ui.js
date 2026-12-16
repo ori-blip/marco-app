@@ -269,7 +269,7 @@ export function home(snap, view, openUid = null, mode = {}) {
   if (select) h += `<div class="bar"><button class="btn2 red" data-sel-del ${selected.size ? '' : 'disabled'}>Delete${selected.size ? ` (${selected.size})` : ''}</button></div>`;
   else if (snack) h += `<div class="snack"><span>${esc(snack.text)}</span><button class="lnk" data-snack-undo>Undo</button></div>`;
   const o = !select && openUid != null && view.habits.find(c => c.uid === openUid);
-  if (o) h += openCard(o);
+  if (o) h += sheet(o, mode.sheetStill);
   return h;
 }
 
@@ -300,6 +300,8 @@ export function animate(root) {
   blinkTimer = setTimeout(blink, 1500);
 }
 
+// The opened card sits in its own layer: app.js adds or removes it on top of Home without rebuilding Home.
+export const sheet = (c, still = false) => `<div class="ov${still ? ' still' : ''}">${openCard(c)}</div>`;
 function openCard(c) {
   const acc = ACCENT[c.mood] ?? ACCENT[0];
   const days = cleanDays(c);
