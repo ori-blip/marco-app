@@ -212,11 +212,10 @@ export function home(snap, view, openUid = null, mode = {}) {
   const { select = false, selected = new Set(), snack = null, justDone = new Set(), fresh = -1, celebrate = false } = mode;
   const st = snap.state;
   const gear = `<a href="#/settings" class="ib" aria-label="Settings">${GEAR}</a>`;
-  const day = new Date().toLocaleDateString('en-US', { weekday: 'long' });
   const mood = st ? (st.hero?.mood ?? 0) : 0;
   const calm = mood === 0 || mood === MOOD_DONE, wash = calm ? ORB_DARK[mood] : '#3A3340';   // waiting: neutral dusk, yellow stays on Marco, rings and times
   const top = mixHex(wash, BASE, .24);                     // the exact colour at y=0: app.js gives it to the phone's status bar
-  let h = `<div class="wash" data-top="${top}" style="--mood:${wash};--top:${top}"></div><div class="top"><div><div class="kick soft">${esc(day)}</div><h1 class="serif">Marco</h1></div>${gear}</div>`;
+  let h = `<div class="wash" data-top="${top}" style="--mood:${wash};--top:${top}"></div><div class="top"><h1 class="serif">Marco</h1>${gear}</div>`;
   const hero = (inner, cls = '') => `<div class="hero4 ${cls}" style="--tint:${wash}"><div class="bump"></div>
     <div class="mw${celebrate ? ' hop' : ''}"><div class="msh" style="${phase(4000)}"></div>${celebrate ? burst() : ''}<div class="mbox" style="${phase(4000)}">${marco(mood, view.total, view.done, { fresh: celebrate ? -1 : fresh, close: celebrate })}</div></div>
     <div class="ht4">${inner}</div></div>`;
@@ -239,10 +238,11 @@ export function home(snap, view, openUid = null, mode = {}) {
   if (line) h += `<div class="status ${snap.online ? '' : 'off'}">${esc(line)}</div>`;
   for (const f of snap.failed.slice(-2)) h += `<div class="status off">Marco: ${esc(f.result)}</div>`;
 
+  const PLUS = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="rgba(246,238,243,.85)" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>`;
   const SEL = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="rgba(246,238,243,.85)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 17 2 2 4-4"/><path d="m3 7 2 2 4-4"/><path d="M13 6h8"/><path d="M13 12h8"/><path d="M13 18h8"/></svg>`;
   h += select
     ? `<div class="sec"><h3>${selected.size ? `${selected.size} selected` : 'Select habits'}</h3><button class="lnk" data-sel-off>Cancel</button></div><div class="grid sel">`
-    : `<div class="sec"><h3>Today</h3>${cards.length > 1 ? `<button class="ib s" data-sel-on aria-label="Select habits">${SEL}</button>` : ''}</div><div class="grid${perfect ? ' perfect' : next ? ' busy' : ''}">`;
+    : `<div class="sec"><h3>Today</h3><span class="acts2">${cards.length > 1 ? `<button class="ib s" data-sel-on aria-label="Select habits">${SEL}</button>` : ''}<a href="#/add" class="ib s" aria-label="Add habit">${PLUS}</a></span></div><div class="grid${perfect ? ' perfect' : next ? ' busy' : ''}">`;
   for (const c of cards) {
     const acc = ACCENT[c.mood] ?? ACCENT[0];
     const on = selected.has(c.uid);
@@ -253,7 +253,7 @@ export function home(snap, view, openUid = null, mode = {}) {
       <div class="r1"><div class="srw">${ring}${tap}</div>${mark}</div>
       <div class="nm">${esc(c.name)}</div><div class="tm">${whenText(c)}</div>${weekDots(c)}</div></div>`;
   }
-  if (!select) h += `<a href="#/add" class="addrow"><span class="pl">+</span>${cards.length ? 'Add habit' : 'Add your first habit'}</a>`;
+  if (!select && !cards.length) h += `<a href="#/add" class="addrow"><span class="pl">+</span>Add your first habit</a>`;
   h += `</div>`;
 
   if (select) h += `<div class="bar"><button class="btn2 red" data-sel-del ${selected.size ? '' : 'disabled'}>Delete${selected.size ? ` (${selected.size})` : ''}</button></div>`;
@@ -318,39 +318,41 @@ function openCard(c) {
 export const COLORS = ['#4CC99A', '#5AB8F0', '#8E7CF0', '#E064A8', '#F2BE3A', '#F7A04F', '#B9B2B7'];
 const REMIND = [[-1, 'Off'], [0, 'At the time'], [15, '15 min before'], [30, '30 min before'], [60, '1 h before'], [120, '2 h before']];
 
+// Screens below Home share one compact look: a title bar, grouped rows (iOS-settings style), one main button.
+// Rule (Ori, 2026-12-15): every page fits on one phone screen (~393x800) without scrolling.
+const titleBar = t => `<div class="tb"><a href="#/" class="ib tbk" aria-label="Back"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="rgba(246,238,243,.85)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg></a><h2 class="serif">${t}</h2></div>`;
+const CHEV = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="rgba(246,238,243,.5)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>`;
+
 export function habitForm(habit, index, look = {}, count = 0) {
   const edit = !!habit;
   const name = habit?.name ?? '', t = hhmm(habit?.deadline ?? 20 * 60), days = habit?.days ?? 0x7F, goal = habit?.goal ?? 0;
   const L = 'MTWTFSS';
-  let h = `${back}<h2>${edit ? 'Edit habit' : 'New habit'}</h2>
-  <form id="habit" data-i="${edit ? index : -1}">
-    <div class="card"><div class="lab">What</div><input id="n" name="n" required maxlength="30" autocomplete="off" placeholder="e.g. Read 10 pages" value="${esc(name)}">`;
+  let h = titleBar(edit ? 'Edit habit' : 'New habit') + `<form id="habit" class="frm" data-i="${edit ? index : -1}">
+    <div class="grp"><div class="rw nm"><input id="n" name="n" required maxlength="30" autocomplete="off" placeholder="${edit ? 'Habit name' : 'e.g. Read 10 pages · start tiny'}" value="${esc(name)}" aria-label="Habit name"></div>`;
   if (!edit) {
-    h += `<div class="chips">` + ['Drink water', 'Walk 10 min', 'Stretch', 'Read 10 pages', 'Meditate 5 min']
-      .map(c => `<button type="button" class="chip" data-chip="${esc(c)}">${esc(c)}</button>`).join('') +
-      `</div><div class="tip soft">Start tiny.</div>`;
+    h += `<div class="rw chips">` + ['Drink water', 'Walk 10 min', 'Stretch', 'Read 10 pages', 'Meditate 5 min']
+      .map(c => `<button type="button" class="chip" data-chip="${esc(c)}">${esc(c)}</button>`).join('') + `</div>`;
   }
-  h += `</div><div class="card"><div class="pair" style="margin:0"><span class="lab">Done by</span><input name="t" type="time" required value="${t}"></div></div>
-    <div class="card"><div class="lab">Days</div><div class="days">`;
+  h += `<label class="rw"><span>Done by</span><input name="t" type="time" required value="${t}"></label>
+    <div class="rw days">`;
   for (let k = 0; k < 7; k++) {                     // Mon..Sun on screen; bit 0 = Sunday
     const bit = (k + 1) % 7;
     h += `<input type="checkbox" id="d${bit}" name="d${bit}" ${days & (1 << bit) ? 'checked' : ''}><label for="d${bit}">${L[k]}</label>`;
   }
-  h += `</div><div class="pair"><span class="lab">How often</span><select name="goal">` +
+  h += `</div><label class="rw"><span>How often</span><select name="goal">` +
     [0, 1, 2, 3, 4, 5, 6].map(g => `<option value="${g}" ${g === goal ? 'selected' : ''}>${g ? `${g}× a week` : 'Every day picked'}</option>`).join('') +
-    `</select></div></div>
-    <div class="card"><div class="lab">Look</div><div class="pair"><span>Emoji</span><input name="emoji" maxlength="4" class="emoji" value="${esc(look.emoji ?? '')}" placeholder="🙂"></div>
-    <div class="pair"><span>Reminder</span><select name="remind">` +
+    `</select></label></div>
+    <div class="grp"><label class="rw"><span>Emoji</span><input name="emoji" maxlength="4" class="emoji" value="${esc(look.emoji ?? '')}" placeholder="Auto"></label>
+    <label class="rw"><span>Reminder</span><select name="remind">` +
     REMIND.map(([v, l]) => `<option value="${v}" ${(look.remind ?? 30) === v ? 'selected' : ''}>${l}</option>`).join('') +
-    `</select></div></div>
-    <button>${edit ? 'Save' : 'Add habit'}</button></form>`;
+    `</select></label></div>`;
   if (edit) {
-    h += `<div class="card"><a href="#/history/${index}" class="pair"><span>History</span><span class="soft">&rsaquo;</span></a>
-      <div class="pair"><span>Order</span><span><button type="button" class="mini" id="up" ${index ? '' : 'disabled'}>&uarr;</button><button type="button" class="mini" id="down" ${index < count - 1 ? '' : 'disabled'}>&darr;</button></span></div>
-      <button type="button" id="pause" class="ghost">${habit.paused ? 'Resume habit' : 'Pause habit'}</button>
-      <div class="tip soft">${habit.paused ? 'Paused · streak kept' : 'Going away? Pause keeps the streak'}</div></div>
-      <button id="del" class="del">Delete habit</button>`;
+    h += `<div class="grp"><a href="#/history/${index}" class="rw"><span>History</span>${CHEV}</a>
+      <div class="rw"><span>Order</span><span class="pair2"><button type="button" class="mini" id="up" aria-label="Move up" ${index ? '' : 'disabled'}>&uarr;</button><button type="button" class="mini" id="down" aria-label="Move down" ${index < count - 1 ? '' : 'disabled'}>&darr;</button></span></div>
+      <div class="rw"><span>${habit.paused ? 'Paused' : 'Going away?'}<small>${habit.paused ? 'Streak kept' : 'Pause keeps the streak'}</small></span><button type="button" id="pause" class="mini wide">${habit.paused ? 'Resume' : 'Pause'}</button></div></div>`;
   }
+  h += `<button class="main">${edit ? 'Save' : 'Add habit'}</button></form>`;
+  if (edit) h += `<button id="del" class="del">Delete habit</button>`;
   return h;
 }
 
@@ -373,36 +375,27 @@ export function settings(snap, invite = null, extra = {}) {
   const s = snap.state?.screen ?? { bright: 70, bed: 23 * 60, wake: 7 * 60 };
   const { push = 'off', phoneTz = '', backups = null, note = '' } = extra;
   const tz = snap.state?.tz || '';
-  return `${back}<h2>Settings</h2>
-  <div class="card"><div class="name">Screen</div>
-    <div class="due soft">Dims when idle, sleeps at night</div>
-    <input id="b" type="range" min="10" max="100" value="${s.bright}" aria-label="Brightness">
-    <div class="pair"><span>Bedtime</span><input id="s" type="time" value="${hhmm(s.bed)}"></div>
-    <div class="pair"><span>Wakes up</span><input id="w" type="time" value="${hhmm(s.wake)}"></div>
-  </div>
-  <div class="card"><div class="name">Phones</div>
-    <div class="due soft">Link another phone</div>
-    ${invite ? `<div class="code big">${esc(invite)}</div><div class="due soft">Enter it on the other phone · 10 min</div>` : `<button id="inv">Get a code</button>`}
-  </div>
-  <div class="card"><div class="name">Reminders</div>
-    <div class="due soft">${push === 'unsupported' ? 'Add Marco to your home screen first' : push === 'on' ? 'On for this phone · set per habit' : 'Phone alerts when a habit is due'}</div>
-    ${push === 'on' ? `<button id="push-test" class="ghost">Send a test</button><button id="push-off" class="ghost">Turn off</button>`
-      : push === 'unsupported' ? '' : `<button id="push-on">Turn on</button>`}
-  </div>
-  <div class="card"><div class="name">Time zone</div>
-    <div class="due soft">${esc(tz || 'Not set')}</div>
-    ${phoneTz && phoneTz !== tz ? `<button id="tz" class="ghost">Use ${esc(phoneTz)}</button>` : ''}
-  </div>
-  <div class="card"><div class="name">Marco</div>
-    <div class="due soft">${snap.online ? 'Online' : 'Offline'} &middot; seen ${esc(ago(snap.seenAt || snap.stateAt))}${snap.state?.v ? ` &middot; v${snap.state.v}` : ''}</div>
-    <button id="update" class="ghost">Check for update</button>
-    <div class="due soft">No internet? Use <b>marco.local</b></div>
-  </div>
-  <div class="card"><div class="name">Restore</div>
-    <div class="due soft">Bring back habits and streaks from a daily backup</div>
-    ${backups === null ? `<button id="backups" class="ghost">Show backups</button>`
-      : backups.length ? backups.map((b, k) => `<div class="pair"><span>${esc(b.day)} · ${b.state.habits?.length ?? 0} habits</span><button class="mini" data-restore="${k}">Restore</button></div>`).join('')
-      : `<div class="due soft">No backups yet</div>`}
-  </div>
+  const city = z => esc((z || 'Not set').split('/').pop().replace(/_/g, ' '));
+  const pushRow = push === 'unsupported'
+    ? `<div class="rw"><span>Reminders<small>Add Marco to your home screen first</small></span></div>`
+    : push === 'on'
+      ? `<div class="rw"><span>Reminders<small>On · set per habit</small></span><span class="pair2"><button type="button" id="push-test" class="mini">Test</button><button type="button" id="push-off" class="mini">Off</button></span></div>`
+      : `<div class="rw"><span>Reminders<small>Alerts when a habit is due</small></span><button type="button" id="push-on" class="mini wide on">Turn on</button></div>`;
+  const backupRows = backups === null ? `<div class="rw"><span>Restore<small>From a daily backup</small></span><button type="button" id="backups" class="mini wide">Show</button></div>`
+    : backups.length ? backups.slice(0, 3).map((b, k) => `<div class="rw"><span>${esc(b.day)}<small>${b.state.habits?.length ?? 0} habits</small></span><button type="button" class="mini wide" data-restore="${k}">Restore</button></div>`).join('')
+    : `<div class="rw"><span>Restore<small>No backups yet</small></span></div>`;
+  return titleBar('Settings') + `
+  <div class="lbl2">Screen</div>
+  <div class="grp"><div class="rw"><span>Brightness</span><input id="b" type="range" min="10" max="100" value="${s.bright}" aria-label="Brightness"></div>
+    <label class="rw"><span>Bedtime</span><input id="s" type="time" value="${hhmm(s.bed)}"></label>
+    <label class="rw"><span>Wakes up</span><input id="w" type="time" value="${hhmm(s.wake)}"></label></div>
+  <div class="lbl2">This phone</div>
+  <div class="grp">${pushRow}
+    <div class="rw"><span>Link a phone<small>${invite ? 'Enter it on the other phone · 10 min' : 'Get a 6-digit code'}</small></span>${invite ? `<b class="code sm">${esc(invite)}</b>` : `<button type="button" id="inv" class="mini wide">Get code</button>`}</div>
+    <div class="rw"><span>Time zone<small>${city(tz)}</small></span>${phoneTz && phoneTz !== tz ? `<button type="button" id="tz" class="mini wide">Use ${city(phoneTz)}</button>` : ''}</div></div>
+  <div class="lbl2">Marco</div>
+  <div class="grp"><div class="rw"><span>${snap.online ? 'Online' : 'Offline'}<small>Seen ${esc(ago(snap.seenAt || snap.stateAt))}${snap.state?.v ? ` · v${esc(snap.state.v)}` : ''}</small></span><button type="button" id="update" class="mini wide">Update</button></div>
+    ${backupRows}</div>
+  <div class="foot soft">No internet? Open <b>marco.local</b></div>
   ${note ? `<div class="status">${esc(note)}</div>` : ''}`;
 }
