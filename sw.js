@@ -1,8 +1,8 @@
 ﻿// sw.js - lets the app install and open instantly. App files: cache first, refreshed in the background.
 // The cloud data itself is never cached here (it is always live).
-const CACHE = 'marco-20261215222316';
+const CACHE = 'marco-20261215222847';
 const SHELL = ['./', 'index.html', 'style.css', 'manifest.webmanifest', 'src/app.js', 'src/data.js', 'src/ui.js',
-  'icons/icon-192.png', 'icons/icon-512.png'];
+  'icons/icon-192.png', 'icons/icon-512.png', 'icons/badge-96.png'];
 
 // The database library (same URL as in src/data.js) and every module it imports, so the very first
 // start without internet works too. Best effort: a CDN hiccup must not stop the app from installing.
@@ -49,8 +49,9 @@ self.addEventListener('fetch', e => {
 self.addEventListener('push', e => {
   let m = {};
   try { m = e.data.json(); } catch { m = { title: 'Marco', body: e.data?.text() }; }
+  // badge: a white face on a clear background, because Android draws it as a one-colour mask in the status bar.
   e.waitUntil(self.registration.showNotification(m.title || 'Marco', {
-    body: m.body || '', tag: m.tag, renotify: !!m.tag, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', data: { url: './' },
+    body: m.body || '', tag: m.tag, renotify: !!m.tag, icon: 'icons/icon-192.png', badge: 'icons/badge-96.png', data: { url: './' },
   }));
 });
 
