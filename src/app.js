@@ -348,7 +348,7 @@ function bindFr(q) {
 
 let buddyAt = 0, buddyGot = false;
 // Meet Marco's moods: ask Marco to play them ('demo') and play the same ~3 s steps here, so it works even if he's slow.
-let moodAt = -1, moodSent = false, moodTimer = 0;
+let moodAt = -1, moodSent = false, moodTimer = 0, moodDir = 0, moodShown = -1;
 function routeMoods() {
   if (moodAt < 0) {
     moodAt = 0; moodSent = false;
@@ -357,8 +357,14 @@ function routeMoods() {
   clearTimeout(moodTimer);
   if (moodAt < ui.MOODS.length) moodTimer = setTimeout(() => { moodAt++; route(); }, ui.MOOD_MS);
   render(ui.moods(moodAt, moodSent, !!fr), 'moods');
+  // Each new face slides in from the side it came from (a swipe) or fades in (the timer): quick, never blank.
+  const sl = root.querySelector('.bd.mo .sl');
+  if (sl && !reduced.matches && moodShown !== moodAt) sl.animate(moodDir
+    ? [{ transform: `translateX(${moodDir * 36}px)`, opacity: .2 }, { transform: 'none', opacity: 1 }]
+    : [{ opacity: .35 }, { opacity: 1 }], { duration: 220, easing: 'cubic-bezier(.2,.8,.2,1)' });
+  moodShown = moodAt; moodDir = 0;
 }
-function stopMoods() { clearTimeout(moodTimer); moodAt = -1; }
+function stopMoods() { clearTimeout(moodTimer); moodAt = -1; moodShown = -1; }
 function route() {
   const h = location.hash || '#/';
   if (h === '#/moods') return routeMoods();
@@ -771,7 +777,7 @@ function bind(scope = root) {
   // Buddy habits teaser: the Settings row opens a swipeable slideshow; "I want this" is recorded
   // here at once (so the row says so) and sent to the cloud by data.interest (queued when offline).
   q('#buddy')?.addEventListener('click', () => { location.hash = '#/buddy'; });
-  const trk = q('.bd .trk');
+  const trk = q('.bd:not(.mo) .trk');                  // the Buddy slideshow only (the moods player has its own swipe below)
   if (trk && !buddyGot) {
     const N = ui.BUDDY_N;
     const go = (k, anim = true) => {
@@ -817,7 +823,25 @@ function bind(scope = root) {
   });
   q('#mX')?.addEventListener('click', leave);
   q('#mDone')?.addEventListener('click', leave);
-  q('#mAgain')?.addEventListener('click', () => { stopMoods(); route(); });
+  q('#mAgain')?.addEventListener('click', () => { stopMoods(); moodDir = 1; route(); });
+  // Moods player: swipe left/right (or tap the sides) to step at once; the phone never waits for Marco.
+  const mtrk = q('.bd.mo .trk');
+  if (mtrk) {
+    let x0 = null, y0 = 0, dx = 0, side = false;
+    const step = d => { const k = Math.max(0, Math.min(ui.MOODS.length, Math.min(Math.max(moodAt, 0), ui.MOODS.length - 1) + d)); if (k === moodAt) return; moodAt = k; moodDir = d; route(); };
+    mtrk.addEventListener('pointerdown', e => { x0 = e.clientX; y0 = e.clientY; dx = 0; side = false; });
+    mtrk.addEventListener('pointermove', e => {
+      if (x0 == null) return; dx = e.clientX - x0;
+      if (!side && Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(e.clientY - y0)) { side = true; try { mtrk.setPointerCapture(e.pointerId); } catch {} }
+      if (side) { const sl = mtrk.firstElementChild; if (sl) sl.style.transform = `translateX(${dx * .35}px)`; }
+    });
+    const up = () => {
+      if (x0 == null) return; x0 = null;
+      const sl = mtrk.firstElementChild; if (sl) sl.style.transform = '';
+      if (side && Math.abs(dx) > 50) step(dx < 0 ? 1 : -1);
+    };
+    mtrk.addEventListener('pointerup', up); mtrk.addEventListener('pointercancel', up);
+  }
   q('#bDone')?.addEventListener('click', leave);
   // Vacation: one command to Marco (pause_all); he pauses every habit and, when it's turned off, resumes only the
   // ones it paused. The switch moves at once; taps are ignored until Marco confirms (or 15 s pass).
