@@ -53,13 +53,22 @@ function statusLine(snap) {
 // Quiet sync state by the gear. Changes show instantly, so the first 3 s say nothing,
 // then a small pulsing dot; words only after 30 s, or when Marco or the phone is offline.
 function syncMark(snap, waitMs) {
-  let words = '';
-  if (snap.queued) words = `No internet · ${snap.queued} change${snap.queued > 1 ? 's' : ''} waiting`;
-  else if (snap.state && !snap.online) words = snap.pending.length ? "Marco is offline · will update when he's back" : `Marco is offline · seen ${ago(snap.seenAt || snap.stateAt)}`;
-  else if (snap.pending.length && waitMs >= 30000) words = 'Still sending to Marco…';
-  if (words) return `<span class="sync words" role="status">${esc(words)}</span>`;
+  // One short line by the gear (never wraps): a dim dot + "Offline · 7 min". The "· 7 min" part drops on very narrow phones.
+  let words = '', tail = '';
+  if (snap.queued) { words = 'No internet'; tail = `${snap.queued} waiting`; }
+  else if (snap.state && !snap.online) { words = 'Offline'; tail = snap.pending.length ? 'will send' : agoShort(snap.seenAt || snap.stateAt); }
+  else if (snap.pending.length && waitMs >= 30000) words = 'Sending…';
+  if (words) return `<span class="sync words${snap.queued ? ' q' : ''}" role="status"><i></i>${esc(words)}${tail ? `<span class="tl">· ${esc(tail)}</span>` : ''}</span>`;
   if (snap.pending.length && waitMs >= 3000) return `<span class="sync dot" role="status" aria-label="Sending to Marco"></span>`;
   return '';
+}
+function agoShort(iso) {
+  const s = (Date.now() - new Date(iso).getTime()) / 1000;
+  if (!(s >= 0)) return '';
+  if (s < 60) return 'now';
+  if (s < 3600) return `${Math.round(s / 60)} min`;
+  if (s < 86400) return `${Math.round(s / 3600)} h`;
+  return `${Math.round(s / 86400)} d`;
 }
 
 // ---------- Screens ----------

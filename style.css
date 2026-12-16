@@ -256,7 +256,10 @@ input[type=time] { color-scheme: dark; margin: 0; width: auto; padding: 10px 12p
 .top { position: relative }
 .sync { position: absolute; right: 58px; top: calc(50% + 7px + env(safe-area-inset-top) / 2); transform: translateY(-50%); pointer-events: none }
 .sync.dot { width: 7px; height: 7px; border-radius: 50%; background: rgba(246,238,243,.6); animation: syncp 1.6s ease-in-out infinite }
-.sync.words { max-width: 170px; text-align: right; font-size: 12px; line-height: 1.3; color: rgba(246,238,243,.75) }
+.sync.words { display: flex; align-items: center; gap: 6px; white-space: nowrap; font-size: 13px; line-height: 1; color: rgba(246,238,243,.75) }
+.sync.words i { width: 6px; height: 6px; border-radius: 50%; background: rgba(246,238,243,.45); flex: none }
+@media (max-width: 340px) { .sync.words .tl { display: none } }
+@media (max-width: 379px) { .sync.words.q .tl { display: none } }
 @keyframes syncp { 0%, 100% { opacity: .25 } 50% { opacity: .9 } }
 @media (prefers-reduced-motion: reduce) { .sync.dot { animation: none; opacity: .6 } }
 
