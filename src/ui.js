@@ -31,7 +31,7 @@ export function face(mood, scale = 1) {
 
 const GEAR = `<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="rgba(246,238,243,.55)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>`;
 
-const back = `<div class="top"><a href="#/" class="soft back">&lsaquo; Marco</a></div>`;
+const back = `<div class="top"><a href="#/" data-back class="soft back">&lsaquo; Marco</a></div>`;
 export const hhmm = m => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 
 function ago(iso) {
@@ -117,7 +117,9 @@ const STAGE = [0, 1, 2, 3, 4, 0];                        // app mood -> device s
 // A rare nudge to find Marco's side button: only on a perfect day, only while he's been booped fewer than 5 times,
 // and only every third day (fixed per day, so it never flickers between renders).
 const boopHint = st => typeof st?.boops === 'number' && st.boops < 5 && (st.today ?? 0) % 3 === 0;
-const VOICE = ['Marco is calm', 'Marco is waiting', 'Marco is restless', 'Marco is grumpy', 'Marco misses you', 'Marco is proud'];
+// Waiting for Ori's OK + the device face (2026-12-15): ON = mood 4 is 'Heartbroken', and tapping Marco opens his moods.
+export const HEART_ON = false, TAP_MOODS = false;
+const VOICE = ['Marco is calm', 'Marco is waiting', 'Marco is restless', 'Marco is grumpy', HEART_ON ? 'Marco is heartbroken' : 'Marco misses you', 'Marco is proud'];
 const FEAT = '#3A2436';
 let uidSeq = 0;
 
@@ -187,10 +189,18 @@ const ICONS = {
 const ICON_WORDS = [[/water|drink|hydrat/i, 'drop'], [/gym|workout|lift|exercis|train|push|weights?/i, 'gym'], [/read|book|study|learn/i, 'book'],
   [/stretch|yoga|mobility/i, 'stretch'], [/meditat|breath|calm|mindful|journal|gratitude/i, 'sprout'], [/walk|run|step|jog|bike|cycl/i, 'walk'],
   [/sleep|bed|nap/i, 'moon'], [/vitamin|pill|med(s|icine)?\b|supplement/i, 'pill']];
+// The first character as a person sees it: "👨‍👩‍👧 Family" gives the whole family emoji, never half of one (break-it M6).
+const seg = typeof Intl !== 'undefined' && Intl.Segmenter ? new Intl.Segmenter() : null;
+function initial(name) {
+  const t = String(name || '').trim();
+  if (!t) return '?';
+  const g = seg ? seg.segment(t)[Symbol.iterator]().next().value.segment : [...t][0];
+  return g.toUpperCase();
+}
 function habitIcon(c, col) {
   if (c.emoji) return `<span class="emo">${esc(c.emoji)}</span>`;
   const k = ICON_WORDS.find(([re]) => re.test(c.name))?.[1];
-  if (!k) return `<span class="ini" style="color:${col}">${esc((c.name.trim()[0] || '?').toUpperCase())}</span>`;
+  if (!k) return `<span class="ini" style="color:${col}">${esc(initial(c.name))}</span>`;
   return `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="${col}" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${ICONS[k]}</svg>`;
 }
 // Status ring around the icon (Streaks-style): yellow ring = due, filled mint disc = done, grey = off/paused.
@@ -256,7 +266,7 @@ export function home(snap, view, openUid = null, mode = {}) {
   const top = mixHex(wash, BASE, .24);                     // the exact colour at y=0: app.js gives it to the phone's status bar
   let h = `<div class="wash" data-top="${top}" style="--mood:${wash};--top:${top}"></div><div class="top"><h1 class="serif">Marco</h1>${syncMark(snap, mode.waitMs ?? 0)}${gear}</div>`;
   const hero = (inner, cls = '') => `<div class="hero4 ${cls}" style="--tint:${wash}"><div class="bump"></div>
-    <div class="mw${celebrate ? ' hop' : ''}"><div class="msh" style="${phase(4000)}"></div>${celebrate ? burst() : ''}<div class="mbox" style="${phase(4000)}">${marco(mood, view.total, view.done, { fresh: celebrate ? -1 : fresh, close: celebrate })}</div></div>
+    <div class="mw${celebrate ? ' hop' : ''}"${TAP_MOODS && st ? ' data-moods role="button" tabindex="0" aria-label="See Marco\'s moods"' : ''}><div class="msh" style="${phase(4000)}"></div>${celebrate ? burst() : ''}<div class="mbox" style="${phase(4000)}">${marco(mood, view.total, view.done, { fresh: celebrate ? -1 : fresh, close: celebrate })}</div></div>
     <div class="ht4">${inner}</div></div>`;
   if (!st) return h + hero(`<h2 class="serif">Hi!</h2><div class="l3 soft">${esc(statusLine(snap))}</div>`);
 
@@ -278,7 +288,9 @@ export function home(snap, view, openUid = null, mode = {}) {
   if (cards.length > 6) {
     const t = perfect ? 'Perfect day' : next ? label(next) : (st.hero?.title || 'Hi!');
     const sub = perfect ? '' : next ? `<span style="color:${ACCENT[mood]}">${esc(next.due)}</span>` : '';
-    h += `<div class="cbar" aria-hidden="true" style="--top:${top}"><div class="cb-in"><div class="cb-orb" style="background:radial-gradient(circle at 35% 30%, ${ORB_LIGHT[mood]}, ${ORB_DARK[mood]} 75%)">${face(mood, .24)}</div><div class="cb-t"><b>${esc(t)}</b>${sub}</div>${gear}</div></div>`;
+    h += select   // Select mode: the folded bar keeps "N selected" and Cancel in reach
+      ? `<div class="cbar" style="--top:${top}"><div class="cb-in"><div class="cb-t"><b>${selected.size ? `${selected.size} selected` : 'Select habits'}</b></div><button class="lnk" data-sel-off>Cancel</button></div></div>`
+      : `<div class="cbar" aria-hidden="true" style="--top:${top}"><div class="cb-in"><div class="cb-orb"${TAP_MOODS ? ' data-moods' : ''} style="background:radial-gradient(circle at 35% 30%, ${ORB_LIGHT[mood]}, ${ORB_DARK[mood]} 75%)">${face(mood, .24)}</div><div class="cb-t"><b>${esc(t)}</b>${sub}</div>${gear}</div></div>`;
   }
   if (mode.err) h += `<div class="status off err1" role="status">${esc(mode.err)}</div>`;   // one quiet line, gone after 8 s
 
@@ -286,7 +298,7 @@ export function home(snap, view, openUid = null, mode = {}) {
   const SEL = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="rgba(246,238,243,.85)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 17 2 2 4-4"/><path d="m3 7 2 2 4-4"/><path d="M13 6h8"/><path d="M13 12h8"/><path d="M13 18h8"/></svg>`;
   h += select
     ? `<div class="sec"><h3>${selected.size ? `${selected.size} selected` : 'Select habits'}</h3><button class="lnk" data-sel-off>Cancel</button></div><div class="grid sel">`
-    : `<div class="sec"><h3>Today</h3><span class="acts2">${cards.length > 1 ? `<button class="ib s" data-sel-on aria-label="Select habits">${SEL}</button>` : ''}<a href="#/add" class="ib s" aria-label="Add habit">${PLUS}</a></span></div><div class="grid${perfect ? ' perfect' : next ? ' busy' : ''}">`;
+    : `<div class="sec"><h3>Today</h3><span class="acts2">${cards.length > 1 ? `<button class="ib s" data-sel-on aria-label="Select habits">${SEL}</button>` : ''}${cards.length ? `<a href="#/add" class="ib s" aria-label="Add habit">${PLUS}</a>` : ''}</span></div><div class="grid${perfect ? ' perfect' : next ? ' busy' : ''}">`;
   for (const c of cards) {
     const acc = ACCENT[c.mood] ?? ACCENT[0];
     const on = selected.has(c.uid);
@@ -362,7 +374,7 @@ function openCard(c) {
     <div class="hd"><div><h4>${label(c)}</h4><div class="soft sub2">${esc(c.paused ? 'Paused' : c.schedule)} · ${esc(c.due)}</div></div><button class="x" data-close aria-label="Close">&#x2715;</button></div>
     <div class="stats2"><div><b>${c.streak}</b><span>Streak</span></div><div><b>${c.best}</b><span>Best</span></div><div><b>${pct}%</b><span>This month</span></div></div>
     <div class="mh">${esc(monthName)}</div><div class="cal2">${cal}</div>${yd && yd.state === 'missed' && month.includes(yd) ? '<div class="ydh">Forgot yesterday? Tap it</div>' : ''}
-    <div class="acts">${action}<a class="btn2" href="#/edit/${c.i}">Edit habit</a></div></div>`;
+    <div class="acts">${action}<a class="btn2" href="#/edit/${c.uid}">Edit habit</a></div></div>`;
 }
 
 export const COLORS = ['#4CC99A', '#5AB8F0', '#8E7CF0', '#E064A8', '#F2BE3A', '#F7A04F', '#B9B2B7'];
@@ -370,7 +382,7 @@ const REMIND = [[-1, 'Off'], [0, 'At the time'], [15, '15 min before'], [30, '30
 
 // Screens below Home share one compact look: a title bar, grouped rows (iOS-settings style), one main button.
 // Rule (Ori, 2026-12-15): every page fits on one phone screen (~393x800) without scrolling.
-const titleBar = t => `<div class="tb"><a href="#/" class="ib tbk" aria-label="Back"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="rgba(246,238,243,.85)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg></a><h2 class="serif">${t}</h2></div>`;
+const titleBar = t => `<div class="tb"><a href="#/" data-back class="ib tbk" aria-label="Back"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="rgba(246,238,243,.85)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg></a><h2 class="serif">${t}</h2></div>`;
 
 // The habit's icon for the Edit / Add screen: picked from the name (or the saved emoji); a faint sprout while empty.
 export function formIcon(name, emoji) {
@@ -392,9 +404,9 @@ export function timeSheet(m, title = 'Done by') {
       ${col('wH', Array.from({ length: 12 }, (_, k) => [k + 1, k + 1]))}
       ${col('wM', wheelMins(m % 60).map(v => [v, ':' + String(v).padStart(2, '0')]))}
       ${col('wA', [[0, 'AM'], [1, 'PM']])}</div>
-    <button type="button" class="go" data-tp-ok>Done</button></div></div>`;
+    <button type="button" class="go" data-tp-ok>Done</button><button type="button" class="lnk cx" data-tp-x>Cancel</button></div></div>`;
 }
-export const flexLine = (on, n) => on ? `<b>Flexible</b> · ${n} days a week` : `<b>Flexible</b> · any ${n} days a week`;
+export const flexLine = (on, n) => on ? `<b>Flexible</b> · ${n} days a week` : 'Flexible days';
 export const remindLine = v => v < 0 ? 'No reminder' : `Remind me <b>${(REMIND.find(r => r[0] === v) ?? REMIND[3])[1].replace('At the time', 'on time')}</b>`;
 
 // Edit / Add habit (Streaks / Reminders spirit): the name is the title, one tappable line each for time and reminder,
@@ -415,8 +427,8 @@ export function habitForm(habit, index, look = {}, count = 0, opts = {}) {
     dz += `<input type="checkbox" id="d${bit}" name="d${bit}" ${days & (1 << bit) ? 'checked' : ''}><label for="d${bit}">${'MTWTFSS'[k]}</label>`;
   }
   return `<div class="wash" data-top="${top}" style="--mood:${wash};--top:${top}"></div>
-  <form id="habit" class="se${weekly ? ' weekly' : ''}${first ? ' first' : ''}" data-i="${edit ? index : -1}" autocomplete="off">
-    ${first ? opts.dots : `<div class="se-top"><a href="#/" class="ib" aria-label="Back"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="rgba(246,238,243,.85)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg></a></div>
+  <form id="habit" class="se${weekly ? ' weekly' : ''}${first ? ' first' : ''}" data-i="${edit ? index : -1}"${edit ? ` data-u="${habit.uid}"` : ''} autocomplete="off" novalidate>
+    ${first ? opts.dots : `<div class="se-top"><a href="#/" data-back class="ib" aria-label="Back"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="rgba(246,238,243,.85)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg></a></div>
     ${ico}`}
     <input id="n" name="n" class="nmx" required maxlength="30" placeholder="${first ? 'Your first habit' : 'New habit'}" value="${esc(name)}" aria-label="Habit name"${edit || first ? '' : ' autofocus'}${first ? ' style="margin-top:34px"' : ''}>
     <button type="button" class="when" id="when" aria-label="Done by"><span id="whenTx">by ${ampm(dl)}</span>${DOWN}</button><input type="hidden" name="t" id="t" value="${hhmm(dl)}">
@@ -447,19 +459,19 @@ const S_DUO = SI('<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 
 const S_GLOBE = SI('<circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20M2 12h20"/>');
 const SUN_S = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="rgba(246,238,243,.5)" stroke-width="2"><circle cx="12" cy="12" r="4"/></svg>`;
 const SUN_L = `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="rgba(246,238,243,.85)" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>`;
-export const onVacation = snap => { const hs = snap.state?.habits ?? []; return hs.length > 0 && hs.every(h => h.paused); };
+export const onVacation = snap => { const st = snap.state; if (typeof st?.vacation === 'boolean') return st.vacation; const hs = st?.habits ?? []; return hs.length > 0 && hs.every(h => h.paused); };
 export function settings(snap, invite = null, extra = {}) {
   const s = { bright: 70, bed: 23 * 60, wake: 7 * 60, ...(snap.state?.screen ?? {}) };
   const { push = 'off', phoneTz = '', note = '', buddy = false, buddyWant = false } = extra;
   const tz = snap.state?.tz || '';
   const city = z => esc((z || '').split('/').pop().replace(/_/g, ' '));
-  const vac = onVacation(snap);
+  const vpend = extra.vac != null, vac = vpend ? extra.vac : onVacation(snap);
   const status = note ? esc(note) : snap.online ? 'Online' : `Offline · seen ${esc(ago(snap.seenAt || snap.stateAt))}`;
   const tg = (on, dis = false) => `<i class="tg${on ? ' on' : ''}${dis ? ' dis' : ''}"></i>`;
   const wash = '#3A3340', top = mixHex(wash, BASE, .24);
   return `<div class="wash" data-top="${top}" style="--mood:${wash};--top:${top}"></div>
-  <div class="se set">
-    <div class="se-top"><a href="#/" class="ib" aria-label="Back"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="rgba(246,238,243,.85)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg></a></div>
+  <div class="se set${phoneTz && tz && phoneTz !== tz ? ' more' : ''}">
+    <div class="se-top"><a href="#/" data-back class="ib" aria-label="Back"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="rgba(246,238,243,.85)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg></a></div>
     <div class="orb56">${face(5, .36)}</div>
     <h2 class="ttl serif">Marco</h2>
     <div class="st${snap.online || note ? '' : ' off'}" role="status"><i></i>${status}</div>
@@ -469,7 +481,7 @@ export function settings(snap, invite = null, extra = {}) {
       <div class="r3">${S_MOON}<div class="tx"><b>Sleeps <button type="button" class="tv" data-time="s" data-title="Bedtime">${ampm(s.bed)}</button> – <button type="button" class="tv" data-time="w" data-title="Wakes up">${ampm(s.wake)}</button></b><small>Screen turns off at night</small></div></div>
       <input type="hidden" id="s" value="${hhmm(s.bed)}"><input type="hidden" id="w" value="${hhmm(s.wake)}">
       <div class="lbl3">Habits</div>
-      <button type="button" class="r3" id="vac" role="switch" aria-checked="${vac}">${S_BAG}<div class="tx"><b>Vacation</b><small>${vac ? 'All habits paused · streaks kept' : 'Pause all habits, keep streaks'}</small></div>${tg(vac)}</button>
+      <button type="button" class="r3${vpend ? ' pend' : ''}" id="vac" role="switch" aria-checked="${vac}"${vpend ? ' aria-busy="true"' : ''}>${S_BAG}<div class="tx"><b>Vacation</b><small>${vpend ? (vac ? 'Pausing every habit…' : 'Bringing them back…') : vac ? 'All habits paused · streaks kept' : 'Pause all habits, keep streaks'}</small></div>${tg(vac)}</button>
       ${buddy ? `<button type="button" class="r3" id="buddy">${S_DUO}<div class="tx"><b>Buddy habits <span class="new">New</span></b><small>${buddyWant ? "You're on the list" : 'Coming soon'}</small></div></button>` : ''}
       <div class="lbl3">This phone</div>
       <button type="button" class="r3" id="push" role="switch" aria-checked="${push === 'on'}">${S_BELL}<div class="tx"><b>Reminders</b><small>${push === 'unsupported' ? 'Add Marco to your home screen first' : 'Alerts before a habit is due'}</small></div>${tg(push === 'on', push === 'unsupported')}</button>
@@ -477,15 +489,30 @@ export function settings(snap, invite = null, extra = {}) {
       ${phoneTz && tz && phoneTz !== tz ? `<button type="button" class="r3" id="tz">${S_GLOBE}<div class="tx"><b>Phone is on <em>${city(phoneTz)}</em> time</b><small>Tap to use it for Marco too</small></div></button>` : ''}
     </div>
     <div class="foot3"><div class="quiet"><button type="button" id="update" class="lnk">Update Marco</button><span>·</span><button type="button" id="backups" class="lnk">Restore a backup</button></div>
-      ${MOODS_ON ? `<div class="quiet"><button type="button" id="moods" class="lnk">Meet Marco's moods</button></div>` : ''}
+      ${MOODS_ON && !TAP_MOODS ? `<div class="quiet"><button type="button" id="moods" class="lnk">Meet Marco's moods</button></div>` : ''}
       <div class="tiny">No internet? Open <b>marco.local</b></div></div>
   </div>`;
+}
+// "2026-12-14" -> "Yesterday", "Today" or "Sun, Dec 13" (the phone's own calendar).
+export function dayName(iso) {
+  const [y, m, d] = String(iso).split('-').map(Number);
+  if (!y) return String(iso);
+  const t = new Date(), day = new Date(y, m - 1, d), diff = Math.round((new Date(t.getFullYear(), t.getMonth(), t.getDate()) - day) / 864e5);
+  if (diff === 0) return 'Today';
+  if (diff === 1) return 'Yesterday';
+  return day.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', ...(y !== t.getFullYear() ? { year: 'numeric' } : {}) });
+}
+// A yes/no question (instead of the browser's white confirm): the same dark bottom sheet, one main button, Cancel.
+export function askSheet(title, text, ok, danger = false) {
+  return `<div class="tps ask"><div class="dim" data-tp-x></div><div class="tp" role="alertdialog" aria-label="${esc(title)}">
+    <div class="ask-t">${esc(title)}</div>${text ? `<p class="ask-p">${esc(text)}</p>` : ''}
+    <button type="button" class="go${danger ? ' red' : ''}" data-ok>${esc(ok)}</button><button type="button" class="lnk cx" data-tp-x>Cancel</button></div></div>`;
 }
 // Restore: a short list in the same bottom sheet as the time picker.
 export function backupSheet(list) {
   return `<div class="tps"><div class="dim" data-tp-x></div><div class="tp" role="dialog" aria-label="Restore a backup">
     <div class="tp-h"><span>Restore a backup</span></div>
-    <div class="bk">${list.length ? list.slice(0, 5).map((b, k) => `<button type="button" data-restore="${k}"><span>${esc(b.day)}</span><small>${b.state.habits?.length ?? 0} habits</small></button>`).join('') : '<p class="soft">No backups yet</p>'}</div>
+    <div class="bk">${list.length ? list.slice(0, 5).map((b, k) => `<button type="button" data-restore="${k}"><span>${esc(dayName(b.day))}</span><small>${b.state.habits?.length ?? 0} habits</small></button>`).join('') : '<p class="soft">No backups yet</p>'}</div>
     <button type="button" class="lnk cx" data-tp-x>Cancel</button></div></div>`;
 }
 
@@ -508,7 +535,7 @@ function buddySlides() {
   return [
     [`<div class="o-b"><div class="peek">${marco(5, 0, 0)}</div><div class="card">
       <div class="top"><span class="av">${marco(5, 0, 0)}</span>Marco<time>now</time></div>
-      <div class="msg"><b>Eytan</b> wants to do Gym with you.</div>
+      <div class="msg"><b>Sam</b> wants to do Gym with you.</div>
       <div class="habit"><span class="ic">${B_GYM}</span><span><b>Gym</b> · 3× a week</span><span class="join">Join</span></div></div></div>`,
      'Do it together', 'Invite a friend. <b>No Marco needed.</b>', ''],
     [bCard(`<div class="chips"><span class="lead">You're ahead · 2–1</span><span class="pf">Sam · 📸 proof</span></div>`, true),
@@ -530,15 +557,15 @@ export function buddyFoot(at) {
 // ---- Meet Marco's moods (Ori, 2026-12-15): Marco plays every mood ~3 s each ('demo'); the app mirrors it here. ----
 // Same frame as the Buddy teaser: ✕ + dots at the top, Marco's screen + mood name + when centred, one button at the bottom.
 export const MOODS = [['Calm', 'Nothing due yet'], ['Waiting', 'A habit is due'], ['Restless', '30 min late'],
-  ['Grumpy', 'Over an hour late'], ['Misses you', 'Way overdue'], ['Proud', 'Every habit done']];
+  ['Grumpy', 'Over an hour late'], [HEART_ON ? 'Heartbroken' : 'Misses you', 'Way overdue'], ['Proud', 'Every habit done']];
 export const MOOD_MS = 3000;
 export const MOODS_ON = true;    // Ori OK'd c66; 'demo' flashed and verified on Marco (2026-12-15)
-export function moods(at = 0, sent = false) {
+export function moods(at = 0, sent = false, first = false) {
   const m = Math.min(at, MOODS.length - 1), wash = ORB_DARK[m], top = mixHex(wash, BASE, .24), end = at >= MOODS.length;
   return `<div class="wash" data-top="${top}" style="--mood:${wash};--top:${top}"></div><div class="bd mo">
     <div class="bd-top"><button type="button" class="ib" id="mX" aria-label="Close">${B_X}</button><div class="prog">${MOODS.map((_, j) => `<i class="${j === m ? 'on' : ''}"></i>`).join('')}</div></div>
     <div class="trk"><section class="sl"><div class="art"><div class="dev2">${marco(m, 0, 0)}${m === 5 ? burst() : ''}</div></div><i class="gp2"></i>
-      <h2>${MOODS[m][0]}</h2><p style="color:${ACCENT[m]}">${MOODS[m][1]}</p><div class="cap">${sent ? 'Marco is showing it too' : '&nbsp;'}</div></section></div>
+      <h2>${MOODS[m][0]}</h2><p style="color:${ACCENT[m]}">${MOODS[m][1]}</p><div class="cap">${end && first && TAP_MOODS ? 'Tap Marco anytime to see these again' : sent ? 'Marco is showing it too' : '&nbsp;'}</div></section></div>
     <div class="bd-foot"><button type="button" class="go${end ? '' : ' nx'}" id="mDone">${end ? 'Done' : 'Skip'}</button><div class="quiet">${end ? '<button type="button" class="lnk" id="mAgain">Play again</button>' : '&nbsp;'}</div></div></div>`;
 }
 
@@ -581,7 +608,7 @@ export function firstRun(step, o = {}) {
     const c = (o.code || '').padEnd(6).split('');
     const box = k => `<span class="${k === (o.code || '').length && !o.busy ? 'cur' : ''}">${esc(c[k].trim())}</span>`;
     const hint = o.error ? `<div class="hint err" id="frHint">${esc(o.error)}</div>`
-      : `<div class="hint" id="frHint">${o.busy ? 'Linking…' : o.help ? 'Tap his screen. Or on a linked phone: Settings › Link another phone' : 'Links by itself on the last digit'}</div>`;
+      : `<div class="hint" id="frHint">${o.busy ? 'Linking…' : o.help ? 'Tap his screen, or use Link another phone' : 'Links by itself on the last digit'}</div>`;
     return wrap(undefined, `<div class="dev"><div class="lil"><i></i><i></i></div><small>Your code</small><b>••• •••</b></div><i class="gp2"></i>
       <h2>Link Marco</h2><p>Type the code on <b>Marco's screen</b>.</p>
       <label class="boxes codein" id="frBoxes">${box(0)}${box(1)}${box(2)}<span class="gap"></span>${box(3)}${box(4)}${box(5)}

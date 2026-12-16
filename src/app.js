@@ -10,7 +10,7 @@ let stopWatch = null;
 let invite = null;
 let pairState = {};
 let extra = { buddy: true, buddyWant: !!localStorage.getItem('marco-interest-buddy'), push: 'off', phoneTz: Intl.DateTimeFormat().resolvedOptions().timeZone, backups: null, note: '' };
-let openUid = null;
+let openUid = null, doneTap = 0;
 let mode = { select: false, selected: new Set() };   // home: Select mode, picked cards                    // the habit card that is open on the home screen
 
 const themeMeta = document.querySelector('meta[name="theme-color"]');
@@ -18,12 +18,52 @@ const themeMeta = document.querySelector('meta[name="theme-color"]');
 // A new screen fades in once (200 ms, content only, the background stays put); re-renders of the same screen don't.
 let shown = { screen: null, open: null }, dirty = true;
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-let enterT = null;
+let enterT = null, tapLock = 0;
+document.addEventListener('click', e => { if (performance.now() < tapLock && root.contains(e.target)) { e.preventDefault(); e.stopPropagation(); } }, true);
+document.addEventListener('submit', e => { if (performance.now() < tapLock) { e.preventDefault(); e.stopPropagation(); } }, true);
+
+// ---- Break-it fixes (2026-12-15) ----
+// One tap = one action (H1): a button stays locked while its action runs; it unlocks only if the action failed.
+function once(el, fn) {
+  return async e => {
+    if (el.dataset.busy) { e?.preventDefault?.(); return; }
+    el.dataset.busy = '1'; el.setAttribute('aria-busy', 'true');
+    try { return await fn(e); } finally { if (el.isConnected) { delete el.dataset.busy; el.removeAttribute('aria-busy'); } }
+  };
+}
+// In-app history (H4): each step forward gets a depth number. Back, Save and Delete step back instead of
+// opening a new page, so the phone's own Back never walks into an old form.
+let navN = history.state?.n ?? 0;
+if (history.state?.n == null) history.replaceState({ n: 0 }, '');
+function stampNav() { if (history.state?.n == null) history.replaceState({ n: ++navN }, ''); else navN = history.state.n; }
+function swap(hash) { history.replaceState({ n: navN }, '', hash); route(); }
+function goBack(fallback = '#/') { if (navN > 0) history.back(); else swap(fallback); }
+// Short messages in our own dark style (no browser alerts): a toast at the top, gone after 3 s.
+let toastEl = null, toastT = 0;
+function toast(text) {
+  if (!toastEl) { toastEl = Object.assign(document.createElement('div'), { className: 'toast' }); toastEl.setAttribute('role', 'status'); document.body.appendChild(toastEl); }
+  toastEl.textContent = text; toastEl.classList.remove('out'); toastEl.hidden = false;
+  clearTimeout(toastT); toastT = setTimeout(() => { toastEl.classList.add('out'); setTimeout(() => { if (toastEl.classList.contains('out')) toastEl.hidden = true; }, 180); }, 3000);
+}
+// A yes/no question in a dark bottom sheet. Resolves true (the main button) or false (Cancel or outside).
+function ask({ title, text = '', ok, danger = false }) {
+  return new Promise(res => {
+    const tmp = document.createElement('div'); tmp.innerHTML = ui.askSheet(title, text, ok, danger);
+    const el = tmp.firstElementChild; document.body.appendChild(el);
+    let done = false;
+    const close = v => { if (done) return; done = true; el.classList.add('out'); setTimeout(() => el.remove(), reduced.matches ? 0 : 180); res(v); };
+    el.addEventListener('click', e => { const b = e.target.closest('[data-ok],[data-tp-x]'); if (b) close('ok' in b.dataset); });
+  });
+}
+const plain = e => /denied|permission|not allowed/i.test(e?.message || '') ? 'Allow notifications in your phone settings'
+  : !navigator.onLine || /fetch|network/i.test(e?.message || '') ? 'No connection. Try again' : "Something went wrong. Try again";
+
 const render = (html, screen = 'x') => {
   const fresh = screen !== shown.screen;
   if (fresh || screen !== 'home' || !morph(html)) { root.innerHTML = html; stamp(root); bind(); }
   ui.animate(root);
   if (fresh) {
+    tapLock = performance.now() + 400;               // a fast second tap must not land on the new screen's button
     scrollTo(0, 0);
     if (shown.screen && !reduced.matches) {
       root.classList.remove('enter'); void root.offsetWidth; root.classList.add('enter');
@@ -113,6 +153,7 @@ snackEl.innerHTML = '<span></span><button type="button" class="lnk">Undo</button
 document.body.appendChild(snackEl);
 let snackT = null, snackUndo = null;
 function showSnack(text, undo) {
+  tipClose();                                        // the one-time tip never covers the Undo bar
   clearTimeout(snackT); snackUndo = undo;
   snackEl.firstChild.textContent = text;
   if (snackEl.hidden || snackEl.classList.contains('out')) { snackEl.classList.remove('out'); snackEl.hidden = false; }
@@ -125,8 +166,8 @@ function hideSnack() {
   setTimeout(() => { if (snackEl.classList.contains('out')) { snackEl.hidden = true; snackEl.classList.remove('out'); } }, reduced.matches ? 0 : 180);
 }
 snackEl.lastChild.addEventListener('click', async () => {
-  const u = snackUndo; hideSnack();
-  try { await u?.(); } catch (e) { alert("Can't reach the cloud: " + e.message); }
+  const u = snackUndo; if (!u) return; hideSnack();
+  try { await u(); } catch (e) { toast(plain(e)); }
 });
 
 // 7+ habits on Home: scroll folds the hero into the slim top bar. Tied to the scroll position, so it is
@@ -238,8 +279,9 @@ function frSet(step) {
   if (fr === 'hi') { frO.boops = typeof snap.state?.boops === 'number' ? snap.state.boops : null; frO.hiOk = false; }
 }
 function frNext() {
+  tapLock = performance.now() + 400;
   const s = frSteps(), nx = s[s.indexOf(fr) + 1];
-  if (!nx) { frSet(null); dirty = true; if (location.hash !== '#/') location.hash = '#/'; return route(); }
+  if (!nx) { frSet(null); dirty = true; if (location.hash !== '#/') history.replaceState({ n: navN }, '', '#/'); return route(); }
   frSet(nx); route();
 }
 function routeFr() {
@@ -264,7 +306,8 @@ async function frPair(code) {
   } catch (e) { frO = { ...frO, code: '', busy: false, error: navigator.onLine ? e.message : 'No internet' }; route(); }
 }
 function bindFr(q) {
-  q('#frGo')?.addEventListener('click', async () => {
+  const frGo = q('#frGo');
+  frGo?.addEventListener('click', once(frGo, async () => {
     if (fr === 'install' && installEvt) {
       const ev = installEvt; installEvt = null;
       try { await ev.prompt(); await ev.userChoice; } catch {}
@@ -273,12 +316,12 @@ function bindFr(q) {
     if (fr === 'remind') {
       frO.busy = true; route();
       try { await data.push.enable(deviceId); extra.push = 'on'; frNext(); }
-      catch (e) { frO.busy = false; frO.error = e.message; route(); }
+      catch (e) { frO.busy = false; frO.error = plain(e); route(); }
       return;
     }
     frNext();
-  });
-  q('#frQuiet')?.addEventListener('click', () => { if (fr === 'link') { frO.help = true; route(); } else if (fr === 'hi' && frO.hiOk) location.hash = '#/moods'; else frNext(); });
+  }));
+  q('#frQuiet')?.addEventListener('click', () => { if (fr === 'link') { frO.help = true; frO.code = q('#frCode')?.value || frO.code; route(); } else if (fr === 'hi' && frO.hiOk) location.hash = '#/moods'; else frNext(); });
   const inp = q('#frCode');
   inp?.addEventListener('input', () => {
     const v = inp.value.replace(/\D/g, '').slice(0, 6); inp.value = v;
@@ -313,7 +356,7 @@ function routeMoods() {
   }
   clearTimeout(moodTimer);
   if (moodAt < ui.MOODS.length) moodTimer = setTimeout(() => { moodAt++; route(); }, ui.MOOD_MS);
-  render(ui.moods(moodAt, moodSent), 'moods');
+  render(ui.moods(moodAt, moodSent, !!fr), 'moods');
 }
 function stopMoods() { clearTimeout(moodTimer); moodAt = -1; }
 function route() {
@@ -325,10 +368,13 @@ function route() {
   openUid = h.startsWith('#/h/') ? +h.slice(4) : null;   // #/h/<uid> = that card is open (back button closes it)
   if (!(h === '#/' || h === '#' || h.startsWith('#/h/'))) hideSnack();
   if (tipBar && !(h === '#/' || h === '#')) tipClose();
-  if (h.startsWith('#/edit/')) {
-    const i = +h.slice(7), habit = habits[i];
-    return habit ? render(ui.habitForm(habit, i, snap.looks?.[habit.uid], habits.length), 'edit' + i) : (location.hash = '#/');
+  if (h.startsWith('#/edit/')) {                     // #/edit/<uid>: the habit is found by its id, so a reorder meanwhile can't mix them up
+    const u = +h.slice(7), i = habits.findIndex(x => x.uid === u), habit = habits[i];
+    if (habit) return render(ui.habitForm(habit, i, snap.looks?.[habit.uid], habits.length), 'edit' + u);
+    if (!snap.state) return render(ui.loading(), 'loading-edit');   // opened by link before Marco's data is here: wait for it
+    return swap('#/');
   }
+  if (openUid != null && snap.state && !habits.some(x => x.uid === openUid)) { history.replaceState({ n: navN }, '', '#/'); openUid = null; }
   if (h === '#/add') return render(ui.habitForm(null), 'add');
   if (h === '#/settings') return render(ui.settings(snap, invite, extra), 'settings');
   if (h === '#/buddy') { if (shown.screen !== 'buddy') { buddyAt = 0; buddyGot = false; } return render(ui.buddy(buddyAt, buddyGot), 'buddy' + (buddyGot ? '-got' : '')); }
@@ -356,6 +402,7 @@ function swipeTip() {
     tipBar = document.createElement('div'); tipBar.className = 'snack tip1'; tipBar.setAttribute('role', 'status');
     tipBar.innerHTML = '<span>Swipe a habit left to delete it</span><i>Tap to close</i>';
     tipBar.addEventListener('click', tipClose); document.body.append(tipBar);
+    setTimeout(tipClose, 6000);                         // closes by itself
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const card = slot.querySelector('.hc'), bg = slot.querySelector('.swipe-bg'), T = 2400;   // 0.5 s out, 1.2 s hold, 0.7 s back
     const ease = { duration: T, easing: 'linear' };
@@ -435,6 +482,8 @@ function onSnapshot(s) {
   }
   const h = location.hash || '#/';
   if (h === '#/' || h === '#' || h.startsWith('#/h/')) { if (dragging) routeLater = true; else route(); }
+  else if (h.startsWith('#/edit/') && shown.screen === 'loading-edit') route();
+  else if (h === '#/settings' && extra.vac != null && ui.onVacation({ state: s.state }) === extra.vac) { extra.vac = null; route(); }
 }
 
 async function checkPush() {
@@ -452,8 +501,8 @@ function useDevice(id) {
 
 async function send(kind, args) {
   clearErr();                                       // acting again clears the last error line
-  try { await data.send(deviceId, kind, args); }
-  catch (e) { alert("Can't reach the cloud: " + e.message); }
+  try { await data.send(deviceId, kind, args); return true; }
+  catch (e) { toast(plain(e)); return false; }
 }
 
 // Delete one or several habits; an Undo bar stays for 5 s.
@@ -468,7 +517,7 @@ async function remove(uids) {
   const done = data.deleteHabits(deviceId, snap, uids).then(f => (undo = f));
   showSnack(text, async () => { await done; uids.forEach(u => hiding.delete(u)); await undo?.(); });
   try { await done; }
-  catch (e) { uids.forEach(u => hiding.delete(u)); hideSnack(); dirty = true; route(); alert("Can't reach the cloud: " + e.message); }
+  catch (e) { uids.forEach(u => hiding.delete(u)); hideSnack(); dirty = true; route(); toast(plain(e)); }
 }
 
 // Swipe a card left: it stays open on a red Delete button; tapping Delete deletes (with Undo).
@@ -602,53 +651,70 @@ function bind(scope = root) {
     setTimeout(() => remove([+b.dataset.swdel]), 200);
   }));
   scope.querySelectorAll('[data-open]').forEach(c => {
-    c.addEventListener('click', () => { if (!c.dataset.swiped) location.hash = '#/h/' + c.dataset.open; });
+    c.addEventListener('click', () => { if (!c.dataset.swiped && Date.now() - doneTap > 600) location.hash = '#/h/' + c.dataset.open; });   // a double tap on the ring is not an open
     swipe(c);
   });
   scope.querySelectorAll('[data-pick]').forEach(c => c.addEventListener('click', () => {
     const u = +c.dataset.pick; mode.selected.has(u) ? mode.selected.delete(u) : mode.selected.add(u); route();
   }));
   q('[data-sel-on]')?.addEventListener('click', () => { mode = { select: true, selected: new Set() }; route(); });
-  q('[data-sel-off]')?.addEventListener('click', () => { mode.select = false; route(); });
-  q('[data-sel-del]')?.addEventListener('click', () => { const u = [...mode.selected]; mode.select = false; remove(u); });
-  scope.querySelectorAll('[data-close]').forEach(c => c.addEventListener('click', e => { e.stopPropagation(); history.length > 1 ? history.back() : (location.hash = '#/'); }));
-  scope.querySelectorAll('[data-done]').forEach(b => b.addEventListener('click', e => {
-    e.stopPropagation();
+  scope.querySelectorAll('[data-sel-off]').forEach(b => b.addEventListener('click', () => { mode.select = false; route(); }));
+  q('[data-sel-del]')?.addEventListener('click', () => { const u = [...mode.selected]; if (!u.length || !mode.select) return; mode.select = false; remove(u); });
+  scope.querySelectorAll('[data-close]').forEach(c => c.addEventListener('click', e => { e.stopPropagation(); goBack('#/'); }));
+  scope.querySelectorAll('[data-back]').forEach(a => a.addEventListener('click', e => { e.preventDefault(); goBack(a.dataset.back || '#/'); }));
+  scope.querySelectorAll('[data-done]').forEach(b => b.addEventListener('click', once(b, async e => {
+    e.stopPropagation(); doneTap = Date.now();
     const i = +b.dataset.done, v = snap.state.habits[i];
-    send('done', data.ref(v, i));                     // shows as done instantly
-  }));
+    await send('done', data.ref(v, i));               // shows as done instantly
+  })));
   scope.querySelectorAll('[data-yday]').forEach(b => b.addEventListener('click', e => {   // log / unlog yesterday
     e.stopPropagation();
     const i = +b.dataset.yday, v = snap.state.habits[i];
     if (!v || b.classList.contains('sent')) return;
     b.classList.add('sent'); navigator.vibrate?.(10);
-    send(b.dataset.on === '1' ? 'done' : 'undo', { ...data.ref(v, i), day: 'yesterday' });
+    const on = b.dataset.on === '1', uid = v.uid;
+    send(on ? 'done' : 'undo', { ...data.ref(v, i), day: 'yesterday' });
+    if (!on) showSnack('Yesterday unmarked', async () => {          // the streak can drop a lot: one tap brings it back
+      const j = (snap.state?.habits ?? []).findIndex(x => x.uid === uid);
+      if (j >= 0) await send('done', { ...data.ref(snap.state.habits[j], j), day: 'yesterday' });
+    });
   }));
-  scope.querySelectorAll('[data-undo]').forEach(b => b.addEventListener('click', e => {
+  scope.querySelectorAll('[data-undo]').forEach(b => b.addEventListener('click', once(b, async e => {
     e.stopPropagation();
-    const i = +b.dataset.undo; send('undo', data.ref(snap.state.habits[i], i));
-  }));
+    const i = +b.dataset.undo; await send('undo', data.ref(snap.state.habits[i], i));
+  })));
 
   scope.querySelectorAll('[data-chip]').forEach(b => b.addEventListener('click', () => { q('#n').value = b.dataset.chip; }));
 
-  q('#habit')?.addEventListener('submit', async e => {
+  const hf = q('#habit');
+  hf?.addEventListener('submit', once(hf, async e => {
     e.preventDefault();
-    const f = e.target, i = +f.dataset.i;
+    const f = e.target, eu = f.dataset.u ? +f.dataset.u : null;
     let days = 0;
     for (let b = 0; b < 7; b++) if (f['d' + b].checked) days |= 1 << b;
     if (+f.goal.value > 0) days = 0x7F;                 // "any N a week": every day counts
-    if (!days) return alert('Pick at least one day');
     const [hh, mm] = f.t.value.split(':').map(Number);
     const args = { name: f.n.value.trim(), deadline: hh * 60 + mm, days, goal: +f.goal.value };
-    if (!args.name) return;
+    if (!args.name) { f.n.value = ''; f.n.focus(); return toast('Give the habit a name'); }
+    if (!days) return toast('Pick at least one day');
     const look = { emoji: f.emoji.value.trim() || null, color: null, remind: +f.remind.value };
     let uid;
-    if (i >= 0) { const v = snap.state.habits[i]; uid = v.uid; await send('edit', { ...args, ...data.ref(v, i) }); }
-    else { uid = crypto.getRandomValues(new Uint32Array(1))[0] || 1; await send('add', { ...args, uid }); }
-    if (uid) data.setLook(deviceId, uid, look).catch(() => {});
+    if (eu != null) {                                  // edit: found by id, not by place
+      const i = snap.state.habits.findIndex(x => x.uid === eu), v = snap.state.habits[i];
+      if (!v) { toast("That habit isn't on Marco anymore"); return swap('#/'); }
+      uid = v.uid;
+      const old = snap.looks?.[uid] ?? {};
+      const same = v.name === args.name && v.deadline === args.deadline && (v.goal || 0) === args.goal && (args.goal || v.days === args.days);
+      if (same && (old.emoji ?? null) === look.emoji && (old.remind ?? 30) === look.remind) return goBack('#/');   // nothing changed: nothing to send
+      if (!same && !(await send('edit', { ...args, ...data.ref(v, i) }))) return;
+    } else {
+      uid = crypto.getRandomValues(new Uint32Array(1))[0] || 1;
+      if (!(await send('add', { ...args, uid }))) return;
+    }
+    data.setLook(deviceId, uid, look).catch(() => {});
     if (fr === 'habit') { frO.habit = { name: args.name, deadline: args.deadline, remind: look.remind }; localStorage.setItem('marco-fr-habit', JSON.stringify(frO.habit)); return frNext(); }
-    location.hash = '#/';
-  });
+    goBack('#/');
+  }));
 
   // Edit / Add habit: icon follows the name, one-line pickers for time and reminder, days or "any N a week".
   const form = q('#habit.se');
@@ -670,21 +736,24 @@ function bind(scope = root) {
     q('#wk-up').addEventListener('click', () => step(1));
   }
 
-  const cur = () => { const i = +q('#habit').dataset.i; return [i, snap.state.habits[i]]; };
-  q('#del')?.addEventListener('click', async () => {
-    const [i, v] = cur();
-    if (!confirm('Delete this habit and its streak?')) return;
-    await send('delete', data.ref(v, i));
-    location.hash = '#/';
-  });
-  q('#pause')?.addEventListener('click', async () => { const [i, v] = cur(); await send('pause', { ...data.ref(v, i), on: !v.paused }); location.hash = '#/'; });
+  const cur = () => { const u = +q('#habit').dataset.u, i = snap.state.habits.findIndex(x => x.uid === u); return [i, snap.state.habits[i]]; };
+  const del = q('#del'), pz = q('#pause');
+  del?.addEventListener('click', once(del, async () => {   // like a swipe: it goes at once, with an Undo bar (no question first)
+    const [, v] = cur(); if (!v) return swap('#/');
+    goBack('#/'); remove([v.uid]);
+  }));
+  pz?.addEventListener('click', once(pz, async () => {
+    const [i, v] = cur(); if (!v) return swap('#/');
+    if (await send('pause', { ...data.ref(v, i), on: !v.paused })) goBack('#/');
+  }));
 
   // Reminders: one switch. Turning it on sends one test alert, so you see what you'll get.
-  q('#push')?.addEventListener('click', async () => {
+  const pu = q('#push');
+  pu?.addEventListener('click', once(pu, async () => {
     if (extra.push === 'unsupported') return note('Add Marco to your home screen first');
     if (extra.push === 'on') { await data.push.disable().catch(() => {}); await checkPush(); return route(); }
-    try { await data.push.enable(deviceId); await checkPush(); await data.push.test().catch(() => {}); note('Reminders on · test sent'); } catch (e) { note(e.message); }
-  });
+    try { await data.push.enable(deviceId); await checkPush(); await data.push.test().catch(() => {}); note('Reminders on · test sent'); } catch (e) { note(plain(e)); }
+  }));
   // Buddy habits teaser: the Settings row opens a swipeable slideshow; "I want this" is recorded
   // here at once (so the row says so) and sent to the cloud by data.interest (queued when offline).
   q('#buddy')?.addEventListener('click', () => { location.hash = '#/buddy'; });
@@ -703,6 +772,7 @@ function bind(scope = root) {
       q('#bNext')?.addEventListener('click', () => go(buddyAt + 1));
       q('#bLater')?.addEventListener('click', () => leave());
       q('#bWant')?.addEventListener('click', () => {
+      if (buddyGot) return;
         localStorage.setItem('marco-interest-buddy', new Date().toISOString()); extra.buddyWant = true;
         data.interest?.(deviceId, 'buddy').catch(e => console.warn('interest', e));
         buddyGot = true; route();
@@ -721,37 +791,51 @@ function bind(scope = root) {
     const up = () => { if (x0 == null) return; x0 = null; if (!side) return; trk.classList.remove('drag'); go(Math.abs(dx) > 60 ? buddyAt + (dx < 0 ? 1 : -1) : buddyAt); };
     trk.addEventListener('pointerup', up); trk.addEventListener('pointercancel', up);
   }
-  const leave = () => { history.length > 1 ? history.back() : (location.hash = '#/settings'); };
+  const leave = () => goBack(location.hash === '#/buddy' ? '#/settings' : '#/');
   q('#bX')?.addEventListener('click', leave);
-  q('#moods')?.addEventListener('click', () => { location.hash = '#/moods'; });
+  q('#moods')?.addEventListener('click', () => { location.hash = '#/moods'; });   // Settings link (until tap-Marco is OK'd)
+  // Tap Marco (the big one on Home, or the small one in the folded top bar): a little squish, then his moods.
+  scope.querySelectorAll('[data-moods]').forEach(m => {
+    const go = () => { if (m.classList.contains('squish')) return; m.classList.add('squish'); navigator.vibrate?.(8);
+      setTimeout(() => { location.hash = '#/moods'; }, 170); };
+    m.addEventListener('click', go);
+    m.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } });
+  });
   q('#mX')?.addEventListener('click', leave);
   q('#mDone')?.addEventListener('click', leave);
   q('#mAgain')?.addEventListener('click', () => { stopMoods(); route(); });
   q('#bDone')?.addEventListener('click', leave);
-  // Vacation: pause every habit at once (streaks are kept); turning it off resumes the ones it paused.
+  // Vacation: one command to Marco (pause_all); he pauses every habit and, when it's turned off, resumes only the
+  // ones it paused. The switch moves at once; taps are ignored until Marco confirms (or 15 s pass).
   q('#vac')?.addEventListener('click', async () => {
-    const hs = snap.state?.habits ?? [], on = !ui.onVacation(snap);
-    let set;
-    if (on) { set = hs.filter(h => !h.paused).map(h => h.uid); localStorage.setItem('marco-vac', JSON.stringify(set)); }
-    else { const was = JSON.parse(localStorage.getItem('marco-vac') || 'null'); set = was?.length ? was : hs.map(h => h.uid); localStorage.removeItem('marco-vac'); }
-    for (const [i, h] of hs.entries()) if (set.includes(h.uid)) await send('pause', { ...data.ref(h, i), on });
+    if (extra.vac != null) return;
+    const on = !ui.onVacation(snap);
+    extra.vac = on; route();
+    const t = setTimeout(() => { if (extra.vac === on) { extra.vac = null; if (location.hash === '#/settings') route(); } }, 15000);
+    if (!(await send('pause_all', { on }))) { clearTimeout(t); extra.vac = null; return route(); }
     note(on ? 'Vacation on · streaks kept' : 'Welcome back');
   });
-  q('#tz')?.addEventListener('click', async () => { await send('tz', data.tzArgs()); note('Time zone sent to Marco'); });
-  q('#update')?.addEventListener('click', async () => { await send('update', {}); note('Marco is checking for an update'); });
-  q('#backups')?.addEventListener('click', async () => {
-    let list; try { list = await data.backups(); } catch (e) { return note(e.message); }
+  const tzb = q('#tz'), upd = q('#update'), bkb = q('#backups');
+  tzb?.addEventListener('click', once(tzb, async () => { if (await send('tz', data.tzArgs())) note('Time zone sent to Marco'); }));
+  upd?.addEventListener('click', once(upd, async () => { if (await send('update', {})) note('Marco is checking for an update'); }));
+  bkb?.addEventListener('click', once(bkb, async () => {
+    if (document.querySelector('.tps')) return;
+    const label = bkb.textContent; bkb.textContent = 'Loading…';
+    let list; try { list = await data.backups(); } catch (e) { return toast(plain(e)); } finally { bkb.textContent = label; }
     const tmp = document.createElement('div'); tmp.innerHTML = ui.backupSheet(list);
     const el = tmp.firstElementChild; document.body.appendChild(el);
     const close = () => { el.classList.add('out'); setTimeout(() => el.remove(), reduced.matches ? 0 : 180); };
+    let going = false;
     el.addEventListener('click', async e => {
-      const b = e.target.closest('[data-restore],[data-tp-x]'); if (!b) return;
+      const b = e.target.closest('[data-restore],[data-tp-x]'); if (!b || going) return;
       if ('tpX' in b.dataset) return close();
+      going = true; close();
       const bk = list[+b.dataset.restore];
-      if (!confirm(`Replace Marco's habits with the backup from ${bk.day}?`)) return;
-      close(); await send('restore', data.restoreArgs(bk)); location.hash = '#/';
+      const d = ui.dayName(bk.day);
+      if (!(await ask({ title: 'Restore this backup?', text: `Marco's habits become the ${bk.state.habits?.length ?? 0} from ${/^(Today|Yesterday)$/.test(d) ? d.toLowerCase() : d}.`, ok: 'Restore' }))) return;
+      if (await send('restore', data.restoreArgs(bk))) goBack('#/');
     });
-  });
+  }));
 
   const b = q('#b'), s = q('#s'), w = q('#w');
   if (b) {
@@ -770,17 +854,19 @@ function bind(scope = root) {
     }));
   }
 
-  q('#inv')?.addEventListener('click', async () => {
+  const inv = q('#inv');
+  inv?.addEventListener('click', once(inv, async () => {
+    if (invite) return;
     try { invite = await data.invite(deviceId); route(); setTimeout(() => { invite = null; }, 9 * 60_000); }
-    catch (e) { alert(e.message); }
-  });
+    catch (e) { toast(plain(e)); }
+  }));
 }
 
 // A link from marco.local looks like  .../#pair=123456
 async function claimFromLink() {
   const m = (location.hash + location.search).match(/pair=(\d{6})/);
   if (!m) return false;
-  history.replaceState(null, '', location.pathname + '#/');
+  history.replaceState({ n: navN }, '', location.pathname + '#/');
   if (!deviceId) {                                   // a new phone (Marco's QR): the first run links with it at the Link step
     frQr(m[1]); if (!fr) frSet(frSteps()[0]);
     route(); return true;
@@ -796,7 +882,7 @@ async function claimFromLink() {
 }
 
 async function main() {
-  addEventListener('hashchange', async () => { if (!(await claimFromLink())) route(); });
+  addEventListener('hashchange', async () => { stampNav(); if (!(await claimFromLink())) route(); });
   if (deviceId && snap.state) route(); else render(ui.loading());   // instant: last known state
   try {
     await data.start();
