@@ -275,7 +275,7 @@ input[type=time] { color-scheme: dark; margin: 0; width: auto; padding: 10px 12p
   color: var(--act); font-size: 22px; font-weight: 600; letter-spacing: -.2px; cursor: pointer }
 .when svg { opacity: .8 }
 /* Days, mode and reminder: one block, centred across and centred in the space between the time and Save (Ori). */
-.se .mid3 { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: center; align-items: center; padding-bottom: 8px }
+.se .mid3 { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: center; align-items: center }
 .se .dz, .se .wk { flex: none; height: 40px; width: 100%; display: flex; justify-content: space-between; align-items: center }
 .se .dz input { display: none }
 .se .dz label { width: 40px; height: 40px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 700; cursor: pointer;
@@ -328,6 +328,7 @@ input, textarea, [contenteditable] { -webkit-user-select: text; user-select: tex
 @keyframes tprise { from { transform: translate(-50%, 40px); opacity: 0 } }
 .tps.out .dim { animation: fadeo .18s forwards } .tps.out .tp { animation: tpsink .18s forwards }
 @keyframes tpsink { to { transform: translate(-50%, 40px); opacity: 0 } }
+.tps button { margin: 0; width: auto; padding: 0; border-radius: 14px; background: rgba(246,238,243,.07); color: #F6EEF3; font-size: 17px; font-weight: 600 }
 .tp-h { padding: 0 4px; font-size: 15px; font-weight: 600; color: rgba(246,238,243,.75) }
 .tpw { padding-top: 22px }
 .tp-t { text-align: center; font-size: 14px; font-weight: 600; color: rgba(246,238,243,.6) }
