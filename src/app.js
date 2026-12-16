@@ -48,6 +48,7 @@ function morph(html) {
   const t = document.createElement('template'); t.innerHTML = html;
   reconcile(root, [...t.content.children], (o, n, h) => {
     if (n.classList.contains('grid') && o.classList.contains('grid')) { patchGrid(o, n, h); return o; }
+    if (n.classList.contains('ov') && o.classList.contains('ov') && !o.classList.contains('out')) { patchCard(o, n); o.__h = h; return o; }
   });
   if (swOpen && !swOpen.isConnected) swOpen = null;
   return true;
@@ -73,6 +74,21 @@ function reconcile(parent, nu, deep = () => null) {
   for (; i < old.length; i++) old[i].remove();
   fresh.forEach(n => bind(n));
   return fresh;
+}
+// The opened card stays mounted: a live update swaps only the parts that changed (numbers, calendar, button),
+// and the new button fades in over 150 ms. The layer itself never closes or replays.
+function patchCard(o, n) {
+  const ob = o.querySelector('.open2'), nb = n.querySelector('.open2');
+  if (!ob || !nb) return;
+  const kids = [...nb.children];
+  kids.forEach((c, k) => {
+    const old = ob.children[k];
+    if (old && norm(old.outerHTML) === norm(c.outerHTML)) return;
+    if (old) old.replaceWith(c); else ob.appendChild(c);
+    bind(c);
+    if (!reduced.matches && c.classList.contains('acts')) c.animate([{ opacity: .4 }, { opacity: 1 }], { duration: 150, easing: 'ease-out' });
+  });
+  while (ob.children.length > kids.length) ob.lastElementChild.remove();
 }
 function patchGrid(og, ng, h) {
   const was = new Map();

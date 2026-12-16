@@ -147,6 +147,7 @@ input[type=time] { color-scheme: dark; margin: 0; width: auto; padding: 10px 12p
 /* perfect day: a calm mint finish, nothing dimmed */
 .grid.perfect .hc.done { background: linear-gradient(180deg, rgba(63,181,140,.14), rgba(63,181,140,.05)); box-shadow: inset 0 1px 0 rgba(196,245,225,.12), 0 8px 20px rgba(0,0,0,.22) }
 .hc.sending { opacity: .7 }
+.btn2.pend { opacity: .6; pointer-events: none; transition: opacity .2s }
 .addrow { grid-column: span 2; height: 52px; border-radius: 18px; border: 1.5px dashed rgba(246,238,243,.22); display: flex; align-items: center; justify-content: center; gap: 10px;
   color: rgba(246,238,243,.75); font-size: 15px; font-weight: 600 }
 .addrow .pl { width: 26px; height: 26px; border-radius: 50%; background: rgba(246,238,243,.08); display: flex; align-items: center; justify-content: center; font-size: 18px; color: #F6EEF3 }

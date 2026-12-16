@@ -316,9 +316,10 @@ function openCard(c) {
   for (const d of month) cal += `<i class="${d.state}"${d.state === 'pending' ? ` style="border-color:${acc}"` : ''}></i>`;
   for (let k = +last.date.slice(8) + 1; k <= dim; k++) cal += `<i class="future"></i>`;
   const monthName = new Date(Date.UTC(yy, mm - 1, 1)).toLocaleDateString('en-US', { month: 'long', timeZone: 'UTC' });
-  const action = c.pending ? `<div class="btn2 wait">Sending to Marco...</div>`
-    : c.today === 'due' ? `<button class="btn2 main" data-done="${c.i}">Mark done</button>`
-    : c.today === 'done' ? `<button class="btn2" data-undo="${c.i}">Undo today</button>` : '';
+  // While Marco hasn't confirmed yet, the button already shows the new state, just quieter (no "Sending..." text).
+  const wait = c.pending ? ' pend" aria-busy="true' : '';
+  const action = c.today === 'due' ? `<button class="btn2 main${wait}" data-done="${c.i}">Mark done</button>`
+    : c.today === 'done' ? `<button class="btn2${wait}" data-undo="${c.i}">Undo today</button>` : '';
   return `<div class="dim" data-close></div><div class="open2" role="dialog">
     <div class="hd"><div><h4>${label(c)}</h4><div class="soft sub2">${esc(c.paused ? 'Paused' : c.schedule)} · ${esc(c.due)}</div></div><button class="x" data-close aria-label="Close">&#x2715;</button></div>
     <div class="stats2"><div><b>${c.streak}</b><span>Streak</span></div><div><b>${c.best}</b><span>Best</span></div><div><b>${pct}%</b><span>This month</span></div></div>
