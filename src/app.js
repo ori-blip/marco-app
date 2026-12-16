@@ -14,7 +14,13 @@ let hist = null;                       // { uid, days } for the history screen
 let openUid = null;
 let mode = { select: false, selected: new Set(), snack: null };   // home: Select mode, picked cards, Undo bar                    // the habit card that is open on the home screen
 
-const render = html => { root.innerHTML = html; bind(); ui.animate(root); };
+const themeMeta = document.querySelector('meta[name="theme-color"]');
+// Status bar (Android) takes the colour at the top of the page; other screens use the plain background.
+const render = html => {
+  root.innerHTML = html; bind(); ui.animate(root);
+  const top = root.querySelector('.wash')?.dataset.top || ui.BASE;
+  if (themeMeta && themeMeta.content !== top) themeMeta.content = top;
+};
 
 function route() {
   const h = location.hash || '#/';

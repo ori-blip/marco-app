@@ -197,6 +197,14 @@ function perfectRun(habits) {
   return run;
 }
 
+// Status-bar colour: the page's top colour, so the bar and the page join without a seam.
+export const BASE = '#120B11';
+export function mixHex(a, b, t) {
+  const p = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+  const A = p(a), B = p(b);
+  return '#' + A.map((v, i) => Math.round(v * t + B[i] * (1 - t)).toString(16).padStart(2, '0')).join('').toUpperCase();
+}
+
 // Phase-locked loop: re-renders don't restart the breathing.
 const phase = ms => `--bd:-${((Date.now() % ms) / 1000).toFixed(2)}s`;
 
@@ -207,7 +215,8 @@ export function home(snap, view, openUid = null, mode = {}) {
   const day = new Date().toLocaleDateString('en-US', { weekday: 'long' });
   const mood = st ? (st.hero?.mood ?? 0) : 0;
   const calm = mood === 0 || mood === MOOD_DONE, wash = calm ? ORB_DARK[mood] : '#3A3340';   // waiting: neutral dusk, yellow stays on Marco, rings and times
-  let h = `<div class="wash" style="--mood:${wash}"></div><div class="top"><div><div class="kick soft">${esc(day)}</div><h1 class="serif">Marco</h1></div>${gear}</div>`;
+  const top = mixHex(wash, BASE, .24);                     // the exact colour at y=0: app.js gives it to the phone's status bar
+  let h = `<div class="wash" data-top="${top}" style="--mood:${wash};--top:${top}"></div><div class="top"><div><div class="kick soft">${esc(day)}</div><h1 class="serif">Marco</h1></div>${gear}</div>`;
   const hero = (inner, cls = '') => `<div class="hero4 ${cls}" style="--tint:${wash}"><div class="bump"></div>
     <div class="mw${celebrate ? ' hop' : ''}"><div class="msh" style="${phase(4000)}"></div>${celebrate ? burst() : ''}<div class="mbox" style="${phase(4000)}">${marco(mood, view.total, view.done, { fresh: celebrate ? -1 : fresh, close: celebrate })}</div></div>
     <div class="ht4">${inner}</div></div>`;
