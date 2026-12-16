@@ -89,6 +89,9 @@ function orb(mood) {
 // so ball, ring and face are centred by construction. The progress ring sits around the ball at radius 102.
 const CHEEK = ['#FF8FAE', '#FF9F80', '#FF8E72', '#B3122A', '#FF3E8E', '#FF8FAE'];
 const STAGE = [0, 1, 2, 3, 4, 0];                        // app mood -> device stage (5 = done uses happy eyes)
+// A rare nudge to find Marco's side button: only on a perfect day, only while he's been booped fewer than 5 times,
+// and only every third day (fixed per day, so it never flickers between renders).
+const boopHint = st => typeof st?.boops === 'number' && st.boops < 5 && (st.today ?? 0) % 3 === 0;
 const VOICE = ['Marco is calm', 'Marco is waiting', 'Marco is restless', 'Marco is grumpy', 'Marco misses you', 'Marco is proud'];
 const FEAT = '#3A2436';
 let uidSeq = 0;
@@ -239,7 +242,7 @@ export function home(snap, view, openUid = null, mode = {}) {
   let inner;
   if (perfect) {
     const run = perfectRun(view.habits);
-    inner = `<h2 class="serif">Perfect day</h2><div class="l2" style="color:#7FDDB8">${run > 1 ? `${run} in a row` : 'Every habit done'}</div><div class="l3 soft">${VOICE[5]}</div>`;
+    inner = `<h2 class="serif">Perfect day</h2><div class="l2" style="color:#7FDDB8">${run > 1 ? `${run} in a row` : 'Every habit done'}</div><div class="l3 soft">${boopHint(st) ? "Press his button!" : VOICE[5]}</div>`;
   } else if (next) {
     inner = `<h2 class="serif">${label(next)}</h2><div class="l2" style="color:${ACCENT[mood]}">${esc(next.due)}</div><div class="l3 soft">${VOICE[mood] ?? ''}</div>`;
   } else {
