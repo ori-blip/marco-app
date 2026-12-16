@@ -280,7 +280,7 @@ input[type=time] { color-scheme: dark; margin: 0; width: auto; padding: 10px 12p
 .se .dz input { display: none }
 .se .dz label { width: 40px; height: 40px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 700; cursor: pointer;
   color: rgba(246,238,243,.55); box-shadow: inset 0 0 0 1.5px rgba(246,238,243,.18); transition: background .15s, color .15s }
-.se .dz input:checked + label { background: var(--act); color: #1B1426; box-shadow: none }
+.se .dz input:checked + label { background: #F6EEF3; color: #1B1426; box-shadow: none }   /* Ori: lavender only on the values you change */
 .se .wk { display: none; justify-content: center; gap: 20px; font-size: 20px; font-weight: 600 }
 .se .wk span { min-width: 120px; text-align: center }
 .se .stp { width: 40px; height: 40px; border-radius: 50%; padding: 0; background: none; color: #F6EEF3; font-size: 22px; font-weight: 500; box-shadow: inset 0 0 0 1.5px rgba(246,238,243,.18) }
@@ -291,6 +291,8 @@ input[type=time] { color-scheme: dark; margin: 0; width: auto; padding: 10px 12p
 .se .flex .tg { width: 34px; height: 20px; margin: 0 0 0 4px; border-radius: 10px }
 .se .flex .tg::after { top: 3px; left: 3px; width: 14px; height: 14px }
 .se .flex .tg.on::after { transform: translateX(14px) }
+.se .flex b { color: #F6EEF3 } .se.weekly .flex b { color: var(--act) }
+.se .flex .tg.on { background: rgba(246,238,243,.85) }
 .se .rem { position: relative; margin-top: 34px; cursor: pointer }
 .se .rem select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; padding: 0; cursor: pointer }
 .se .foot2 { flex: none }
@@ -380,3 +382,21 @@ input, textarea, [contenteditable] { -webkit-user-select: text; user-select: tex
 .tps .bk button { height: 54px; display: flex; justify-content: space-between; align-items: center; padding: 0 16px; font-size: 16px }
 .tps .bk small { font-size: 13px; font-weight: 500; opacity: .7 }
 .tps .cx { display: block; width: 100%; height: 44px; margin-top: 10px; background: none; color: rgba(246,238,243,.75); font-size: 15px }
+
+/* Buddy habits teaser row: a small lavender tag */
+.set .new { display: inline-flex; align-items: center; height: 18px; margin-left: 6px; padding: 0 7px; border-radius: 9px; background: rgba(195,177,255,.16); color: var(--act); font-size: 11px; font-weight: 700; letter-spacing: .02em; vertical-align: 2px }
+
+/* 7+ habits: as the page scrolls, the hero fades back and this slim bar takes its place (app.js drives --c, 0..1). */
+.cbar { position: fixed; z-index: 8; left: 0; right: 0; top: 0; padding-top: env(safe-area-inset-top); pointer-events: none }
+.cbar::before { content: ""; position: absolute; inset: 0; z-index: -1; opacity: var(--c, 0);
+  background: color-mix(in srgb, var(--top) 90%, transparent); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); box-shadow: 0 1px 0 rgba(246,238,243,.06) }
+.cbar.live { pointer-events: auto }
+.cb-in { max-width: 430px; margin: 0 auto; box-sizing: border-box; height: 60px; padding: 0 16px 0 22px; display: flex; align-items: center; gap: 12px;
+  opacity: calc((var(--c, 0) - .7) * 3.34); transform: translateY(calc((1 - var(--c, 0)) * 6px)) }
+.cb-orb { width: 36px; height: 36px; border-radius: 50%; flex: none; display: flex; align-items: center; justify-content: center }
+.cb-t { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.2 }
+.cb-t b { font-size: 16px; font-weight: 700; color: #F6EEF3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.cb-t span { font-size: 13px; font-weight: 600 }
+.cb-in .ib { width: 40px; height: 40px }
+.hero4 { opacity: calc(1 - var(--hc, 0) * .85); transform: scale(calc(1 - var(--hc, 0) * .05)); transform-origin: 50% 0 }
+.ov .dim, .ov .open2 { z-index: 10 }   /* an open card covers the folded top bar too */

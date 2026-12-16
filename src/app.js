@@ -31,6 +31,7 @@ const render = (html, screen = 'x') => {
     }
   }
   shown.screen = screen;
+  fold();
   const top = root.querySelector('.wash')?.dataset.top || ui.BASE;
   if (themeMeta && themeMeta.content !== top) themeMeta.content = top;
 };
@@ -127,6 +128,20 @@ snackEl.lastChild.addEventListener('click', async () => {
   const u = snackUndo; hideSnack();
   try { await u?.(); } catch (e) { alert("Can't reach the cloud: " + e.message); }
 });
+
+// 7+ habits on Home: scroll folds the hero into the slim top bar. Tied to the scroll position, so it is
+// exactly as fast as the finger and never replays (browsers send scroll once per frame).
+function fold() {
+  const bar = root.querySelector('.cbar'), hero = root.querySelector('.hero4'), sec = root.querySelector('.sec');
+  // Let the page scroll at least until "Today" sits under the bar, even with only 7 habits (like iOS large titles).
+  const need = bar && sec ? Math.ceil(sec.getBoundingClientRect().top + scrollY - 64 + innerHeight) + 'px' : '';
+  if (document.body.style.minHeight !== need) document.body.style.minHeight = need;
+  let c = 0;
+  if (bar && hero) { const end = hero.getBoundingClientRect().bottom + scrollY - 64; c = Math.min(1, Math.max(0, (scrollY - 40) / Math.max(1, end - 40))); }
+  if (bar) { bar.style.setProperty('--c', c.toFixed(3)); bar.classList.toggle('live', c > .6); }
+  hero?.style.setProperty('--hc', c.toFixed(3));
+}
+addEventListener('scroll', fold, { passive: true });
 
 // Time picker sheet: lives outside the screen like the Undo bar. Three snapping wheels; the readout follows
 // as you scroll. A quick chip spins the wheels there and closes; Done keeps; tapping outside cancels.

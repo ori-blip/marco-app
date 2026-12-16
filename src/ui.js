@@ -249,6 +249,12 @@ export function home(snap, view, openUid = null, mode = {}) {
     inner = `<h2 class="serif">${esc(st.hero?.title || 'Hi!')}</h2><div class="l3 soft">${esc(st.hero?.sub || VOICE[mood] || '')}</div>`;
   }
   h += hero(inner, perfect ? 'win' : '');
+  // More than six habits: the page scrolls (the one exception), and the hero folds into this slim bar on the way.
+  if (cards.length > 6) {
+    const t = perfect ? 'Perfect day' : next ? label(next) : (st.hero?.title || 'Hi!');
+    const sub = perfect ? '' : next ? `<span style="color:${ACCENT[mood]}">${esc(next.due)}</span>` : '';
+    h += `<div class="cbar" aria-hidden="true" style="--top:${top}"><div class="cb-in"><div class="cb-orb" style="background:radial-gradient(circle at 35% 30%, ${ORB_LIGHT[mood]}, ${ORB_DARK[mood]} 75%)">${face(mood, .24)}</div><div class="cb-t"><b>${esc(t)}</b>${sub}</div>${gear}</div></div>`;
+  }
   for (const f of snap.failed.slice(-2)) h += `<div class="status off">Marco: ${esc(f.result)}</div>`;
 
   const PLUS = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="rgba(246,238,243,.85)" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>`;
@@ -405,13 +411,14 @@ const S_MOON = SI('<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>');
 const S_BELL = SI('<path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/><path d="M3.26 15.33A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.67C19.41 13.96 18 12.5 18 8A6 6 0 0 0 6 8c0 4.5-1.41 5.96-2.74 7.33"/>');
 const S_PHONE = SI('<rect x="5" y="2" width="14" height="20" rx="2"/><path d="M12 18h.01"/>');
 const S_BAG = SI('<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2"/>');
+const S_DUO = SI('<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><circle cx="17" cy="9" r="2.8"/><path d="M17.5 14.2A5 5 0 0 1 21.5 19"/>');
 const S_GLOBE = SI('<circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20M2 12h20"/>');
 const SUN_S = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="rgba(246,238,243,.5)" stroke-width="2"><circle cx="12" cy="12" r="4"/></svg>`;
 const SUN_L = `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="rgba(246,238,243,.85)" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>`;
 export const onVacation = snap => { const hs = snap.state?.habits ?? []; return hs.length > 0 && hs.every(h => h.paused); };
 export function settings(snap, invite = null, extra = {}) {
   const s = { bright: 70, bed: 23 * 60, wake: 7 * 60, ...(snap.state?.screen ?? {}) };
-  const { push = 'off', phoneTz = '', note = '' } = extra;
+  const { push = 'off', phoneTz = '', note = '', buddy = false } = extra;
   const tz = snap.state?.tz || '';
   const city = z => esc((z || '').split('/').pop().replace(/_/g, ' '));
   const vac = onVacation(snap);
@@ -431,6 +438,7 @@ export function settings(snap, invite = null, extra = {}) {
       <input type="hidden" id="s" value="${hhmm(s.bed)}"><input type="hidden" id="w" value="${hhmm(s.wake)}">
       <div class="lbl3">Habits</div>
       <button type="button" class="r3" id="vac" role="switch" aria-checked="${vac}">${S_BAG}<div class="tx"><b>Vacation</b><small>${vac ? 'All habits paused · streaks kept' : 'Pause all habits, keep streaks'}</small></div>${tg(vac)}</button>
+      ${buddy ? `<button type="button" class="r3" id="buddy">${S_DUO}<div class="tx"><b>Buddy habits <span class="new">New</span></b><small>Coming soon</small></div></button>` : ''}
       <div class="lbl3">This phone</div>
       <button type="button" class="r3" id="push" role="switch" aria-checked="${push === 'on'}">${S_BELL}<div class="tx"><b>Reminders</b><small>${push === 'unsupported' ? 'Add Marco to your home screen first' : 'Alerts before a habit is due'}</small></div>${tg(push === 'on', push === 'unsupported')}</button>
       <button type="button" class="r3" id="inv">${S_PHONE}<div class="tx"><b>Link another phone</b>${invite ? `<small>Code <em>${esc(invite)}</em> · type it on the other phone</small>` : ''}</div></button>
