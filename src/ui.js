@@ -480,12 +480,15 @@ const bConfetti = () => `<div class="cf">${[...Array(24).keys()].map(k => k / 24
 export const BUDDY_N = 5;
 function buddySlides() {
   return [
-    [`<div class="duo"><div class="pp me">E<small>You</small></div><div class="dash"></div><div class="lnkchip">${B_LINK}Invite link</div><div class="pp sam">S<small>Sam</small></div></div>`,
+    [`<div class="o-b"><div class="peek">${marco(5, 0, 0)}</div><div class="card">
+      <div class="top"><span class="av">${marco(5, 0, 0)}</span>Marco<time>now</time></div>
+      <div class="msg"><b>Eytan</b> wants to do Gym with you.</div>
+      <div class="habit"><span class="ic">${B_GYM}</span><span><b>Gym</b> · 3× a week</span><span class="join">Join</span></div></div></div>`,
      'Do it together', 'Invite a friend. <b>No Marco needed.</b>', ''],
     [bCard(`<div class="chips"><span class="lead">You're ahead · 2–1</span><span class="pf">Sam · 📸 proof</span></div>`, true),
      'Side by side', 'One habit, both your weeks.', ''],
     [`<div class="dev2">${marco(1, 0, 0)}<div class="buddy-dot">S</div><div class="ping"><i></i>Sam checked in</div><div class="vs">You <em>2</em> – 1 Sam</div></div>`,
-     'Marco keeps score', 'Ahead, he\'s smug. Behind, <b>worried</b>.', 'On Marco and in the app'],
+     'Marco keeps score', 'Ahead, he\'s smug. Behind, <b>worried</b>.', 'On both your phones and on Marco'],
     [bCard(`<div class="stake"><span class="cup">☕</span><div><b>Loser buys coffee</b><span>Agreed by you and Sam</span></div></div><div class="alt">or <b>50 push-ups</b></div>`),
      'Play for something', 'Pick a stake. Settle it on Sunday.', ''],
     [`<div class="dev2">${bConfetti()}${marco(5, 0, 0)}<div class="win">YOU WIN</div><div class="vs">You <em>3</em> – 2 Sam</div></div>`,

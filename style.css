@@ -547,3 +547,18 @@ display: flex; flex-direction: column; align-items: center; justify-content: cen
 .fr .how b { color: #F6EEF3; font-weight: 600 }
 .fr .how i { width: 26px; height: 26px; border-radius: 50%; flex: none; font-style: normal; font-size: 13px; font-weight: 700; display: flex; align-items: center; justify-content: center; background: rgba(246,238,243,.1); color: #F6EEF3 }
 .fr .how svg { vertical-align: -3px }
+
+/* Buddy slide 1 (Ori picked B, 2026-12-15): the invite Sam gets, with Marco peeking over it */
+.bd .o-b { position: relative; width: 300px; display: flex; flex-direction: column; align-items: center }
+.bd .o-b .peek { position: relative; z-index: 0; width: 112px; height: 84px; margin-bottom: -20px; overflow: hidden }
+.bd .o-b .peek svg { width: 112px; height: 112px; display: block }
+.bd .o-b .card { position: relative; z-index: 1; width: 300px; box-sizing: border-box; padding: 16px 16px 14px; border-radius: 24px; background: #221A22; box-shadow: inset 0 0 0 1px rgba(246,238,243,.08), 0 18px 40px rgba(0,0,0,.45); text-align: left }
+.bd .o-b .top { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: rgba(246,238,243,.6) }
+.bd .o-b .top .av { width: 22px; height: 22px; border-radius: 50%; overflow: hidden; background: #4CC99A } .bd .o-b .top .av svg { width: 22px; height: 22px }
+.bd .o-b .top time { margin-left: auto; font-weight: 500 }
+.bd .o-b .msg { margin-top: 10px; font-size: 17px; line-height: 23px; font-weight: 500; color: #F6EEF3 }
+.bd .o-b .msg b { font-weight: 700 }
+.bd .o-b .habit { margin-top: 12px; display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 16px; background: rgba(246,238,243,.06); font-size: 14px; color: rgba(246,238,243,.75) }
+.bd .o-b .habit .ic { width: 30px; height: 30px; border-radius: 50%; background: #4CC99A; display: flex; align-items: center; justify-content: center } .bd .o-b .habit .ic svg { width: 16px; height: 16px }
+.bd .o-b .habit b { color: #F6EEF3; font-weight: 600 }
+.bd .o-b .join { margin-left: auto; height: 32px; padding: 0 16px; border-radius: 16px; background: #F6EEF3; color: #120B11; font-size: 14px; font-weight: 700; display: flex; align-items: center }
