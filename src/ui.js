@@ -332,34 +332,47 @@ const REMIND = [[-1, 'Off'], [0, 'At the time'], [15, '15 min before'], [30, '30
 // Rule (Ori, 2026-12-15): every page fits on one phone screen (~393x800) without scrolling.
 const titleBar = t => `<div class="tb"><a href="#/" class="ib tbk" aria-label="Back"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="rgba(246,238,243,.85)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg></a><h2 class="serif">${t}</h2></div>`;
 
+// The habit's icon for the Edit / Add screen: picked from the name (or the saved emoji); a faint sprout while empty.
+export function formIcon(name, emoji) {
+  const n = (name || '').trim();
+  if (!n && !emoji) return `<svg viewBox="0 0 24 24" fill="none" stroke="#F6EEF3" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICONS.sprout}</svg>`;
+  return habitIcon({ name: n, emoji }, 'rgba(246,238,243,.85)');
+}
+export const ampm = m => { const h = Math.floor(m / 60), mm = m % 60; return `${h % 12 || 12}${mm ? ':' + String(mm).padStart(2, '0') : ''} ${h < 12 ? 'AM' : 'PM'}`; };
+export const remindLine = v => v < 0 ? 'No reminder' : `Remind me <b>${(REMIND.find(r => r[0] === v) ?? REMIND[3])[1].replace('At the time', 'on time')}</b>`;
+
+// Edit / Add habit (Streaks / Reminders spirit): the name is the title, one tappable line each for time and reminder,
+// the 7 days (or "any N a week"), one Save. One fixed layout for both screens: every row sits at the same height.
 export function habitForm(habit, index, look = {}, count = 0) {
-  // The roomy card look. Rule (Ori, 2026-12-15): fits one screen (~393x800) without squeezing:
-  // History lives in the opened card on Home, reordering is press-and-hold on Home.
   const edit = !!habit;
-  const name = habit?.name ?? '', t = hhmm(habit?.deadline ?? 20 * 60), days = habit?.days ?? 0x7F, goal = habit?.goal ?? 0;
-  const L = 'MTWTFSS';
-  let h = `${back}<h2>${edit ? 'Edit habit' : 'New habit'}</h2>
-  <form id="habit" class="hf" data-i="${edit ? index : -1}">
-    <div class="card"><div class="lab">What</div><div class="nmrow"><input id="n" name="n" required maxlength="30" autocomplete="off" placeholder="e.g. Read 10 pages" value="${esc(name)}" aria-label="Habit name"><input name="emoji" maxlength="4" class="emoji" value="${esc(look.emoji ?? '')}" placeholder="🙂" aria-label="Emoji"></div>`;
-  if (!edit) {
-    h += `<div class="chips">` + ['Drink water', 'Walk 10 min', 'Stretch', 'Read 10 pages', 'Meditate 5 min']
-      .map(c => `<button type="button" class="chip" data-chip="${esc(c)}">${esc(c)}</button>`).join('') + `</div>`;
-  }
-  h += `</div><div class="card"><div class="pair" style="margin:0"><span class="lab">Done by</span><input name="t" type="time" required value="${t}"></div>
-    <div class="pair"><span>Reminder</span><select name="remind">` +
-    REMIND.map(([v, l]) => `<option value="${v}" ${(look.remind ?? 30) === v ? 'selected' : ''}>${l}</option>`).join('') +
-    `</select></div></div>
-    <div class="card"><div class="lab">Days</div><div class="days">`;
+  const name = habit?.name ?? '', dl = habit?.deadline ?? 20 * 60, days = habit?.days ?? 0x7F, goal = habit?.goal ?? 0;
+  const remind = look.remind ?? 30, weekly = goal > 0, n = weekly ? goal : 3;
+  const ico = `<div class="ico${name ? '' : ' empty'}" id="ico">${formIcon(name, look.emoji)}</div>`;
+  const DOWN = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="#F6EEF3" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>`;
+  const BELL = `<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="rgba(246,238,243,.75)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/><path d="M3.26 15.33A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.67C19.41 13.96 18 12.5 18 8A6 6 0 0 0 6 8c0 4.5-1.41 5.96-2.74 7.33"/></svg>`;
+  const CAL = `<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="rgba(246,238,243,.75)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>`;
+  const wash = '#3A3340', top = mixHex(wash, BASE, .24);
+  let dz = '';
   for (let k = 0; k < 7; k++) {                     // Mon..Sun on screen; bit 0 = Sunday
     const bit = (k + 1) % 7;
-    h += `<input type="checkbox" id="d${bit}" name="d${bit}" ${days & (1 << bit) ? 'checked' : ''}><label for="d${bit}">${L[k]}</label>`;
+    dz += `<input type="checkbox" id="d${bit}" name="d${bit}" ${days & (1 << bit) ? 'checked' : ''}><label for="d${bit}">${'MTWTFSS'[k]}</label>`;
   }
-  h += `</div><div class="pair"><span>How often</span><select name="goal">` +
-    [0, 1, 2, 3, 4, 5, 6].map(g => `<option value="${g}" ${g === goal ? 'selected' : ''}>${g ? `${g}× a week` : 'Every day picked'}</option>`).join('') +
-    `</select></div></div>
-    <button>${edit ? 'Save' : 'Add habit'}</button></form>`;
-  if (edit) h += `<div class="quiet"><button type="button" id="pause" class="lnk">${habit.paused ? 'Resume' : 'Pause'}</button><span>·</span><button type="button" id="del" class="lnk red">Delete habit</button></div>`;
-  return h;
+  return `<div class="wash" data-top="${top}" style="--mood:${wash};--top:${top}"></div>
+  <form id="habit" class="se${weekly ? ' weekly' : ''}" data-i="${edit ? index : -1}" autocomplete="off">
+    <div class="se-top"><a href="#/" class="ib" aria-label="Back"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="rgba(246,238,243,.85)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg></a></div>
+    ${ico}
+    <input id="n" name="n" class="nmx" required maxlength="30" placeholder="New habit" value="${esc(name)}" aria-label="Habit name"${edit ? '' : ' autofocus'}>
+    <label class="when"><span id="whenTx">by ${ampm(dl)}</span>${DOWN}<input name="t" id="t" type="time" required value="${hhmm(dl)}" aria-label="Done by"></label>
+    <div class="dz">${dz}</div>
+    <div class="wk" aria-live="polite"><button type="button" class="stp" id="wk-dn" aria-label="Fewer">&minus;</button><span id="wkTx">${n}× a week</span><button type="button" class="stp" id="wk-up" aria-label="More">+</button></div>
+    <input type="hidden" name="goal" id="goal" value="${goal}">
+    <div class="q mode">${CAL}<button type="button" id="m-days" class="${weekly ? '' : 'on'}">These days</button><span class="sl">/</span><button type="button" id="m-week" class="${weekly ? 'on' : ''}">Any <span id="wkN">${n}</span> a week</button></div>
+    <label class="q rem">${BELL}<span id="remTx">${remindLine(remind)}</span><select name="remind" id="remind" aria-label="Reminder">` +
+    REMIND.map(([v, l]) => `<option value="${v}" ${remind === v ? 'selected' : ''}>${l}</option>`).join('') + `</select></label>
+    <input type="hidden" name="emoji" value="${esc(look.emoji ?? '')}">
+    <div class="foot2"><button class="go">${edit ? 'Save' : 'Add habit'}</button>
+      <div class="quiet${edit ? '' : ' ghost0'}">${edit ? `<button type="button" id="pause" class="lnk">${habit.paused ? 'Resume' : 'Pause'}</button><span>·</span><button type="button" id="del" class="lnk red">Delete</button>` : '&nbsp;'}</div></div>
+  </form>`;
 }
 
 export function settings(snap, invite = null, extra = {}) {

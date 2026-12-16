@@ -282,7 +282,7 @@ function applyPending(confirmed, pending) {
 // Live view of one Marco: his last state + app changes he hasn't applied yet.
 export function watch(deviceId, onChange) {
   let snap = { state: null, confirmed: null, stateAt: null, seenAt: null, online: false, pending: [], failed: [], looks: {}, queued: 0 };
-  let stopped = false, loaded = [];
+  let stopped = false, loaded = [], quick = null;
   let locals = outbox().filter(c => c.device === deviceId);     // waiting for internet since last time
   const emit = () => {
     const seen = Math.max(Date.parse(snap.seenAt || 0) || 0, Date.parse(snap.stateAt || 0) || 0);
@@ -291,6 +291,9 @@ export function watch(deviceId, onChange) {
     snap.queued = outbox().filter(c => c.device === deviceId).length;
     snap.state = applyPending(snap.confirmed, snap.pending);
     if (!stopped) onChange({ ...snap });
+    // A change is on its way to Marco: look every 1.5 s too, in case the live connection is asleep
+    if (!stopped && !quick && navigator.onLine && snap.pending.length > snap.queued)
+      quick = setTimeout(() => { quick = null; safeLoad(); }, 1500);
   };
 
   async function load() {
@@ -331,17 +334,21 @@ export function watch(deviceId, onChange) {
     state: () => snap.confirmed,
   };
   const safeLoad = () => load().catch(() => emit());        // offline: keep showing what we know
+  // Tell the cloud the app is open: Marco then asks for changes every second instead of every 5 s.
+  const here = () => { if (document.visibilityState === 'visible') db.rpc('app_here', { p_device: deviceId }).then(() => {}, () => {}); };
+  here();
+  const herePing = setInterval(here, 20_000);
   safeLoad();
   flush();
   const poll = setInterval(safeLoad, 15_000);                 // backup in case the live connection drops
   const tick = setInterval(emit, 10_000);                 // keep "last seen" fresh
-  const onVisible = () => { if (document.visibilityState === 'visible') safeLoad(); };
+  const onVisible = () => { if (document.visibilityState === 'visible') { here(); safeLoad(); } };
   document.addEventListener('visibilitychange', onVisible);
 
   return function stop() {
     stopped = true;
     watcher = null;
-    clearInterval(poll); clearInterval(tick);
+    clearInterval(poll); clearInterval(tick); clearInterval(herePing); clearTimeout(quick);
     document.removeEventListener('visibilitychange', onVisible);
     db.removeChannel(ch);
   };

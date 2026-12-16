@@ -277,3 +277,42 @@ input[type=time] { color-scheme: dark; margin: 0; width: auto; padding: 10px 12p
 .sync.words { max-width: 170px; text-align: right; font-size: 12px; line-height: 1.3; color: rgba(246,238,243,.75) }
 @keyframes syncp { 0%, 100% { opacity: .25 } 50% { opacity: .9 } }
 @media (prefers-reduced-motion: reduce) { .sync.dot { animation: none; opacity: .6 } }
+
+/* Edit / Add habit, simple (Streaks / Reminders spirit). One fixed layout for both screens, on an 8 px rhythm:
+   back 14 · icon 88 · title 168 · time 214 · days 296 · mode 360 · reminder 396 · Save sits at the bottom. */
+.se { position: relative; display: flex; flex-direction: column; padding: calc(14px + env(safe-area-inset-top)) 8px 0;
+  height: calc(min(800px, 100dvh) - 32px - env(safe-area-inset-bottom)); box-sizing: border-box }
+.se input, .se select, .se button { margin: 0 }
+.se-top { height: 40px; flex: none }
+.se .ico { width: 56px; height: 56px; flex: none; margin-top: 34px; border-radius: 50%; display: flex; align-items: center; justify-content: center; box-shadow: inset 0 0 0 2px rgba(246,238,243,.16) }
+.se .ico svg { width: 26px; height: 26px }
+.se .ico .emo { font-size: 26px } .se .ico .ini { font-size: 24px; font-weight: 700 }
+.se .ico.empty { box-shadow: inset 0 0 0 2px rgba(246,238,243,.08) } .se .ico.empty svg { opacity: .3 }
+.nmx { flex: none; height: 46px; margin-top: 24px !important; padding: 0; border: 0; border-radius: 0; background: none; outline: none; width: 100%;
+  font-family: 'Fraunces', Georgia, serif; font-weight: 600; font-size: 38px; line-height: 46px; letter-spacing: -.5px; color: #F6EEF3; caret-color: #F6EEF3 }
+.nmx::placeholder { color: rgba(246,238,243,.32) }
+.nmx:focus { box-shadow: 0 2px 0 rgba(246,238,243,.22) }
+.when { position: relative; flex: none; align-self: flex-start; height: 36px; display: inline-flex; align-items: center; gap: 8px; color: rgba(246,238,243,.85); font-size: 22px; font-weight: 600; letter-spacing: -.2px; cursor: pointer }
+.when svg { opacity: .5 }
+.when input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; padding: 0; cursor: pointer }
+.se .dz, .se .wk { flex: none; height: 40px; margin-top: 46px; display: flex; justify-content: space-between; align-items: center }
+.se .dz input { display: none }
+.se .dz label { width: 40px; height: 40px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 700; cursor: pointer;
+  color: rgba(246,238,243,.55); box-shadow: inset 0 0 0 1.5px rgba(246,238,243,.18); transition: background .15s, color .15s }
+.se .dz input:checked + label { background: #F6EEF3; color: #120B11; box-shadow: none }
+.se .wk { display: none; justify-content: flex-start; gap: 20px; font-size: 20px; font-weight: 600 }
+.se .wk span { min-width: 120px; text-align: center }
+.se .stp { width: 40px; height: 40px; border-radius: 50%; padding: 0; background: none; color: #F6EEF3; font-size: 22px; font-weight: 500; box-shadow: inset 0 0 0 1.5px rgba(246,238,243,.18) }
+.se.weekly .dz { display: none } .se.weekly .wk { display: flex }
+.se .q { flex: none; height: 24px; display: flex; align-items: center; gap: 8px; font-size: 15px; color: rgba(246,238,243,.75) }
+.se .q b { color: #F6EEF3; font-weight: 600 }
+.se .mode { margin-top: 24px }
+.se .mode button { width: auto; padding: 0; background: none; font-size: 15px; font-weight: 500; color: rgba(246,238,243,.5) }
+.se .mode button.on { color: #F6EEF3; font-weight: 600 }
+.se .mode .sl { color: rgba(246,238,243,.3) }
+.se .rem { position: relative; margin-top: 12px; align-self: flex-start; cursor: pointer }
+.se .rem select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; padding: 0; cursor: pointer }
+.se .foot2 { margin-top: auto; flex: none }
+.se .go { height: 56px; border-radius: 28px; font-size: 17px }
+.se .quiet { height: 44px; margin: 0 }
+.se .quiet.ghost0 { visibility: hidden }

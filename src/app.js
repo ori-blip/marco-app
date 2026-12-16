@@ -242,6 +242,7 @@ function bind() {
     const f = e.target, i = +f.dataset.i;
     let days = 0;
     for (let b = 0; b < 7; b++) if (f['d' + b].checked) days |= 1 << b;
+    if (+f.goal.value > 0) days = 0x7F;                 // "any N a week": every day counts
     if (!days) return alert('Pick at least one day');
     const [hh, mm] = f.t.value.split(':').map(Number);
     const args = { name: f.n.value.trim(), deadline: hh * 60 + mm, days, goal: +f.goal.value };
@@ -253,6 +254,27 @@ function bind() {
     if (uid) data.setLook(deviceId, uid, look).catch(() => {});
     location.hash = '#/';
   });
+
+  // Edit / Add habit: icon follows the name, one-line pickers for time and reminder, days or "any N a week".
+  const form = q('#habit.se');
+  if (form) {
+    const ico = q('#ico'), goal = q('#goal');
+    let n = +goal.value || 3;
+    form.n.addEventListener('input', () => { ico.innerHTML = ui.formIcon(form.n.value, form.emoji.value); ico.classList.toggle('empty', !form.n.value.trim() && !form.emoji.value); });
+    const t = q('#t');
+    t.addEventListener('click', () => { try { t.showPicker(); } catch {} });
+    t.addEventListener('change', () => { const [hh, mm] = t.value.split(':').map(Number); if (!isNaN(hh)) q('#whenTx').textContent = 'by ' + ui.ampm(hh * 60 + mm); });
+    q('#remind').addEventListener('change', e => { q('#remTx').innerHTML = ui.remindLine(+e.target.value); });
+    const mode = weekly => {
+      form.classList.toggle('weekly', weekly); goal.value = weekly ? n : 0;
+      q('#m-days').classList.toggle('on', !weekly); q('#m-week').classList.toggle('on', weekly);
+    };
+    q('#m-days').addEventListener('click', () => mode(false));
+    q('#m-week').addEventListener('click', () => mode(true));
+    const step = d => { n = Math.min(6, Math.max(1, n + d)); q('#wkTx').textContent = `${n}× a week`; q('#wkN').textContent = n; goal.value = n; };
+    q('#wk-dn').addEventListener('click', () => step(-1));
+    q('#wk-up').addEventListener('click', () => step(1));
+  }
 
   const cur = () => { const i = +q('#habit').dataset.i; return [i, snap.state.habits[i]]; };
   q('#del')?.addEventListener('click', async () => {
