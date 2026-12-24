@@ -10,7 +10,7 @@ import * as L from './link.js';
 import { openWorks } from './works.js';
 import { cut, cardHtml, formHtml, formIcon, flexLine, buddyHtml, BUDDY_N, onDay, every, scheduleText, iconPath, kindOf, hkind, KINDS, atOf, atText, atShort, deadline,
   unsure, nameTime, vague, whenRow, cleanTill, autoTiny, badDay, setupFor, cueWord, MOMENT, WHEN, shapeReady, setVague, retime } from './habit.js';
-import { CLOUD, FN_CHAT, LINK } from './config.js';
+import { CLOUD, FN_CHAT, LINK, VERSION } from './config.js';
 import * as B from './backup.js';
 
 const KEY = 'solo-marco-1';
@@ -126,11 +126,10 @@ const doneN = () => S.habits.filter(h => !h.check && isDone(h)).length;
 // turns grumpy from cue + 60. A habit with no time keeps the clock: waiting after noon, restless at 6 PM, grumpy at 9 PM
 // (`by` / `no` never past waiting). The most pressing open habit sets the face. Calm, never grumpy, after a Rough or Meh day,
 // after 22:00 and while the miss line shows. Heartbroken only when you come back after 2+ days away, until your first tap.
-// Done = proud.
+// Done = proud. A phone with a desk Marco: always the gadget's face instead (Ori, 2026-12-23). Only the words stay kind.
 let missed = false;                                      // set at start when you were away 2+ days
 const wrap = at => (at < 240 ? (marcoClock() ? L.DAY_END : at + 1440) : at);          // a time after midnight belongs to the evening before (like mins())
 function habitMood(h, m) {
-  if (linked() && L.linkedHabit(h)) return L.stage(S, h, m, tnum());      // the same face as the gadget, by his own rule
   const k = hkind(h), at = atOf(h), noon = m >= 12 * 60 ? 1 : 0;
   if (at == null) { const clock = m >= 21 * 60 ? 3 : m >= 18 * 60 ? 2 : noon; return k === 'do' ? clock : Math.min(clock, 1); }
   const a = wrap(at);
@@ -138,6 +137,7 @@ function habitMood(h, m) {
   return m >= a + 60 ? 3 : m >= a - 30 ? 2 : noon;
 }
 function mood() {
+  if (linked()) return L.face(S, mins(), tnum());
   const q0 = queue()[0]?.type;
   if (q0 === 'health') return 1;                         // a data health alert: the waiting face (spec 5d)
   if (live().length && doneN() >= live().length) return 5;                           // the review's items (spec 2G, 6): proud at "It's yours now.",
@@ -473,7 +473,7 @@ function snapshot() {
   return {
     day: k, tz: (linked() && S.link.tz) || Intl.DateTimeFormat().resolvedOptions().timeZone, spicy: spicy(), times: S.nudge,
     habits: S.habits.filter(h => !h.check && !h.paused).map(h => plan(h, k)),
-    sleep: D.sleep != null, feel: D.day != null, seen: S.seen,     // seen: the silent days (spec 2H, solo-nudges)
+    sleep: D.sleep != null, feel: D.day != null, seen: S.seen, v: VERSION,     // seen: the silent days (spec 2H, solo-nudges); v: the version this phone runs
     act: active(D), mat: linked() ? S.link.at : undefined, uids: linked() ? S.link.uids : undefined,      // how new Marco's own state was when the phone last read it, and the habits he had
     todos: S.todos.filter(t => !t.done && ahead(t, new Date(Date.now() - 36e5))).sort(byTime).slice(0, 20).map(({ id, name, on, at }) => ({ id, name, on, at })),   // pings still to come (and the last hour's, if one is late)
   };
@@ -525,7 +525,7 @@ let boopM = null, boopT;                                 // tap Marco: his happy
 let fx = null;                                           // one-shot hop + burst on the next render
 function face() {
   const f = fx; fx = null;
-  return `<div class="mw${f ? ' hop' : boopM != null ? ' boop' : ''}" data-act="boop" role="button" aria-label="Marco"><div class="msh"></div>${f ? burst(f.big) : ''}<div class="mbox">${marco(mood(), live().length, doneN(), { fresh: f?.seg ?? -1, close: !!f?.close, joy: boopM != null })}</div></div>`;
+  return `<div class="mw${f ? ' hop' : boopM != null ? ' boop' : ''}" data-act="boop" data-mood="${mood()}" role="button" aria-label="Marco"><div class="msh"></div>${f ? burst(f.big) : ''}<div class="mbox">${marco(mood(), live().length, doneN(), { fresh: f?.seg ?? -1, close: !!f?.close, joy: boopM != null })}</div></div>`;
 }
 // The comeback (2D) gets the big burst: more, bigger and farther pieces.
 function burst(big = false) {

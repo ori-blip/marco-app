@@ -1,7 +1,7 @@
 // sw.js - Solo Marco installs, opens instantly offline, and takes nudge answers right on the lock screen.
 // The app's files are kept as one whole version per publish (never single newer files in an older version), under a name
 // with this address in it: the icon at /marco-app/ and the page at /marco-solo/ share one storage and must not clear each other.
-const HERE = '@' + new URL('./', self.location.href).pathname, CACHE = 'solo-20261224042421' + HERE;
+const HERE = '@' + new URL('./', self.location.href).pathname, CACHE = 'solo-20261224051044' + HERE;
 const SHELL = ['./', 'index.html', 'base.css', 'solo.css', 'manifest.webmanifest', 'src/app.js', 'src/face.js', 'src/voice.js', 'src/chat.js', 'src/brain.js', 'src/backup.js', 'src/works.js', 'src/habit.js',
   'src/nudge.js', 'src/config.js', 'src/link.js', 'src/marco.js', 'src/tz.js', 'src/supabase.js', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/badge-96.png'];
 

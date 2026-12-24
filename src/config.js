@@ -10,3 +10,6 @@ export const FN_BACKUP = CLOUD.url ? `${CLOUD.url}/functions/v1/solo-backup` : '
 export const FN_CHAT = CLOUD.url ? `${CLOUD.url}/functions/v1/solo-chat` : '';
 // Linking a real Marco (solo/PLAN-marco-mode.md). Off = nobody sees any of it and none of it runs. On at the switch (step 5).
 export const LINK = true;
+// This version's number, the same as in sw.js (solo/tools/build.mjs fills both in). A phone with reminders on tells the cloud,
+// so after a publish it can be checked that every phone really has it.
+export const VERSION = '20261224051044';

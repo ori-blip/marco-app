@@ -51,6 +51,13 @@ export function stage(S, h, m, today) {
   const D = S.link?.base[h.mid]?.m.deadline ?? deadlineOf(h); return m < D - 120 ? 0 : m < D + 30 ? 1 : m < D + 60 ? 2 : m < D + 120 ? 3 : 4;
 }
 
+// The gadget's face (habit_hero): the most overdue habit still open today decides, finished ones don't soften it. All done = 5.
+// A linked phone always shows exactly this one (Ori, 2026-12-23): also after a rough day, after 10 PM and the day after a miss.
+export function face(S, m, today) {
+  const done = h => ticked(S, h, today), due = S.habits.filter(h => { if (!linkedHabit(h)) return false; const why = blocked(S, h, today, today); return !why || (why === 'goal' && done(h)); }), open = due.filter(h => !done(h));
+  return !due.length ? 0 : !open.length ? 5 : Math.max(...open.map(h => stage(S, h, m, today)));
+}
+
 // ---------- the limits of Marco v5 (what Solo offers on a linked habit) ----------
 const ticked = (S, h, d) => !!S.days[keyOf(d)]?.done?.[h.id];
 export const weekBefore = (S, h, d) => { let n = 0; for (let x = monday(d); x < d; x++) n += ticked(S, h, x); return n; };
