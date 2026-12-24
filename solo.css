@@ -1,0 +1,325 @@
+/* Solo Marco layout (v3, locked 2026-12-16). Marco's own look comes from base.css. */
+html,body{height:100%;overflow:hidden;overscroll-behavior:none;-webkit-user-select:none;user-select:none;touch-action:manipulation}
+body{padding:0 16px}
+#app{height:100%}
+#app>div{display:flex;flex-direction:column;height:100%;padding-bottom:calc(18px + env(safe-area-inset-bottom))}
+.g{flex:1}.g2{flex:.86;min-height:14px}.g0{flex:.3;min-height:12px}
+[role=button]{cursor:pointer}
+.pri{flex:1;height:58px;border-radius:29px;background:#F6EEF3;color:#1B1426;font-size:18px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:10px;box-shadow:0 10px 28px rgba(0,0,0,.35);transition:transform .12s}
+.pri:active,.lt:active,.tile:active,.todo:active{transform:scale(.97)}
+.pri.off{background:rgba(246,238,243,.16);color:rgba(246,238,243,.7);box-shadow:none}
+.pri.alt{background:rgba(246,238,243,.08);color:#F6EEF3;box-shadow:inset 0 1px 0 rgba(255,255,255,.08)}
+.lt{width:96px;flex:none;height:58px;border-radius:29px;background:rgba(246,238,243,.08);box-shadow:inset 0 1px 0 rgba(255,255,255,.08);color:rgba(246,238,243,.85);font-size:17px;font-weight:600;display:flex;align-items:center;justify-content:center;transition:transform .12s}
+.acts{display:flex;gap:10px;flex:none}
+.todo{flex:none;display:flex;align-items:center;gap:12px;height:50px;padding:0 16px;border-radius:18px;background:rgba(246,238,243,.06);margin-top:10px;transition:transform .12s}
+.todo .bx{width:22px;height:22px;border-radius:7px;box-shadow:inset 0 0 0 2px rgba(246,238,243,.3);display:flex;align-items:center;justify-content:center}
+.todo.ok .bx{background:#3FB58C;box-shadow:none}.todo.ok b{color:rgba(246,238,243,.5);text-decoration:line-through}
+.todo b{flex:1;font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.todo .more{flex:none;font-size:13px;font-weight:600;color:rgba(246,238,243,.75);padding:6px 10px;margin-right:-6px;border-radius:12px;background:rgba(246,238,243,.08)}
+.sh .todo{margin-top:0}
+.todo .tm{flex:none;font-size:13px;font-weight:600;color:rgba(246,238,243,.75)}
+/* v3 */
+.V3 .mw{position:relative;left:auto;top:auto;flex:none;width:min(212px,27vh);height:min(212px,27vh);margin:0 auto}
+.V3 .msh{left:28%;top:91%;width:44%}
+.V3 h2{flex:none;text-align:center;font-size:30px;line-height:1.1;margin:22px 0 0}
+.V3 .l2{flex:none;text-align:center;margin-top:5px;font-size:15px;color:rgba(246,238,243,.75)}.V3 .l2 b{color:#F2BE3A;font-weight:600}
+.V3 .lbl{flex:none;display:flex;justify-content:space-between;align-items:center;margin:0 4px 10px;text-align:left}.V3 .lbl h3{margin:0;font-size:17px;font-weight:700}
+.V3 .hab{flex:none;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.tile{border-radius:22px;padding:12px;background:linear-gradient(180deg,rgba(246,238,243,.10),rgba(246,238,243,.06));box-shadow:inset 0 1px 0 rgba(255,255,255,.10),0 8px 20px rgba(0,0,0,.22);transition:transform .12s}
+.tile .ring{width:34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center;box-shadow:inset 0 0 0 2.5px rgba(246,238,243,.3)}
+.tile.now .ring{box-shadow:inset 0 0 0 2.5px #F2BE3A}.tile.ok .ring{background:#3FB58C;box-shadow:none}
+.tile b{display:block;margin-top:9px;font-size:15px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tile span{display:block;margin-top:1px;font-size:12px;color:rgba(246,238,243,.75)}.tile span em{font-style:normal;font-weight:700;color:#F6EEF3}
+.tile.now{box-shadow:inset 0 0 0 1.5px rgba(242,190,58,.6),0 8px 20px rgba(0,0,0,.22)}
+/* sheet, toast */
+#sheet{position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:flex-end;z-index:9}#sheet[hidden]{display:none}
+.sh{width:100%;max-width:430px;margin:0 auto;background:#1E171E;border-radius:28px 28px 0 0;padding:22px 18px calc(22px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:12px}
+.sh h3{margin:0 4px;font-size:20px}.sh input{margin:0;-webkit-user-select:text;user-select:text}.sh .pri{flex:none}.sh form{display:flex;flex-direction:column;gap:12px}
+.lnk{text-align:center;padding:10px;color:rgba(246,238,243,.75);font-weight:600}
+#toast{position:fixed;left:50%;top:calc(70px + env(safe-area-inset-top));transform:translate(-50%,-12px);opacity:0;transition:.25s;background:#2A2230;color:#F6EEF3;padding:12px 18px;border-radius:22px;font-size:15px;font-weight:600;white-space:nowrap;box-shadow:0 10px 30px rgba(0,0,0,.4);pointer-events:none;z-index:8}
+#toast.on{opacity:1;transform:translate(-50%,0)}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* Solo Marco additions */
+body{max-width:430px;margin:0 auto}
+.pick3{flex:1;height:58px;border-radius:29px;background:rgba(246,238,243,.08);box-shadow:inset 0 1px 0 rgba(255,255,255,.08);display:flex;align-items:center;justify-content:center;gap:6px;font-size:15px;font-weight:600;transition:transform .12s}
+.pick3 span{font-size:20px}.pick3:active{transform:scale(.96);background:rgba(246,238,243,.16)}
+.pick3.yn{font-size:17px;font-weight:700}
+.tile .ring .em{font-size:18px;line-height:1}.tile.ok .ring:has(.em){background:rgba(63,181,140,.25);box-shadow:inset 0 0 0 2.5px #3FB58C}
+.ini{font-size:15px;font-weight:700;color:rgba(246,238,243,.9)}
+.set{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:6px 4px;font-size:16px}
+.set.col{flex-direction:column;align-items:stretch}
+.seg{display:flex;background:rgba(246,238,243,.08);border-radius:20px;padding:3px}
+.seg span{padding:8px 16px;border-radius:17px;font-size:15px;font-weight:600;color:rgba(246,238,243,.75);cursor:pointer}
+.seg span.on{background:#C3B1FF;color:#1B1426}
+.times{display:flex;gap:8px;padding:0 4px}.times label{flex:1;font-size:13px;color:rgba(246,238,243,.75)}
+.times select{margin-top:4px;padding:10px 8px;font-size:15px}
+.hrow{display:flex;justify-content:space-between;align-items:center;height:46px;padding:0 14px;border-radius:14px;background:rgba(246,238,243,.05);margin-top:8px;font-weight:600}
+.hrow a{color:#C3B1FF;font-size:14px;cursor:pointer}
+.logs{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.logs div{height:84px;border-radius:20px;background:rgba(246,238,243,.07);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;font-weight:600;font-size:15px;cursor:pointer;transition:transform .12s}
+.logs div:active{transform:scale(.97)}.logs span{font-size:22px}
+.sh .acts{margin:4px 0}
+.V3 h2{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.V3 h2.said{color:#C4F5E1;animation:said .35s ease-out}.V3 h2.said.kind{color:#F6EEF3}
+@keyframes said{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.lt.wide{width:auto;flex:1}
+.todo .up{flex:none;width:36px;height:36px;margin-right:-8px;border-radius:12px;display:flex;align-items:center;justify-content:center;background:rgba(195,177,255,.12)}
+.todo .first{flex:none;font-size:13px}
+.set+.note{margin:-4px 4px 0;text-align:right;font-size:13px}
+.sh .acts .pri{flex:1}
+.tl{display:flex;flex-direction:column;gap:10px}.tl .todo{margin:0}
+.tl.dragging .todo,.tz.dragging .todo{transition:transform .18s}.tl .todo.lift,.tz .todo.lift{transition:none;position:relative;z-index:2;background:#2E2530;box-shadow:0 12px 28px rgba(0,0,0,.45)}
+.hint{text-align:center;font-size:13px;margin-top:-2px}
+.todo{touch-action:none;-webkit-touch-callout:none;position:relative}
+.todo.swiping{transition:none;box-shadow:inset -3px 0 0 rgba(255,107,94,0)}
+.todo.kill{background:rgba(255,107,94,.22);box-shadow:inset 0 0 0 1.5px rgba(255,107,94,.6)}
+.todo{transition:transform .2s,opacity .2s,background .15s}
+.todo.swiping::after{content:'Delete';position:absolute;left:100%;top:0;bottom:0;width:110px;display:flex;align-items:center;justify-content:center;color:#FF6B5E;font-size:15px;font-weight:700}
+
+/* ---- Layout (Ori, 2026-12-17): Marco + habits up top, free space, "next up" zone at the bottom ---- */
+.lay-d .g0{flex:.35;min-height:8px;max-height:40px}
+.lay-d .mw{width:clamp(150px,24vh,212px);height:clamp(150px,24vh,212px)}
+.lay-d h2{margin-top:clamp(14px,2.4vh,22px)}
+.lay-d .lbl{margin:clamp(22px,4vh,40px) 4px 12px}
+.lay-d .hab{row-gap:10px}
+.lay-d .tile{min-height:88px}
+.lay-d .next{flex:none;display:flex;flex-direction:column;gap:12px}
+.lay-d .next .todo{margin:0}
+@media (max-height:760px){.lay-d.six .mw{width:clamp(104px,16vh,212px);height:clamp(104px,16vh,212px)}.lay-d.six .g0{flex:0;min-height:4px}.lay-d.six .next{gap:10px}.lay-d.six .tile{min-height:74px;padding:10px}.lay-d.six .tile .ring{width:30px;height:30px}.lay-d.six .lbl{margin-top:14px}.lay-d.six h2{margin-top:10px}}
+/* To-do zone: fills the space between the habits and the buttons */
+.lay-d .tz{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:center;gap:10px;padding:18px 0;overflow:hidden}
+.lay-d .tz.n3{justify-content:flex-start}
+.lay-d .tz .todo{margin:0;flex:none}
+/* Shorter bottom buttons so nothing feels squashed */
+.lay-d .acts .pri,.lay-d .acts .lt,.lay-d .acts .pick3{height:52px;border-radius:26px}
+.hrow .soft{font-style:normal;font-size:14px;color:rgba(246,238,243,.75)}
+/* Settings wording pass (Ori, 2026-12-17): each check-in time says what Marco asks */
+.set b .sub{display:block;font-style:normal;font-weight:400;font-size:13px;margin-top:2px}
+.times{flex-direction:column;gap:6px}
+.times label{display:flex;align-items:center;gap:10px;font-size:15px;color:#F6EEF3}
+.times label span{font-size:18px;width:24px;text-align:center}
+.times select{margin:0 0 0 auto;width:120px}
+.set b:has(.sub){text-align:left}
+.set b:has(.sub){display:flex;flex-direction:column;align-items:flex-start}
+/* Friends (coming soon) */
+.top .frd{margin-left:auto;margin-right:8px}
+.soon{display:flex;flex-direction:column;gap:10px;margin:6px 0 18px}
+.soon div{display:flex;align-items:center;gap:12px;padding:14px 16px;border-radius:18px;background:rgba(246,238,243,.05);font-size:16px}
+.soon span{font-size:20px}
+.pri.off{opacity:.45;pointer-events:none}
+/* Chat with Marco (tap Marco) */
+.chat{position:fixed;inset:0;z-index:60;background:#0E0A0D;display:flex;flex-direction:column;color:#F6EEF3;transform:translateY(24px);opacity:0;transition:transform .22s ease,opacity .22s ease;padding-bottom:env(safe-area-inset-bottom)}
+.chat.on{transform:none;opacity:1}
+.ch-top{display:flex;align-items:center;gap:10px;padding:calc(14px + env(safe-area-inset-top)) 16px 10px;border-bottom:1px solid rgba(246,238,243,.06)}
+.ch-bk{width:36px;height:36px;display:grid;place-items:center;margin-left:-6px}
+.ch-o{width:40px;height:40px}.ch-o svg{width:100%;height:100%}
+.ch-top b{font:600 20px Fraunces,serif;display:block}.ch-st{font-size:13px;color:#4CC99A}.ch-st.off{color:rgba(246,238,243,.75)}
+.ch-ms{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:10px;padding:16px;overscroll-behavior:contain}
+.ch-ms>:first-child{margin-top:auto}
+.ch-m{max-width:82%;padding:11px 14px;border-radius:20px;font-size:16px;line-height:1.38;user-select:text;-webkit-user-select:text}
+.ch-me{align-self:flex-end;background:#C3B1FF;color:#1A1420;border-bottom-right-radius:6px}
+.ch-mc{align-self:flex-start;background:rgba(246,238,243,.08);border-bottom-left-radius:6px}
+.ch-mc.ch-err{color:rgba(246,238,243,.75)}
+.ch-tag{display:block;width:max-content;max-width:100%;box-sizing:border-box;overflow-wrap:anywhere;line-height:1.3;margin-top:8px;padding:5px 10px;border-radius:12px;background:rgba(76,201,154,.18);color:#7FDDB8;font-size:13px;font-weight:600}
+.ch-hint{display:block;margin-top:6px;font-size:13px;color:rgba(246,238,243,.6)}
+.ch-dots{display:flex;gap:5px;padding:16px}.ch-dots i{width:7px;height:7px;border-radius:50%;background:rgba(246,238,243,.5);animation:chd 1s infinite}
+.ch-dots i:nth-child(2){animation-delay:.15s}.ch-dots i:nth-child(3){animation-delay:.3s}
+@keyframes chd{0%,60%,100%{opacity:.3;transform:none}30%{opacity:1;transform:translateY(-3px)}}
+.ch-in{display:flex;gap:10px;align-items:center;padding:10px 16px 16px}
+.ch-in input{flex:1;height:52px;border-radius:26px;border:0;background:rgba(246,238,243,.07);color:#F6EEF3;padding:0 18px;font:16px Inter,sans-serif;outline:none}
+.ch-in input::placeholder{color:rgba(246,238,243,.5)}
+.ch-in button{width:52px;height:52px;border-radius:50%;border:0;background:#C3B1FF;display:grid;place-items:center;flex:none}
+.ch-in button:disabled{opacity:.35}
+.ch-cam{width:44px;height:52px;display:grid;place-items:center;flex:none;cursor:pointer}
+.ch-in{padding-left:8px}
+.ch-pv{position:relative;width:max-content;margin:0 0 0 18px}.ch-pv img{display:block;height:72px;border-radius:14px}
+.ch-pv a{position:absolute;top:-8px;right:-8px;width:26px;height:26px;border-radius:50%;background:#2A2232;color:#F6EEF3;display:grid;place-items:center;font-size:13px;cursor:pointer}
+.ch-ph{display:block;max-width:180px;border-radius:14px;margin:-3px -6px 6px}
+.ch-try{display:block;width:max-content;max-width:100%;margin-top:10px;padding:9px 14px;border-radius:16px;border:1.5px solid #C3B1FF;color:#C3B1FF;font-size:14px;font-weight:700;cursor:pointer;transition:transform .12s}
+.ch-try:active{transform:scale(.96)}
+.ch-tag.no{background:rgba(242,190,58,.16);color:#F2BE3A}
+/* Shape it with Marco (habit-lock-spec 2B): the top chip and the tap answers under Marco's newest message (lavender = tappable). */
+.ch-shp{align-self:center;max-width:calc(100% - 32px);margin:12px auto 2px;padding:7px 14px;border-radius:16px;background:rgba(246,238,243,.08);color:rgba(246,238,243,.75);font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:none}
+.ch-qs{display:flex;flex-wrap:wrap;gap:8px;align-self:flex-start;max-width:100%;margin-top:-2px}
+.ch-q{width:auto;margin:0;padding:9px 15px;border-radius:18px;border:1.5px solid rgba(195,177,255,.55);background:none;color:#C3B1FF;font:700 15px Inter,sans-serif;cursor:pointer;transition:transform .12s;animation:chq .2s ease both}
+.ch-q:active{transform:scale(.96)}
+@keyframes chq{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+
+/* Backup (Settings) */
+.set .go{color:#C3B1FF;font-weight:600}
+.bk-code{font:700 22px/1.3 ui-monospace,Menlo,Consolas,monospace;letter-spacing:1px;text-align:center;padding:14px 0 6px;user-select:all;-webkit-user-select:all}
+.bk-note{text-align:center;font-size:15px;margin:0 0 14px}
+.bk-in{display:flex !important;flex-direction:row !important;align-items:center;gap:10px;margin-top:14px}.bk-in input{flex:1;min-width:0;margin:0 !important;height:52px}.bk-in .lt{flex:0 0 auto !important;width:auto !important;height:52px;margin:0 !important;padding:0 20px}
+/* What's working (src/works.js) */
+.wk{position:fixed;inset:0;z-index:62;color:#F6EEF3;padding:env(safe-area-inset-top) 22px env(safe-area-inset-bottom);display:flex;flex-direction:column;text-align:left;
+  background:radial-gradient(120% 60% at 50% -10%,rgba(127,221,184,.13),transparent 60%),#0E0A0D;transform:translateY(24px);opacity:0;transition:transform .22s ease,opacity .22s ease}
+.wk.on{transform:none;opacity:1}
+.wk-top{height:64px;display:flex;align-items:center;flex:none}
+.wk-bk{width:40px;height:40px;border-radius:50%;background:rgba(246,238,243,.06);display:grid;place-items:center;margin-left:-4px}
+.wk-eye{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:rgba(246,238,243,.5);font-weight:650}
+.wk h1{font-size:32px;line-height:1.1;margin:10px 0 8px;font-weight:600;white-space:nowrap}
+.wk-sub{color:rgba(246,238,243,.75);font-size:15.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wk-mid{flex:1;display:flex;flex-direction:column;padding-bottom:56px;min-height:0}
+.wk-card{display:grid;column-gap:8px;text-align:center;border-radius:28px;padding:34px 12px 32px;background:linear-gradient(160deg,rgba(127,221,184,.12),rgba(246,238,243,.03) 55%);border:1px solid rgba(246,238,243,.07);box-shadow:0 20px 60px rgba(0,0,0,.35)}
+.wk-c b{display:block;margin-top:9px;font-size:14.5px;font-weight:650;color:rgba(246,238,243,.45);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 4px}
+.wk-c.on b{color:#F6EEF3}
+.wk-b{width:66px;height:66px;margin:0 auto;border-radius:50%;display:grid;place-items:center;box-shadow:0 0 0 1.5px rgba(246,238,243,.18);color:rgba(246,238,243,.4);border:1.5px dashed transparent}
+.wk-c:not(.on) .wk-b{box-shadow:none;border-color:rgba(246,238,243,.25)}
+.wk-b svg{width:28px;height:28px}.wk-b svg{stroke:currentColor}.wk-b .ini{font-size:22px;font-weight:700}
+.wk-c.on .wk-b{color:#7FDDB8;background:radial-gradient(circle at 35% 30%,rgba(127,221,184,.38),rgba(127,221,184,.08) 72%);box-shadow:0 0 0 1px rgba(127,221,184,.45),0 0 24px rgba(127,221,184,.25)}
+.wk-c.warm .wk-b{color:#F2BE3A;background:rgba(242,190,58,.12);box-shadow:0 0 0 1px rgba(242,190,58,.45)}
+.wk-l{display:block;width:2px;height:28px;margin:16px auto;border-radius:2px;background:repeating-linear-gradient(rgba(246,238,243,.25) 0 3px,transparent 3px 7px)}
+.wk-c.on .wk-l{background:linear-gradient(#7FDDB8,rgba(127,221,184,.15));box-shadow:0 0 8px rgba(127,221,184,.6)}
+.wk-c{min-width:0}
+.wk-n{font-size:32px;line-height:1;color:rgba(246,238,243,.45);white-space:nowrap;overflow:hidden;text-overflow:clip;padding:0 2px}
+.wk-c.on .wk-n{color:#7FDDB8}.wk-c.warm .wk-n{color:#F2BE3A}
+.wk-c>span{display:block;margin-top:6px;font-size:13.5px;color:rgba(246,238,243,.45);white-space:nowrap;overflow:hidden;text-overflow:clip}
+.wk-c.on>span{color:rgba(246,238,243,.75)}
+.wk-p{width:64px;height:4px;margin:9px auto 0;border-radius:2px;background:rgba(246,238,243,.08);overflow:hidden}.wk-p i{display:block;height:100%;background:rgba(246,238,243,.35)}
+.wk-chain{display:flex;align-items:center;gap:12px;padding:22px 20px;border-radius:24px;background:linear-gradient(90deg,rgba(127,221,184,.10),rgba(246,238,243,.035))}
+.wk-m{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;flex:none;background:rgba(127,221,184,.14);color:#7FDDB8}.wk-m svg{width:18px;height:18px}
+.wk-ar{color:rgba(246,238,243,.4);font-size:18px}
+.wk-chain b{display:block;font-size:16px;font-weight:600;margin-left:4px}.wk-chain span{display:block;font-size:13.5px;color:rgba(246,238,243,.75);margin:2px 0 0 4px}.wk-chain em{font-style:normal;font-weight:700;color:#7FDDB8}
+.wk-foot{position:absolute;left:16px;right:16px;bottom:calc(34px + env(safe-area-inset-bottom));text-align:center;font-size:13.5px;color:rgba(246,238,243,.5);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* Ask Marco bar, habit card, announcement */
+.askbar{flex:1;height:54px;border-radius:27px;background:rgba(246,238,243,.07);border:1.5px solid rgba(195,177,255,.45);display:flex;align-items:center;padding:0 7px 0 20px;color:rgba(246,238,243,.7);font-size:16.5px}
+.askbar:active{transform:scale(.98)}
+.askbar span{margin-left:auto;width:40px;height:40px;border-radius:50%;background:#C3B1FF;display:grid;place-items:center}
+.V3 .l2 .chip{display:inline-flex;align-items:center;gap:5px;padding:2px 10px;border-radius:12px;background:rgba(246,238,243,.08);color:rgba(246,238,243,.85);font-weight:600}
+.V3 .l2.ok{color:#7FDDB8}.V3 .l2 .lav{color:#C3B1FF;font-weight:700}
+.hc-sub{font-size:16px;margin:-4px 0 6px}.hc-helps{font-size:16px;color:#7FDDB8;margin:0 0 14px}.hc-helps.no{color:rgba(246,238,243,.6)}
+.sh .acts .hc-undo{flex:1;color:#F6EEF3}
+.lnk.lav{color:#C3B1FF}
+.gstep{display:flex;align-items:center;gap:10px;margin-bottom:12px}.gstep span{padding:5px 12px;border-radius:14px;background:rgba(246,238,243,.08);font-size:14px;font-weight:600}.gstep i{font-style:normal;font-size:13px;color:rgba(246,238,243,.5)}
+.ib.dot{position:relative}.ib.dot::after{content:'';position:absolute;top:7px;right:7px;width:9px;height:9px;border-radius:50%;background:#7FDDB8;box-shadow:0 0 0 2px #1a1016,0 0 8px #7FDDB8}
+/* Break-test fixes (2026-12-17): small phones, long names, tall Settings */
+#sheet h3,.gstep,.V3 .l2{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sh{max-height:100dvh;overflow-y:auto;overscroll-behavior:contain}
+/* Small phones: home and the cards are drawn at the design size and scaled down evenly (--z from app.js scaleApp) */
+#app{overflow:hidden}#app>div{width:calc(100% / var(--z,1));height:calc(100% / var(--z,1));transform:scale(var(--z,1));transform-origin:0 0}#sheet{overflow:hidden}
+#sheet .sh{width:calc(100% / var(--z,1));max-width:none;flex-shrink:0;max-height:calc(100dvh / var(--z,1));transform:scale(var(--z,1));transform-origin:0 100%}
+.ch-tx{min-width:0;width:0;flex:1}
+/* Boop: a squish and bounce, like the desk Marco's side button */
+.mw.boop .mbox{transform-origin:50% 92%;animation:boop .7s linear;will-change:transform}
+@keyframes boop{0%{transform:scale(1,1);animation-timing-function:ease-out}18%{transform:scale(1.1,.88);animation-timing-function:ease-in-out}42%{transform:translateY(-8%) scale(.95,1.06);animation-timing-function:ease-in}62%{transform:scale(1.04,.96);animation-timing-function:ease-out}80%{transform:scale(.99,1.01);animation-timing-function:ease-in-out}100%{transform:scale(1,1)}}
+.pick3[aria-pressed=true]{background:rgba(127,221,184,.16);box-shadow:inset 0 0 0 1.5px #7FDDB8;color:#7FDDB8}
+.logs>:last-child:nth-child(odd){grid-column:1/-1}
+.flab{font-size:14px;margin:2px 2px -4px}.feel2{display:flex;flex-direction:column;gap:10px}
+.tile.rest{opacity:.5}
+.tile b{white-space:nowrap;overflow:hidden;text-overflow:clip}
+.tile b.two{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;font-size:14px;line-height:1.12;overflow-wrap:anywhere}
+/* Marco app screens in Solo (habit.js): full page layer + card overlay */
+.pg{position:fixed;inset:0;z-index:60;background:#120B11;padding:0 16px;overflow:hidden}
+/* Layers: in once, out at once; transform + opacity only (Bowerbird) */
+.pg.in{animation:pgIn .22s cubic-bezier(.2,.8,.2,1)}
+.pg.out{animation:pgOut .2s ease-in forwards;pointer-events:none}
+@keyframes pgIn{from{transform:translateX(28%);opacity:0}}
+@keyframes pgOut{to{transform:translateX(28%);opacity:0}}
+.ov.out{pointer-events:none}
+html.lock,html.lock body{overflow:hidden}
+:where(button,[role=button],label){touch-action:manipulation}
+.se .dz label{transition:none}
+:where(.tile,.btn2,.go,.ib,.stp,.se .dz label,.pick3):active{transform:scale(.96)}
+.pg .bd{z-index:auto}
+.ov{position:fixed;inset:0;z-index:60}
+.se .wk{position:static;inset:auto;z-index:auto;padding:0;background:none;transform:none;opacity:1;transition:none;color:#F6EEF3;text-align:center}
+.se.weekly .wk{display:flex}
+.tile .ring{cursor:pointer}
+.open2 h4{white-space:nowrap;overflow:hidden}
+.top .frd + .ib{margin-right:8px}
+.V3 h2.swap{animation:lineIn .38s cubic-bezier(.2,.8,.2,1)}
+@keyframes lineIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.V3 h2.swap{animation:none}}
+/* Mood colour edge to edge (Ori, 2026-12-17): the same glow as before, painted on the page itself, not inside the padded app */
+body{background:transparent}
+#app .V3>.wash{display:none}
+html{min-height:100%;background:linear-gradient(180deg,#120B11 0,rgba(18,11,17,0) 110px),radial-gradient(150% 55% at 50% 0%,color-mix(in srgb,var(--mood) 30%,transparent),transparent 78%),linear-gradient(180deg,var(--sb) 0%,#120B11 45%),#120B11;background-attachment:fixed}
+.hab.dragging .tile{transition:transform .18s cubic-bezier(.2,.8,.2,1)}.hab .tile.lift{transition:none;position:relative;z-index:3;box-shadow:0 14px 30px rgba(0,0,0,.5)}.hab .tile{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.hab .tile{touch-action:none}
+/* Forgot yesterday (Ori, 2026-12-18): yesterday's dot has a soft ring; tapped, it turns lavender and the button confirms. */
+.cal2 i.missed{background:rgba(246,238,243,.10)}
+.cal2 i.yd.sel{box-shadow:0 0 0 2px #221922,0 0 0 4px #C9B6FF}
+/* Marco's big line: room under it so letter tails (g, y, p) are never clipped (Ori, 2026-12-18), same height as before. */
+.V3 h2{padding-bottom:.16em;margin-bottom:-.16em}
+/* Forgot a day: the last 7 days are plain dots you can tap; only the picked one gets the lavender ring. Buttons stay one line. */
+.cal2 i.yd{box-shadow:none}.cal2 i.yd.sel{box-shadow:0 0 0 2px #221922,0 0 0 4px #C9B6FF}
+.open2 .acts .btn2{white-space:nowrap}
+/* Home LOCKED 2026-12-18 (design/solo/home-c-middle.png, right): check-in pill on Marco's line + the What's working card. */
+.V3 .l2 .pill{display:inline-flex;align-items:center;gap:6px;margin-left:10px;padding:4px 11px 4px 8px;border-radius:14px;background:rgba(246,238,243,.07);box-shadow:inset 0 1px 0 rgba(255,255,255,.08);color:rgba(246,238,243,.8);font-weight:500;font-size:14px;vertical-align:1px;cursor:pointer}
+.V3 .l2 .pill:active{transform:scale(.95)}.V3 .l2 .pill.due{color:#F2BE3A}
+.V3 .hw{position:relative;overflow:hidden;width:100%;box-sizing:border-box;display:flex;align-items:center;gap:14px;padding:16px 18px;border-radius:24px;flex:none;cursor:pointer;
+  background:radial-gradient(120% 140% at 0% 0%,rgba(63,181,140,.22),rgba(63,181,140,0) 60%),linear-gradient(180deg,rgba(246,238,243,.09),rgba(246,238,243,.04));
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.10),0 10px 24px rgba(0,0,0,.25);transition:transform .12s}
+.V3 .hw:active{transform:scale(.97)}
+.V3 .hw .wo{width:40px;height:40px;flex:none;border-radius:50%;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle at 35% 30%,#C4F5E1,#3FB58C);box-shadow:0 0 18px rgba(63,181,140,.45)}
+.V3 .hw .wt{flex:1;min-width:0}.V3 .hw .wt b{display:block;font-size:19px;font-weight:600;letter-spacing:-.2px;white-space:nowrap;overflow:hidden}
+.V3 .hw .wt span{display:block;font-size:13px;color:rgba(246,238,243,.75);margin-top:3px}.V3 .hw .wt em{font-style:normal;font-weight:600;color:#7FDDB8}
+.V3 .hw .wc{flex:none}
+.lay-d .tz:has(.hw){padding:8px 0}
+/* Habit lock, wave 3-4 (design/solo/habit-lock-spec.md 2A, 3): the When row on Add / Edit, Marco's mini line + Shape it with Marco
+   for vague wishes, the Edit page's plan fields, the card's plan line. Chips reuse the day picks' look (white = picked). */
+.se .whn{flex:none;width:100%;margin-top:clamp(18px,3.2vh,30px);text-align:center}
+.se .whq{font-size:15px;color:rgba(246,238,243,.75);margin-bottom:10px}
+/* 4 chips on one row from 360 px wide (they wrap to 2 rows only on the smallest phones) */
+.se .wch{display:flex;flex-wrap:wrap;justify-content:center;gap:8px clamp(4px,1.2vw,8px)}
+.se .wc{position:relative;flex:none;width:auto;height:36px;margin:0;padding:0 clamp(6px,1.8vw,12px);border-radius:18px;background:rgba(246,238,243,.07);box-shadow:inset 0 1px 0 rgba(255,255,255,.06);
+  color:rgba(246,238,243,.75);font-size:clamp(12px,3.5vw,14.5px);font-weight:600;display:inline-flex;align-items:center;white-space:nowrap;cursor:pointer;transition:background .15s,color .15s}
+.se .wc.on{background:#F6EEF3;color:#1B1426;box-shadow:none}
+.se .wtm input{position:absolute;inset:0;width:100%;height:100%;opacity:0;padding:0;margin:0;border:0;cursor:pointer}
+.se .vg{flex:none;display:flex;align-items:center;gap:10px;height:30px;margin-top:16px;font-size:15px;color:rgba(246,238,243,.75);white-space:nowrap;transition:opacity .2s}
+.se .vg[aria-hidden=true]{opacity:0;pointer-events:none}
+/* Add has the When row in the middle band now: keep days, When? and Flexible as one group, not split by a big gap. */
+/* ORI pass (2026-12-21): one even gap between days, When? and Flexible; the group sits centred between name and Add habit. */
+.se:not(.edit){--g:clamp(36px,6.4vh,60px)}.se:not(.edit) .mid3::after{flex:none;height:23dvh}.se:not(.edit) .mid3 .gp{flex:none;height:var(--g);min-height:0;max-height:none}.se:not(.edit) .whn{margin-top:var(--g)}
+.se .dz,.se .wk{height:48px}
+.se .vgm{width:30px;height:30px;flex:none}.se .vgm svg{display:block;width:100%;height:100%}
+.se:not(.edit) .go{transition:background-color .2s,color .2s}
+.se .go.shp{background:var(--act);color:#1B1426}
+/* Add keeps the quiet slot (like Edit's Pause · Delete): a vague name changes the button, nothing moves. */
+.se .asis{transition:opacity .2s}.se:not(.vague) .asis{visibility:hidden;opacity:0}
+.se .pfs{flex:none;width:100%;display:flex;flex-direction:column;gap:8px;margin-top:clamp(14px,2.6vh,24px)}
+.se .pf{display:flex;align-items:center;gap:12px;height:44px;padding:0 14px;border-radius:14px;background:rgba(246,238,243,.05);font-size:15px;color:rgba(246,238,243,.75);cursor:text}
+.se .pf span{flex:none;white-space:nowrap}
+.se .pf input{flex:1;min-width:0;height:100%;margin:0;padding:0;border:0;border-radius:0;background:none;outline:none;text-align:right;color:#F6EEF3;font-size:clamp(13px,3.9vw,15px)}
+.se .pf input::placeholder{color:rgba(246,238,243,.35)}
+.open2 .hd>div:first-child{flex:1;min-width:0}
+.sub2.plan{display:flex;align-items:center;gap:4px;width:max-content;max-width:100%;padding:4px 0;margin-bottom:-4px;cursor:pointer}
+.sub2.plan span{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.sub2.plan i{flex:none;font-style:normal;font-weight:700;font-size:17px;line-height:1;color:var(--act)}
+.sub2.plan:active{opacity:.7}
+/* Short phones: the Edit page (When row + 2 fields) and the smallest phones still fit one screen, nothing cut off */
+@media (max-height:720px){.se.edit .ico{margin-top:8px}.se.edit .nmx{margin-top:12px!important}.se.edit .pfs{gap:6px}.se.edit .pf{height:40px}}
+/* The smallest phones (320 wide): the 4 When chips still fit one row, whatever the name; a full 30-char tiny never clips. */
+@media (max-width:340px){.se .whn{width:calc(100% + 32px);margin-left:-16px;margin-right:-16px}.se .wch{column-gap:4px}.se .wc{padding:0 6px;font-size:12px}.se .pf{padding:0 10px;gap:8px}.se .pf input{font-size:12px}}
+@media (max-height:600px){.pg .se{min-height:0}.pg .se .ico{display:none}.se .vg{margin-top:10px}}
+/* Ori, 2026-12-21: no icon on Add (the name is enough; the icon shows once the habit is on home), so everything sits higher. */
+.se .ico{display:none}.se .nmw{margin-top:28px}
+/* Flexible: − 3× a week + in one row (minus left, plus right), soft filled buttons, dimmed at 1 and 6. */
+.se .wk{flex-direction:row;justify-content:center;gap:16px}.se .wk span{min-width:132px}
+.se .stp{width:48px;height:48px;font-size:24px;background:rgba(246,238,243,.08);box-shadow:none;display:grid;place-items:center}
+.se .stp:disabled{opacity:.3}
+/* Marco's "Make it a plan" line hangs under the name in the empty band, so the days group stays truly centred. */
+.se .nmw .vg{position:absolute;left:0;top:100%}
+/* Edit (Ori, 2026-12-21): name and days stay put; below the days, When?, Tiny/Setup, Flexible and Save get equal gaps. */
+.se.edit .mid3::before{flex:none;height:clamp(16px,calc(32.6dvh - 188px),150px)}.se.edit .mid3::after,.se.edit .mid3 .gp{display:none}
+.se.edit .whn,.se.edit .pfs,.se.edit .flex{margin-top:auto}.se.edit .flex{margin-bottom:auto}
+/* Ori, 2026-12-21: selected days in lavender (things you change). */
+.se .dz input:checked + label{background:#C3B1FF;color:#1B1426}
+
+/* Ori, 2026-12-21: the grey line (Daily, Weekdays) sits at the bottom of every tile */
+.tile{display:flex;flex-direction:column}.tile .ring{flex:none}.tile span{margin-top:auto;padding-top:2px}
+/* Ori, 2026-12-21: names use normal-width digits, so "Read 10 pages" is no wider than "Go to the Gym" */
+.tile b{font-variant-numeric:normal}
+/* Ori, 2026-12-21: 2px more room for names in the 3-column tiles, so "Read 10 pages" fits one line */
+.V3 .hab .tile{padding-left:10px;padding-right:10px}
+/* Ori, 2026-12-21: every tile row the same height */
+.V3 .hab{grid-auto-rows:1fr}
+/* Settings > Your Marco (the linked gadget) and the days Marco can't take */
+.gt{display:flex;align-items:center;gap:8px}.gt i{font-style:normal;color:rgba(246,238,243,.75);font-size:14px}
+.gt select{appearance:none;background:rgba(255,255,255,.07);border:0;border-radius:10px;color:#C3B1FF;font:600 15px Inter,system-ui;padding:8px 10px;text-align:center}
+.set input[type=range]{width:52%;height:28px;accent-color:#C3B1FF;background:none}
+.set .sub.soft+*{flex:none}
+.klink{color:#C3B1FF;font-weight:600;text-decoration:none}
+.btn2.no{opacity:1;color:rgba(246,238,243,.75);background:rgba(255,255,255,.05)}
+

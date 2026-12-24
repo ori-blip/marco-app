@@ -1,80 +1,94 @@
-﻿// sw.js - lets the app install and open instantly. App files: cache first, refreshed in the background.
-// The cloud data itself is never cached here (it is always live).
-const CACHE = 'marco-20261215222847';
-const SHELL = ['./', 'index.html', 'style.css', 'manifest.webmanifest', 'src/app.js', 'src/data.js', 'src/ui.js',
-  'icons/icon-192.png', 'icons/icon-512.png', 'icons/badge-96.png'];
+// sw.js - Solo Marco installs, opens instantly offline, and takes nudge answers right on the lock screen.
+// The app's files are kept as one whole version per publish (never single newer files in an older version), under a name
+// with this address in it: the icon at /marco-app/ and the page at /marco-solo/ share one storage and must not clear each other.
+const HERE = '@' + new URL('./', self.location.href).pathname, CACHE = 'solo-20261224042421' + HERE;
+const SHELL = ['./', 'index.html', 'base.css', 'solo.css', 'manifest.webmanifest', 'src/app.js', 'src/face.js', 'src/voice.js', 'src/chat.js', 'src/brain.js', 'src/backup.js', 'src/works.js', 'src/habit.js',
+  'src/nudge.js', 'src/config.js', 'src/link.js', 'src/marco.js', 'src/tz.js', 'src/supabase.js', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/badge-96.png'];
 
-// The database library (same URL as in src/data.js) and every module it imports, so the very first
-// start without internet works too. Best effort: a CDN hiccup must not stop the app from installing.
-const LIB = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/+esm';
-async function cacheLib(c) {
-  const seen = new Set(), todo = [LIB];
-  while (todo.length && seen.size < 40) {
-    const u = todo.shift();
-    if (seen.has(u)) continue;
-    seen.add(u);
-    const r = await fetch(u, { cache: 'reload' });
-    if (!r.ok) return;
-    const text = await r.clone().text();
-    await c.put(u, r);
-    for (const m of text.matchAll(/(?:from|import)\s*\(?\s*["'](\/npm\/[^"']+)["']/g)) todo.push(new URL(m[1], u).href);
-  }
-}
-
+const fill = c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' })));
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE).then(c => Promise.all([
-    c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' }))),
-    cacheLib(c).catch(() => {}),
-  ])).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then(fill).then(() => self.skipWaiting()));
 });
-
 self.addEventListener('activate', e => {
-  e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k))))
-    .then(() => self.clients.claim()));
+  // Only this address's older versions: its own, those from before names had an address, and at the old address the old app's.
+  const mine = k => k !== CACHE && (k.endsWith(HERE) || (/^solo-(v1|\d+)$/.test(k) && !HERE.includes('marco-app')) || (/^marco-/.test(k) && HERE.includes('marco-app')));
+  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(mine).map(k => caches.delete(k)))).then(() => self.clients.claim()));
 });
-
 self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
-  const mine = url.origin === location.origin;
-  const lib = url.hostname === 'cdn.jsdelivr.net';
-  if (e.request.method !== 'GET' || (!mine && !lib)) return;     // database calls go straight to the network
+  if (e.request.method !== 'GET' || url.origin !== location.origin) return;     // the cloud and fonts go to the network
   e.respondWith(caches.open(CACHE).then(async c => {
-    const hit = await c.match(e.request, { ignoreSearch: mine });
-    const fresh = fetch(e.request).then(r => { if (r.ok) c.put(e.request, r.clone()); return r; }).catch(() => hit);
-    return hit || fresh;
+    const hit = await c.match(e.request, { ignoreSearch: true }); if (hit) return hit;
+    if (e.request.mode === 'navigate') e.waitUntil(fill(c).catch(() => {}));       // our files are gone (the old Marco app, opened on this phone, clears them): keep them again
+    return fetch(e.request).catch(() => new Response('Offline', { status: 503, statusText: 'Offline' }));
   }));
 });
 
-// Phone reminders (sent by the cloud's "reminders" function).
+// A nudge from the cloud: { title, body, tag, day, kind, actions:[{action,title}], replies:{action: line} }
 self.addEventListener('push', e => {
   let m = {};
   try { m = e.data.json(); } catch { m = { title: 'Marco', body: e.data?.text() }; }
-  // badge: a white face on a clear background, because Android draws it as a one-colour mask in the status bar.
-  e.waitUntil(self.registration.showNotification(m.title || 'Marco', {
-    body: m.body || '', tag: m.tag, renotify: !!m.tag, icon: 'icons/icon-192.png', badge: 'icons/badge-96.png', data: { url: './' },
-  }));
+  // Also check for a newer sw.js, so a fix to how nudges look reaches the phone without opening the app first.
+  e.waitUntil(Promise.all([show(m), self.registration.update().catch(() => {})]));
+});
+// Android puts the title on one line with the site name (ori-blip.github.io), so a habit's name was cut to "Put on Te…".
+// The title is just Marco; the message (habit name first) goes in the body, which has the whole width (Ori, 2026-12-21).
+const join = (t, b) => !t ? b : !b ? t : t + (/[.?!…]$/.test(t) ? ' ' : '. ') + b;
+// The closed notification shows one line of the body, so it must fit (Ori, 2026-12-22: "Sleep report? Tonig…", then
+// "Slept ok? Tonight’s the com…"). The phone showed 27 letters next to the face on the right, so FIT is 25: the whole
+// message is cut into sentences and only the first ones that fit are kept (the question always comes first).
+const FIT = 25;
+const fit = (t, b) => {
+  const all = join(t, b), s = all.split(/(?<=[.?!…])\s+/);
+  let out = s.shift() || '';
+  for (const x of s) { if ((out + ' ' + x).length > FIT) break; out += ' ' + x; }
+  return out;
+};
+const show = m => self.registration.showNotification('Marco', {
+  body: fit((m.title || '').replace(/^Marco$/, ''), m.body || ''), tag: m.tag || 'marco', renotify: true, icon: 'icons/icon-192.png', badge: 'icons/badge-96.png',
+  actions: m.actions || [], data: m,
 });
 
+// A button on the nudge: keep the answer for the app, tell the cloud (so it stays quiet), and reply in Marco's voice.
+// action = "<kind>:<value>", e.g. "sleep:3", "day:1", "gut:1", "done:move", "todo:<to-do id>", "on:<habit id>"
+// "on" = a cue push's On it (spec 2C): seen only. It logs nothing (the app only counts the day as not silent), no reply.
 self.addEventListener('notificationclick', e => {
-  e.notification.close();
-  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => {
-    const open = list.find(c => c.url.startsWith(self.registration.scope));
-    return open ? open.focus() : self.clients.openWindow(self.registration.scope);
-  }));
+  const n = e.notification, m = n.data || {};
+  n.close();
+  if (!e.action) {
+    e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => {
+      const open = list.find(c => c.url.startsWith(self.registration.scope));
+      return open ? open.focus() : self.clients.openWindow(self.registration.scope + (m.open || ''));
+    }));
+    return;
+  }
+  const [k, raw] = e.action.split(':'), v = k !== 'todo' && /^\d+$/.test(raw) ? +raw : raw;
+  e.waitUntil((async () => {
+    const ans = { day: m.day, k, v, at: Date.now() };
+    await (await caches.open('solo-inbox')).put(`a/${ans.at}`, new Response(JSON.stringify(ans)));
+    try {
+      const cfg = await (await (await caches.open('solo-cfg')).match('cfg'))?.json();
+      if (cfg?.fn) await fetch(cfg.fn, { method: 'POST', headers: { apikey: cfg.key, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ secret: cfg.secret, answer: ans }) });
+    } catch {}
+    if (k === 'on') return;
+    // A rough day: one more tap, only today.
+    if (k === 'day' && v < 3) {
+      return show({ title: 'Gut part of it?', body: 'Just curious. 1 tap.', tag: 'marco', day: m.day,
+        actions: [{ action: 'gut:1', title: 'Yes' }, { action: 'gut:0', title: 'No' }], replies: { 'gut:1': 'Noted. Thanks for telling me.', 'gut:0': 'Noted. Thanks for telling me.' } });
+    }
+    const reply = m.replies?.[e.action];
+    if (reply) return show({ title: reply, body: m.after || '', tag: m.tag || 'marco', day: m.day });
+  })());
 });
 
-// The browser renewed this phone's push address: subscribe again and tell the cloud, so reminders keep coming.
-// (If the browser doesn't say what the old address was, Settings shows Reminders as off and one tap fixes it.)
-const FN = 'https://tuzpclofiakkoyxuteae.supabase.co/functions/v1/reminders';
-const KEY = 'sb_publishable_ySLoZW8tMNbtflEjxf09qQ_UJjl1_qt';   // public by design (same as src/data.js)
+// The browser renewed this phone's push address: sign up again and tell the cloud, so nudges keep coming.
 self.addEventListener('pushsubscriptionchange', e => {
   e.waitUntil((async () => {
-    const old = e.oldSubscription;
-    const key = old?.options?.applicationServerKey || (await (await fetch(FN, { headers: { apikey: KEY } })).json()).key;
+    const cfg = await (await (await caches.open('solo-cfg')).match('cfg'))?.json(); if (!cfg?.fn) return;
+    const key = e.oldSubscription?.options?.applicationServerKey || (await (await fetch(cfg.fn, { headers: { apikey: cfg.key } })).json()).key;
     const sub = e.newSubscription || await self.registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
-    if (!old) return;
-    const j = sub.toJSON();
-    await fetch(FN, { method: 'POST', headers: { apikey: KEY, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ resub: { old: old.endpoint, endpoint: j.endpoint, keys: j.keys } }) });
-  })());
+    const made = sub.options?.applicationServerKey, vk = made && btoa(String.fromCharCode(...new Uint8Array(made))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    await fetch(cfg.fn, { method: 'POST', headers: { apikey: cfg.key, 'Content-Type': 'application/json' }, body: JSON.stringify({ secret: cfg.secret, renew: sub.toJSON(), vk }) });
+  })().catch(() => {}));
 });

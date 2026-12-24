@@ -1,964 +1,1725 @@
-// app.js - wires the screens (ui.js) to the cloud (data.js). Routing by #hash.
-import * as data from './data.js';
-import * as ui from './ui.js';
+// Solo Marco: Marco lives in the app, no device. One screen (design/solo/today-v3-LOCKED.png), rhythm in RHYTHM.md.
+// Everything is saved on this phone first (works offline). The cloud sends nudges (src/nudge.js) and answers chat (src/chat.js); it stores no health data.
+import { marco, ORB_DARK, ICONS, ICON_WORDS } from './face.js';
+import { line, say, kind, LOCK, REV, HEALTH, shortName, named, swapLine, cueLine, generic } from './voice.js';
+import * as N from './nudge.js';
+import { openChat, KEYS } from './chat.js';
+import { digest, aliases, todayKey, dayNow, insights, tidy, monday, earlyFix, slips, back as backReset, rungOf, lockOk, mondayOf, daysFrom, planFrom,
+  health, snoozed, brainEmpty, counted, rate, setClock, marcoClock, wall, clock, calDay, ahead, byTime, whenTx } from './brain.js';
+import * as L from './link.js';
+import { openWorks } from './works.js';
+import { cut, cardHtml, formHtml, formIcon, flexLine, buddyHtml, BUDDY_N, onDay, every, scheduleText, iconPath, kindOf, hkind, KINDS, atOf, atText, atShort, deadline,
+  unsure, nameTime, vague, whenRow, cleanTill, autoTiny, badDay, setupFor, cueWord, MOMENT, WHEN, shapeReady, setVague, retime } from './habit.js';
+import { CLOUD, FN_CHAT, LINK } from './config.js';
+import * as B from './backup.js';
 
-const root = document.getElementById('app');
-let deviceId = localStorage.getItem('marco-device');
-// Last known Marco, saved on the phone: the app shows it instantly on open, then updates live.
-let snap = JSON.parse(localStorage.getItem('marco-snap') || 'null') || { state: null, pending: [], failed: [], online: false };
-let stopWatch = null;
-let invite = null;
-let pairState = {};
-let extra = { buddy: true, buddyWant: !!localStorage.getItem('marco-interest-buddy'), push: 'off', phoneTz: Intl.DateTimeFormat().resolvedOptions().timeZone, backups: null, note: '' };
-let openUid = null, doneTap = 0;
-let mode = { select: false, selected: new Set() };   // home: Select mode, picked cards                    // the habit card that is open on the home screen
+const KEY = 'solo-marco-1';
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const uid = () => (crypto.randomUUID?.() ?? String(Math.random()).slice(2) + Date.now());
 
-const themeMeta = document.querySelector('meta[name="theme-color"]');
-// Status bar (Android) takes the colour at the top of the page; other screens use the plain background.
-// A new screen fades in once (200 ms, content only, the background stays put); re-renders of the same screen don't.
-let shown = { screen: null, open: null }, dirty = true;
-const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-let enterT = null, tapLock = 0;
-document.addEventListener('click', e => { if (performance.now() < tapLock && root.contains(e.target)) { e.preventDefault(); e.stopPropagation(); } }, true);
-document.addEventListener('submit', e => { if (performance.now() < tapLock) { e.preventDefault(); e.stopPropagation(); } }, true);
+// ---------- state ----------
+const fresh = () => ({
+  spicy: true,
+  habits: [
+    { id: 'move', name: 'Move', sub: 'Cardio or lifting', icon: 'gym' },
+    { id: 'feel', name: 'Feel', sub: 'How did your day go?', icon: 'heart', check: true },   // = the evening check-in
+    { id: 'off', name: 'Screens off', sub: 'Phone away by 10 PM', icon: 'moon' },
+  ],
+  v: 1, todos: [], days: {}, seen: null, secret: uid(), notes: [], gone: [],
+  nudge: { on: false, wake: 510, mid: 780, eve: 1230 },      // minutes: 8:30, 1:00 PM, 8:30 PM
+});
+let S;
+try { S = JSON.parse(localStorage.getItem(KEY)) || fresh(); } catch { S = fresh(); }
+tidy(S);
+S.v ??= 1; S.notes ??= []; S.gone ??= []; S.nudge ??= { on: false, wake: 510, mid: 780, eve: 1230 }; S.bk ??= B.newCode(); S.known ??= [];
+S.tapped ??= Object.values(S.days).some(D => Object.keys(D.done || {}).length > 0);   // has ticked a habit before                // older saves: add the newer fields
+// Habit-lock fields (design/solo/habit-lock-spec.md, section 5), all optional so old saves keep working:
+// kind (do / by / no, from the name), startedAt (the add day; for old habits the first done day).
+// An old habit never ticked (no add day known) gets a fresh plan today: 2 weeks before it's judged, like any new plan,
+// never a review over days it may not have existed (unknown is not a miss). startedAt stays empty until its first tick.
+// The old voice marker (h.kind = 'move' | 'off' | 'any') moves to h.voice.
+function fixHabit(h, first = {}) {
+  if (['move', 'off', 'any'].includes(h.kind)) { h.voice = h.kind; delete h.kind; }
+  if (h.check) return h;
+  if (!KINDS.includes(h.kind)) h.kind = kindOf(h.name);
+  if (!h.startedAt && first[h.id]) h.startedAt = first[h.id];
+  if (!h.startedAt) h.planAt ??= todayKey();
+  return h;
+}
+{ const first = {}; for (const k of Object.keys(S.days).sort()) for (const id in S.days[k].done) first[id] ??= k;
+  S.habits.forEach(h => fixHabit(h, first));
+  // The first screen after the old Marco app: his last saved Marco, before the cloud answers (draft = not confirmed yet).
+  if (LINK && L.untouched(S)) try {
+    const dev = localStorage.getItem('marco-device'), sn = JSON.parse(localStorage.getItem('marco-snap') || 'null'), st = sn?.confirmed || sn?.state;
+    if (dev && localStorage.getItem('marco-auth') && st?.habits?.length) { setClock(st.tz); L.link(S, dev, st, todayKey()); S.link.draft = 1; S.seen = todayKey(); }
+  } catch {}
+  S.habits.forEach(h => { if (h.check || hkind(h) !== 'do') return; if (h.tiny === '2 minutes' && !badDay(h.name)) delete h.tiny; if (!h.tiny && badDay(h.name)) h.tiny = badDay(h.name); }); }   // older habits get their bad day too
+// A new habit (Add page, chat): kind from the name, the plan starts today. A `by` / `no` habit gets its first setup template
+// (spec 2A): the home item offers it once on the add day ("Make 8pm easy?"), plus one return. No template = no setup.
+// The bad-day test (spec 0): a `no` habit always has a tiny, "Clean till {moment}", evening when no moment was picked
+// (so "No gambling" with no template still has a Shrink step). The Edit page changes it.
+function newHabit(name, plan = {}) {
+  const h = { id: uid(), name, sub: 'Habit', kind: kindOf(name), startedAt: todayKey(), planAt: todayKey(), addM: mins(), ...plan };
+  if (unsure(h) && !h.setup) { const s = setupFor(h)[0]; if (s) h.setup = s; }
+  if (hkind(h) === 'no' && !h.tiny) h.tiny = cleanTill('Evening');
+  else if (hkind(h) === 'do' && !h.tiny && badDay(name)) h.tiny = badDay(name);
+  return h;
+}
+let lastRaw = null; try { lastRaw = localStorage.getItem(KEY); } catch {}
+const persist = () => { try { const t = JSON.stringify(S); localStorage.setItem(KEY, t); lastRaw = t; } catch {} };
+// Another open copy of Solo (the icon and a browser tab share one storage) saved since: take its data before touching ours,
+// so an old copy never overwrites newer ticks or to-dos. Into the same object: the chat keeps a pointer to it.
+function reread() {
+  let raw; try { raw = localStorage.getItem(KEY); } catch { return false; }
+  if (!raw || raw === lastRaw) return false;
+  let x; try { x = JSON.parse(raw); } catch { return false; }
+  for (const k of Object.keys(S)) delete S[k]; Object.assign(S, x); lastRaw = raw; return true;
+}
+// ---------- a real Marco (link.js: the rules, marco.js: the line to him; solo/PLAN-marco-mode.md) ----------
+// Every save passes the translator, so whatever changed a habit or a tick, it reaches Marco.
+let M = null;                                            // marco.js, loaded only on a linked phone
+const linked = () => LINK && L.linked(S) && !S.link.off, tnum = () => L.dayNo(todayKey());
+const zone = () => setClock(linked() ? S.link.tz || Intl.DateTimeFormat().resolvedOptions().timeZone : null); zone();
+const save = () => { if (linked()) L.push(S, tnum()); persist(); N.sync(S.secret, snapshot(), synced); B.schedule(S, CLOUD.key); if (linked()) M?.flush(); };
+const cant = (h, k = todayKey()) => (linked() ? L.blocked(S, h, L.dayNo(k), tnum()) : null);   // why a day can't be ticked on Marco
+const WHY = { old: 'Marco only takes today or yesterday', week: 'Marco only takes today for that one', goal: 'that week is already full', rest: 'it’s a rest day', paused: 'it’s paused' };
+// The nudge sync's result (spec 5d rule 3b), only while nudges are on: a failure counts once per day (2 days = the alert).
+// Kept on this phone only (persist, never save: a sync must not start another sync).
+let proved = false, tried;                               // once per open: the cloud was told which Marco this phone is linked to; it was put right about on / off
+function synced(ok, dev, forgot) {
+  if (!S.nudge?.on) { if (ok && tried !== SES) { tried = SES; nudge(false, 'auto'); } return; }      // turned off, but the cloud never heard it (no internet, or the app closed too soon)
+  if (ok && linked() && M && !proved && dev !== S.link.dev) { proved = true; M.token().then(t => t && N.prove(S.secret, t, S.link.dev)).catch(() => {}); }
+  const H = HS(), k = todayKey();
+  if (ok) { H.syncOk = k; delete H.syncFail; } else if (H.syncFail?.day !== k) H.syncFail = { n: (H.syncFail?.n | 0) + 1, day: k };
+  // The cloud doesn't know this phone any more (its push address had died): it signs up again by itself, with a new address, and
+  // when that worked the next sync clears the failure. At most every 3 days, so one that keeps dying still ends in the alert (a try
+  // that didn't get through doesn't count, the next open tries again).
+  const again = forgot && window.Notification?.permission === 'granted' && tried !== SES && !(H.again && daysFrom(H.again, k) < 3);
+  persist(); if (again) { tried = SES; nudge(true, 'auto', true).then(on => { if (on) { HS().again = todayKey(); persist(); } }); }
+}
 
-// ---- Break-it fixes (2026-12-15) ----
-// One tap = one action (H1): a button stays locked while its action runs; it unlocks only if the action failed.
-function once(el, fn) {
-  return async e => {
-    if (el.dataset.busy) { e?.preventDefault?.(); return; }
-    el.dataset.busy = '1'; el.setAttribute('aria-busy', 'true');
-    try { return await fn(e); } finally { if (el.isConnected) { delete el.dataset.busy; el.removeAttribute('aria-busy'); } }
+const pad = n => String(n).padStart(2, '0');
+const dk = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const day = (k = todayKey()) => (S.days[k] ??= { done: {}, skip: [] });
+// Clock minutes; midnight to 4 AM still belongs to the evening before (so 1 AM = 1500).
+// (Linked: Marco's clock, midnight to midnight.)
+const mins = () => { const d = wall(), m = d.getHours() * 60 + d.getMinutes(); return m < 240 && !marcoClock() ? m + 1440 : m; };
+// Between midnight and 4 AM a linked phone is already on the new day, but "How did your day go?" is still about the day that ended.
+const lateN = () => marcoClock() && mins() < 240, rk = k => (k !== 'sleep' && lateN() ? ykey() : todayKey()), rated = () => S.days[rk('day')]?.day;
+const isDone = (h, D = day()) => h.check ? D.day != null : !!D.done[h.id];
+// Honest logging (spec 5): a done clears an explicit No (and an old late flag); undo clears the tap minute and late flag too.
+// back = logged on a later day ("Last night?" Yes, Forgot a day, chat): D.bf marks it, so it never makes that day look
+// active (a `do` habit's miss needs a day he really used the app, spec 2D / 6).
+const unset = (D, f, id) => { if (D[f]) { delete D[f][id]; if (!Object.keys(D[f]).length) delete D[f]; } };
+function markDone(k, h, back = false) { const D = day(k); D.done[h.id] = 1; D.skip = D.skip.filter(i => i !== h.id); unset(D, 'no', h.id); unset(D, 'late', h.id);
+  if (back) (D.bf ??= {})[h.id] = 1; else unset(D, 'bf', h.id); h.startedAt ??= k; return D; }
+function unDone(D, id) { delete D.done[id]; unset(D, 't', id); unset(D, 'late', id); unset(D, 'bf', id); }
+// A `by` habit tapped 30+ min after its deadline asks "By 8" · "Late" (he may have shut at 7:55 and logged at 9:40).
+const lateNow = h => deadline(h) && mins() >= wrap(atOf(h)) + 30;
+// How often, as in the Marco app: set days (h.days, bit 0 = Sunday) or N a week (h.goal); paused = off.
+const dueToday = h => h.check || (linked() && L.linkedHabit(h) ? !cant(h) : !h.paused && (h.goal ? weekCount(h) < h.goal : onDay(h, dayNow().getDay())));
+// Habits are things you do; the Feel check-in is Marco's question, not a habit (Ori's home pass, 2026-12-18): it's not counted.
+const live = () => S.habits.filter(h => !h.check && (isDone(h) || dueToday(h)));      // today's habits: due, or done anyway
+const doneN = () => S.habits.filter(h => !h.check && isDone(h)).length;
+// Marco's 6 moods (same faces and colours as the Marco gadget). Mood follows each open habit's cue (spec 3 #9, 2C, 2E):
+// restless from cue − 30; after the cue a `by` / `no` habit gives the waiting face (unknown is not failure), a `do` habit
+// turns grumpy from cue + 60. A habit with no time keeps the clock: waiting after noon, restless at 6 PM, grumpy at 9 PM
+// (`by` / `no` never past waiting). The most pressing open habit sets the face. Calm, never grumpy, after a Rough or Meh day,
+// after 22:00 and while the miss line shows. Heartbroken only when you come back after 2+ days away, until your first tap.
+// Done = proud.
+let missed = false;                                      // set at start when you were away 2+ days
+const wrap = at => (at < 240 ? (marcoClock() ? L.DAY_END : at + 1440) : at);          // a time after midnight belongs to the evening before (like mins())
+function habitMood(h, m) {
+  if (linked() && L.linkedHabit(h)) return L.stage(S, h, m, tnum());      // the same face as the gadget, by his own rule
+  const k = hkind(h), at = atOf(h), noon = m >= 12 * 60 ? 1 : 0;
+  if (at == null) { const clock = m >= 21 * 60 ? 3 : m >= 18 * 60 ? 2 : noon; return k === 'do' ? clock : Math.min(clock, 1); }
+  const a = wrap(at);
+  if (k !== 'do') return m >= a ? 1 : m >= a - 30 ? 2 : noon;
+  return m >= a + 60 ? 3 : m >= a - 30 ? 2 : noon;
+}
+function mood() {
+  const q0 = queue()[0]?.type;
+  if (q0 === 'health') return 1;                         // a data health alert: the waiting face (spec 5d)
+  if (live().length && doneN() >= live().length) return 5;                           // the review's items (spec 2G, 6): proud at "It's yours now.",
+  if (q0 === 'lock') return 5;                           // calm for the rest ("You're back", a Fix, a slip: no shame;
+  if (['back', 'fix', 'slip', 'grow', 'auto', 'proof', 'work'].includes(q0)) return 0;   // the proof lines: settled, not waiting)
+  if (missed) return 4;
+  const open = live().filter(h => !h.check && !isDone(h)), m = mins(), v = rated();
+  if (!open.length || v === 1 || v === 2 || m >= 22 * 60 || missLine(m)) return 0;
+  return Math.max(...open.map(h => habitMood(h, m)));
+}
+const soft = () => { const v = rated(); return v === 1 || v === 2; };   // a Rough or Meh day (spec 2E): no roasting today
+const spicy = () => S.spicy && !soft();
+
+// This week (Mon-Sun): how many days each habit was done.
+function weekCount(h) {
+  const d = dayNow(), back = (d.getDay() + 6) % 7;
+  let n = 0;
+  for (let i = 0; i <= back; i++) { const x = new Date(d); x.setDate(d.getDate() - i); const D = S.days[dk(x)]; if (D && isDone(h, D)) n++; }
+  return n;
+}
+
+// ---------- habit lock, step 5: misses, comeback, Day 1, "Last night?", the cue hour, bad days (spec 2C-2E) ----------
+const ykey = (k = todayKey()) => { const d = new Date(k + 'T12:00'); d.setDate(d.getDate() - 1); return dk(d); };
+// "tonight" for a habit whose time is in the evening (17:00 on), else "today" (`no` habits run all day).
+const night = h => { const at = atOf(h); return hkind(h) !== 'no' && at != null && (at >= 17 * 60 || at < 240); };
+const tonight = h => (night(h) ? 'tonight' : 'today');
+// He used the app that day: a tap that day (not one logged later) or a rating. An explicit No is given the day after.
+const active = D => !!D && (Object.keys(D.done || {}).some(id => !D.bf?.[id]) || D.sleep != null || D.day != null);
+// One past day of a habit (spec 2D): done; miss = an explicit No, or for `do` a planned day with no done on a day he was
+// active (any tap or rating); null = doesn't count (unknown for by / no, an inactive day, not planned, flexible, before it started).
+// The add day only counts with an explicit No (Day 1 may have said "Rep 1 tomorrow."); days before a resume (h.missFrom,
+// set when a pause ends) never count: paused means off, not a miss.
+function dayState(h, k) {
+  const D = S.days[k];
+  if (D?.done?.[h.id]) return 'done';
+  if (!h.startedAt || k < h.startedAt || (h.missFrom && k < h.missFrom)) return null;
+  if (D?.no?.[h.id]) return 'miss';
+  if (k === h.startedAt) return null;
+  if (unsure(h) || h.goal || !onDay({ ...h, paused: false }, new Date(k + 'T12:00').getDay())) return null;
+  return active(D) ? 'miss' : null;
+}
+// The misses before day k, newest first, over 14 days: n = misses in a row (days that don't count are skipped), last = the
+// newest miss, fresh = the newest planned day was a miss (so "Missed one" never talks about last week).
+function misses(h, k = todayKey()) {
+  let n = 0, last = null, fresh = null;
+  const d = new Date(k + 'T12:00');
+  for (let i = 0; i < 14; i++) {
+    d.setDate(d.getDate() - 1); const key = dk(d);
+    if ((h.startedAt && key < h.startedAt) || (h.missFrom && key < h.missFrom)) break;
+    const s = dayState(h, key);
+    if (fresh == null && (h.goal || onDay({ ...h, paused: false }, d.getDay()))) fresh = s === 'miss';
+    if (s === 'done') break;
+    if (s === 'miss') { n++; last ??= key; }
+  }
+  return { n, last, fresh: !!fresh };
+}
+// The first done after a miss: COMEBACK, once per miss (h.comeFor = the day of the miss it answered). The miss day, or null.
+const comebackOf = (h, k) => { const { last } = misses(h, k); return last && h.comeFor !== last ? last : null; };
+// The miss line (2D): an open habit due today after 1 or 2 misses in a row (3+: no new line, no repeat shame). Most misses first.
+function missNow(hs = live()) {
+  let best = null;
+  for (const h of hs) {
+    if (h.check || isDone(h)) continue;
+    const r = misses(h); if (!r.fresh || r.n < 1 || r.n > 2) continue;
+    if (!best || r.n > best.n || (r.n === best.n && (atOf(h) ?? 9999) < (atOf(best.h) ?? 9999))) best = { h, n: r.n };
+  }
+  return best;
+}
+const bad = h => { const t = String(h?.tiny ?? '').trim(); return t ? lc(t) : ''; };   // the bad-day step, as Marco says it
+const missText = ({ h, n }) => (n >= 2 ? LOCK.miss2(tonight(h), bad(h)) : hkind(h) === 'no' ? LOCK.slip1 : LOCK.miss1(tonight(h)));
+// Day 1 (2A): a habit added today, not done yet. "Rep 1 tonight." before the cue ("today" for cues before 17:00), "Rep 1
+// tomorrow." after it, or the next planned day when today isn't one. No counter: it ends with the day.
+function day1() {
+  const k = todayKey(), h = S.habits.find(x => !x.check && !x.paused && x.startedAt === k && !isDone(x)); if (!h) return null;
+  const at = atOf(h), after = hkind(h) !== 'no' && at != null && mins() >= wrap(at);
+  if (dueToday(h) && !after) return LOCK.rep1(tonight(h));
+  const nx = nextPlanned(h, k), tm = new Date(k + 'T12:00'); tm.setDate(tm.getDate() + 1);
+  return LOCK.rep1(nx === dk(tm) ? 'tomorrow' : new Date(nx + 'T12:00').toLocaleDateString('en-US', { weekday: 'long' }));
+}
+// The hour before the cue (2C): the open habit whose time comes within the hour, earliest first. Locked habits stay quiet.
+function cueNow(m = mins()) {
+  return live().filter(h => !h.check && !isDone(h) && !h.lockedAt && atOf(h) != null && m >= wrap(atOf(h)) - 60 && m < wrap(atOf(h)))
+    .sort((a, b) => wrap(atOf(a)) - wrap(atOf(b)))[0] || null;
+}
+const cueSay = h => cueLine(h, { kind: hkind(h), t: atShort(atOf(h)), when: h.cue && !/^\d/.test(h.cue) ? h.cue.toLowerCase() : `at ${atText(atOf(h))}` });
+// A bad day (2E): a Rough or Meh day rating, or after 22:00 (unless the day was rated Good): an open `by` habit reads
+// "Rough one. Tiny counts." (it shrinks the ask instead of telling).
+const rough = () => { const v = rated(); return v === 1 || v === 2 || (mins() >= 22 * 60 && v !== 3); };
+const roughH = () => { if (!rough()) return null; const o = live().filter(x => !x.check && !isDone(x));
+  return o.find(x => hkind(x) === 'by' && x.tiny) || o.find(x => hkind(x) === 'by') || o.find(x => hkind(x) === 'do' && x.tiny) || null; };
+const roughBy = () => !!roughH();
+// The miss line as shown (spec 3, #3 with its two exceptions): never over another habit's cue hour (the cue line catches the
+// moment; the missed habit's own cue hour keeps its miss line), and never right after a bad day rating while a `by` habit
+// is open ("Rough one. Tiny counts." shrinks the ask instead of "Missed one"). Marco is calm only while it shows.
+function missLine(m = mins()) {
+  if (roughBy() || S.back?.day === todayKey()) return null;      // "You're back": no miss lines that day (spec 2H)
+  const c = cueNow(m);
+  return missNow(c ? [c] : live());
+}
+// "Last night?" (2C): `by` / `no` habits planned yesterday with no answer. 2+ = one item, "Last night: all kept?" Yes · One by one;
+// else one at a time, Yes · No. Shown from the morning until 18:00 (from noon, until the habit's own cue hour if that's
+// earlier): the evening belongs to the day check-in and the cue line. Ignored = the night stays unknown, never a miss.
+// Not asked: nights before a resume (paused = off), and the add night of a `by` habit added after its cue ("Rep 1 tomorrow.").
+const lateAdd = (h, k) => k === h.startedAt && hkind(h) === 'by' && h.addM != null && atOf(h) != null && h.addM >= wrap(atOf(h));
+function unknownY(m = mins()) {
+  const yk = ykey(), Y = S.days[yk], wd = new Date(yk + 'T12:00').getDay();
+  return S.habits.filter(h => !h.check && !h.paused && unsure(h) && !cant(h, yk) && h.startedAt && h.startedAt <= yk && !(h.missFrom && yk < h.missFrom) && !lateAdd(h, yk) && (h.goal || onDay(h, wd))
+    && !Y?.done?.[h.id] && !Y?.no?.[h.id] && m < Math.min(18 * 60, Math.max(12 * 60, (atOf(h) == null ? Infinity : wrap(atOf(h))) - 60)));
+}
+// Pause and resume: the paused days are off, never misses. Resuming after a paused day starts the miss count again
+// (h.missFrom = today); a pause undone the same day changes nothing.
+function resumed(h) {
+  const k = todayKey();
+  if (h.paused) { h.pausedAt = k; return; }
+  if (h.pausedAt !== k) h.missFrom = k;
+  delete h.pausedAt;
+}
+// Yes = an on-time done for yesterday (a comeback when it follows a miss); No = an explicit no, then the miss line.
+function lastNight(hs, yes) {
+  const yk = ykey(); let come = false;
+  for (const h of hs) {
+    if (yes) { const c = comebackOf(h, yk); markDone(yk, h, true); if (c) { h.comeFor = c; come = true; } }
+    else { const Y = day(yk); delete Y.done[h.id]; (Y.no ??= {})[h.id] = 1; h.startedAt ??= yk; }
+  }
+  if (yes) { S.tapped = true; if (come) { fx = { seg: -1, big: true }; buzz(); joy(); toast(LOCK.comeback); } else toast(LOCK.logged(spicy())); return; }
+  // The miss line only when there's an ask today ("Tonight counts." on a rest day or after today's done would be false).
+  const h0 = hs[0], r = misses(h0); toast(r.n <= 2 && dueToday(h0) && !isDone(h0) ? missText({ h: h0, n: Math.max(1, r.n) }) : LOCK.noted, true);
+}
+
+// Set it up (spec 2A, no-AI path): a habit with a setup that isn't done yet. Shown on the first view after it's added
+// (all that day, until answered), then once more on the next planned day at any open before cue − 60 (the cue hour
+// belongs to the cue line). Not shown by then = its 2nd showing used. setupN counts showings, setupDay = the last one.
+const SU = h => 'setup:' + h.id;                         // "Later" hides it for the day (D.skip)
+function nextPlanned(h, from) {
+  const d = new Date(from + 'T12:00');
+  for (let i = 0; i < 14; i++) { d.setDate(d.getDate() + 1); if (onDay({ ...h, paused: false }, d.getDay())) return dk(d); }
+  return '9999';
+}
+function setupState(h, k = todayKey(), m = mins()) {
+  if (h.check || h.paused || !h.setup || h.setupAt) return null;
+  const n = h.setupN || 0, at = atOf(h), cut = at == null ? Infinity : wrap(at) - 60;
+  if (n === 0) return 'show';                              // the first view after the add
+  if (h.setupDay === k) return n === 1 || m < cut ? 'show' : null;
+  if (n >= 2) return null;
+  const ret = nextPlanned(h, h.setupDay || h.startedAt || k);
+  return k < ret ? null : k === ret && m < cut ? 'show' : 'gone';
+}
+const setupDue = () => S.habits.find(h => setupState(h) === 'show' && !day().skip.includes(SU(h)));
+// Counted once per day it's actually on screen (home, no page over it).
+function setupSeen(h) {
+  const k = todayKey(); if (layers.length || h.setupDay === k) return;
+  h.setupN = Math.min(2, (h.setupN || 0) + 1); h.setupDay = k; save();
+}
+const setupGone = () => { for (const h of S.habits) if (setupState(h) === 'gone') h.setupN = 2; };
+
+// ---------- habit lock, step 6: the review (spec 6) and its home items (spec 3, one list in queue()) ----------
+// S.mon = this week's ONE Monday item (or an early Fix) { day, kind, id, ... }; S.note = a slip line; S.back = "You're back".
+// Shown once: an ask (buttons) stays the day it first shows, until answered; a statement (no buttons) stays for the open it
+// first showed in (SES changes on every open). Not on screen yet = it waits behind a higher item for a later open that week.
+const ASKS = ['fix', 'grow', 'auto', 'lock'];
+let SES = uid(), inboxLast = '';
+function itemLive(it, k = todayKey()) {
+  if (!it?.kind || it.done || !S.habits.some(h => h.id === it.id && !h.check)) return false;
+  return !it.at || (it.at === k && (ASKS.includes(it.kind) || it.ses === SES));
+}
+// Daily on open: slip unlock, then the week's Monday item (Monday, or the first open later that week), then an early Fix
+// when nothing else of the week is pending. Never on the "You're back" day: a fresh start, no report.
+function review() {
+  const k = todayKey(); if (S.back?.day === k) return;
+  for (const h of slips(S, k)) { delete h.lockedAt; h.autoN = 0; S.note = { day: k, kind: 'slip', id: h.id }; }
+  if (!S.mon || mondayOf(S.mon.day) !== mondayOf(k)) { let r = null; try { r = monday(S, new Date(), getI()); } catch {} S.mon = { day: k, ...(r || { kind: null }) }; }
+  if (!itemLive(S.mon)) { const f = earlyFix(S, k), h = f && S.habits.find(x => x.id === f.id); if (h) { h.fixFor = planFrom(h) || 'none'; S.mon = { day: k, ...f }; } }
+}
+// An open: the last open or lock-screen answer was 4+ days ago (3+ silent days) = "You're back. New week starts now." (spec 2H).
+// Habits with too few counted days get a fresh plan; this week's report is skipped. Returns the gap in days.
+function opened() {
+  // Linked: a tick on Marco counts as being here, and as long as we haven't heard from him we don't know: never "away".
+  const k = todayKey(), last = [S.seen, inboxLast, linked() && L.lastTick(S)].filter(Boolean).sort().at(-1), gap = last && !(linked() && !M?.now.online) ? daysFrom(last, k) : 0;
+  S.seen = k; setupGone();
+  if (gap >= 4 && S.habits.some(h => !h.check)) { S.back = { day: k }; backReset(S, k); S.mon = { day: k, kind: null }; delete S.note; }
+  review();
+  checkup();
+  return gap;
+}
+
+// ---------- habit lock, step 7: the data health alert (spec 5d) ----------
+// S.health (brain.js health()): the days the app was opened, the nudge sync, the pattern brain, Later. ENV = what the
+// phone knows outside S (notification permission, push subscription), read before each open (pipes()).
+// One alert at a time: the one picked at the open (the first that applies and isn't on Later). It never pops in mid-way;
+// it goes as soon as its rule stops applying (fixed), and after Later the next alert waits for the next open.
+const HS = () => (S.health ??= {});
+const ENV = { perm: null, sub: null };
+let HA = null, howTo = false;
+const envNow = () => ({ backupAt: B.lastBackup(), backupFails: B.fails(), perm: ENV.perm, sub: ENV.sub });
+async function pipes() {
+  ENV.perm = 'Notification' in window ? Notification.permission : null;
+  if (!S.nudge?.on) return;
+  try {
+    const reg = await Promise.race([navigator.serviceWorker?.getRegistration?.(), new Promise(r => setTimeout(() => r('wait'), 800))]);
+    if (reg !== 'wait') ENV.sub = !!(reg && await reg.pushManager?.getSubscription?.());
+  } catch {}
+}
+function checkup() {
+  const k = todayKey(), H = HS(), I = getI();
+  H.opens = [...(H.opens || []).filter(x => x !== k), k].slice(-10);
+  if (!I.err) { const n = brainEmpty(S, I, k) ? (H.brainEmpty | 0) + 1 : 0; if (n || H.brainEmpty) H.brainEmpty = n; }
+  const list = health(S, k, envNow());
+  for (const key of Object.keys(H.later || {})) if (!list.some(a => a.key === key)) delete H.later[key];   // fixed: a new Later starts at 24 h
+  // Ignored = Later (like Set it up, 2A): an alert that was on screen in an earlier open with no tap is snoozed now, so it
+  // never becomes a standing nag on every open.
+  const sh = H.shown;
+  if (sh && sh.ses !== SES) { if (!sh.tap && list.some(a => a.key === sh.key) && !snoozed(S, sh.key)) laterOn(sh.key); delete H.shown; }
+  HA = list.find(a => !snoozed(S, a.key))?.key ?? null; howTo = false;
+}
+// Later on an alert: 24 h; a second Later on the same alert = 7 days (snoozed()).
+function laterOn(key) { const H = HS(), L = (H.later ??= {}); L[key] = { ts: Date.now(), n: (L[key]?.n | 0) + 1 }; delete H.shown; }
+// Counted once it's really on screen (home, no page over it), once per open. Kept on this phone only (persist, no sync).
+function alertSeen(key) {
+  const H = HS(); if (layers.length || (H.shown?.key === key && H.shown.ses === SES)) return;
+  H.shown = { key, ses: SES }; persist();
+}
+const alertNow = () => (HA && !snoozed(S, HA) ? health(S, todayKey(), envNow()).find(a => a.key === HA) ?? null : null);
+let fixing = false;
+async function fixAlert(key) {
+  if (fixing) return;
+  const H = HS(); if (H.shown?.key === key) H.shown.tap = 1;             // a tap: not ignored
+  if (key === 'blind') return void feelSheet();                          // Check in: today's ratings, the alert goes with them
+  if (key === 'blocked') { howTo = true; return void render(); }         // How to fix: the one-line how-to in the sub
+  fixing = true;
+  try {
+    if (key === 'backup') {
+      toast(HEALTH.backingUp, true); render();
+      try { await B.push(S, CLOUD.key, true); toast(HEALTH.backedUp); } catch { toast(HEALTH.backupFail, true); }
+    } else if (key === 'nudge') {
+      // "Trying again…" at once (a permission prompt, the service worker, 2 calls): never a dead tap. 8 s at most, then
+      // "Still stuck"; a late success still counts (the alert goes on the next render).
+      const ok = () => { ENV.sub = true; H.syncOk = todayKey(); delete H.syncFail; save(); };
+      const keep = setInterval(() => toast(HEALTH.retrying, true), 2000);
+      toast(HEALTH.retrying, true); render();
+      try {
+        await Promise.race([who().then(w => N.turnOn(S.secret, snapshot(), w, true)).then(ok), new Promise((_, no) => setTimeout(() => no(new Error('slow')), 8000))]);
+        clearInterval(keep); joy(); toast(HEALTH.nudgeOk);
+      } catch (e) { clearInterval(keep); if (String(e?.message) === 'blocked') { ENV.perm = 'denied'; HA = 'blocked'; } toast(HEALTH.nudgeFail, true); }
+    } else if (key === 'brain') {
+      Ik = ''; const I = getI();
+      if (!I.err && !brainEmpty(S, I, todayKey())) { delete H.brainErr; delete H.brainEmpty; joy(); toast(HEALTH.brainOk); } else toast(HEALTH.brainFail, true);
+    }
+  } finally { fixing = false; }
+  save(); render();
+}
+// The item as it shows on home: { type, h, it } (a Fix only while a rung is left).
+function revItem() {
+  for (const it of [S.note, S.mon]) {
+    if (!itemLive(it)) continue;
+    const h = S.habits.find(x => x.id === it.id);
+    if (it.kind === 'fix' && !rungOf(S, h, todayKey())) continue;
+    if (it.kind === 'grow' && !h.shrunk && !h.moved) continue;
+    return { type: it.kind, h, it };
+  }
+  return null;
+}
+// Counted once it's really on screen (home, no page over it). Proof sets proofAt (once per habit).
+function revSeen(q) {
+  if (layers.length || q.it.at) return;
+  q.it.at = todayKey(); q.it.ses = SES; if (q.type === 'proof') q.h.proofAt = todayKey(); save();
+}
+const lc = s => (/^[A-Z][a-z]/.test(s) ? s[0].toLowerCase() + s.slice(1) : s);
+// The Fix rung's words: the sub states the fix, button 1 is the verb (spec 6.1).
+function rungView(h, r) {
+  const t = String(h.tiny ?? '').trim();
+  if (r.step === 0) return [REV.setupSub(r.setup), 'Done ✓'];
+  if (r.step === 1) return [REV.shrinkSub(t ? lc(t) : ''), 'Shrink it'];              // a `do` habit with no tiny: "Just 2 minutes?"
+  if (r.step === 2) return [hkind(h) === 'by' ? REV.moveBy(atText(r.at), atShort(r.from)) : r.usual ? REV.moveUsual(atText(r.at)) : REV.moveLater, `Move to ${atText(r.at)}`];
+  if (r.step === 3) return [REV.backupSub(lc(t)), 'Add backup'];
+  return [REV.pauseSub, 'Pause it'];
+}
+function applyRung(h, r) {
+  const k = todayKey();
+  if (r.step === 0) { h.setup = r.setup; h.setupAt = k; h.setupN = 2; }
+  else if (r.step === 1) {                               // the ask really gets smaller: a `do` habit with no tiny gets one
+    if (!String(h.tiny ?? '').trim()) { const t = `${shortName(h)} 2 min`; h.tiny = t.length <= 30 ? t : '2 minutes'; }
+    h.shrunk = true;
+  }
+  else if (r.step === 2) { if (hkind(h) === 'by') { h.name = retime(h.name, r.at); h.moved = true; } h.at = r.at; h.cue = atText(r.at); }
+  else if (r.step === 3) h.ifThen = `If late: just ${lc(String(h.tiny).trim())}`.slice(0, 40);
+  else { h.paused = true; resumed(h); }
+  h.step = r.step + 1; h.planAt = k;
+}
+// Grow: the full version back (shrunk first), or the deadline back to its time (and in the name).
+function grow(h) {
+  if (h.shrunk) { delete h.shrunk; return; }
+  const at = ((atOf(h) - 30) % 1440 + 1440) % 1440; h.name = retime(h.name, at); h.at = at; h.cue = atText(at); delete h.moved;
+}
+// What Marco asks on home (his big line + the bottom buttons). Only his check-ins (Ori, 2026-12-17: clean open,
+// nothing picked; you tick a habit by tapping its tile). The gut question only comes right after a
+// Rough or Meh answer, and is gone an hour later, so it never shows up out of context.
+// Plus one home item at a time (spec 3): "Last night?" (Yes · No), then Set it up ("Make 8pm easy?" Done ✓ · Later). They come
+// after a due check-in: the rating is time-boxed and feeds patterns and proof, so ignoring an item never costs that day's rating.
+// After the items, Marco's line (no buttons) in the spec's order: miss / comeback, Day 1, then the cue-hour line (home()).
+function queue() {
+  const D = day(), R = S.days[rk('day')] ?? { done: {}, skip: [] }, m = mins(), out = [];
+  if (linked() && S.link.lost && S.link.later !== SES) out.push({ type: 'lost' });      // "Marco forgot your habits." (wiped or replaced)
+  if (S.back?.day === todayKey() && !S.back.done) out.push({ type: 'back' });           // 1. "You're back" (Go)
+  if (R.day != null && R.day < 3 && R.gut == null && R.dayAt && Date.now() - R.dayAt < 3600e3 && !R.skip.includes('gut')) out.push({ type: 'gut' });
+  // The hour before a habit's cue belongs to the cue line (spec 2C, mockup 4): the check-in waits (it stays open after).
+  const cue = cueNow(m);
+  if (!cue && (m >= 18 * 60 || lateN()) && R.day == null && !R.skip.includes('day')) out.push({ type: 'day' });
+  if (!cue && m >= 4 * 60 && m < 12 * 60 && D.sleep == null && !D.skip.includes('sleep')) out.push({ type: 'sleep' });
+  { const u = unknownY(m); if (u.length > 1 && !D.skip.includes('ln1')) out.push({ type: 'lnall', hs: u }); else if (u.length) out.push({ type: 'ln', h: u[0] }); }
+  // The spec's order (3): the miss line 3rd, the Monday item (or an early Fix, or a slip) 5th, Set it up 6th: while a miss
+  // line is due they wait (a setup return not shown = used; a review item waits for a later open). A habit newly proven to
+  // help ("Move is working", once ever, that day only) also goes first: the week's item has the rest of the week.
+  const ml = missLine(m);
+  // 4. a data health alert. Like the check-ins it never takes a habit's cue hour (it comes back after). Never on the
+  // "You're back" day (2H: a clean slate, no problem report), and never once every habit is done (proud Marco stays).
+  { const a = !ml && !cue && S.back?.day !== todayKey() && !(live().length && doneN() >= live().length) && alertNow();
+    if (a) out.push({ type: 'health', key: a.key, sub: a.sub }); }
+  if (!ml && !announcing()) { const r = revItem(); if (r) out.push(r); }
+  { const h = setupDue(); if (h && !ml) out.push({ type: 'setup', h }); }
+  return out;
+}
+
+// What the cloud needs to send the right nudge (and nothing when it's done). Every habit goes with its plan, so the messages
+// stay right on days he doesn't open the app (solo-nudges/rules.ts; the rule: solo/PLAN-marco-mode.md 3b).
+// To-dos with a time (from chat): off home until their day, then first, once: after that he can move them.
+function todosNow() {
+  const k = calDay(), up = S.todos.filter(t => !t.done && t.on && t.on <= k && !t.up).sort(byTime);
+  if (up.length) { up.forEach(t => { t.up = 1; }); S.todos = [...up, ...S.todos.filter(t => !up.includes(t))]; }
+  return S.todos.filter(t => !t.done && !(t.on > k));
+}
+function snapshot() {
+  const D = day(), k = todayKey();
+  return {
+    day: k, tz: (linked() && S.link.tz) || Intl.DateTimeFormat().resolvedOptions().timeZone, spicy: spicy(), times: S.nudge,
+    habits: S.habits.filter(h => !h.check && !h.paused).map(h => plan(h, k)),
+    sleep: D.sleep != null, feel: D.day != null, seen: S.seen,     // seen: the silent days (spec 2H, solo-nudges)
+    act: active(D), mat: linked() ? S.link.at : undefined, uids: linked() ? S.link.uids : undefined,      // how new Marco's own state was when the phone last read it, and the habits he had
+    todos: S.todos.filter(t => !t.done && ahead(t, new Date(Date.now() - 36e5))).sort(byTime).slice(0, 20).map(({ id, name, on, at }) => ({ id, name, on, at })),   // pings still to come (and the last hour's, if one is late)
   };
 }
-// In-app history (H4): each step forward gets a depth number. Back, Save and Delete step back instead of
-// opening a new page, so the phone's own Back never walks into an old form.
-let navN = history.state?.n ?? 0;
-if (history.state?.n == null) history.replaceState({ n: 0 }, '');
-function stampNav() { if (history.state?.n == null) history.replaceState({ n: ++navN }, ''); else navN = history.state.n; }
-function swap(hash) { history.replaceState({ n: navN }, '', hash); route(); }
-function goBack(fallback = '#/') { if (navN > 0) history.back(); else swap(fallback); }
-// Short messages in our own dark style (no browser alerts): a toast at the top, gone after 3 s.
-let toastEl = null, toastT = 0;
-function toast(text) {
-  if (!toastEl) { toastEl = Object.assign(document.createElement('div'), { className: 'toast' }); toastEl.setAttribute('role', 'status'); document.body.appendChild(toastEl); }
-  toastEl.textContent = text; toastEl.classList.remove('out'); toastEl.hidden = false;
-  clearTimeout(toastT); toastT = setTimeout(() => { toastEl.classList.add('out'); setTimeout(() => { if (toastEl.classList.contains('out')) toastEl.hidden = true; }, 180); }, 3000);
+// One habit for the cloud: its time, days (bit 0 = Sunday), N a week with this week's done days (wk, same bits), and what the
+// words need: locked (Locked in, and no miss in the last 7 days), rate (14 days), its set-up (for the 7 days after it was done,
+// spec 2C), its misses in a row before today (missN: the tiny is named after 2), cnt = today would count as a miss without a done (dayState's rules: a planned `do` day after its add
+// day; no startedAt = an older habit never ticked = never a miss), so the cloud can tell yesterday's ending the next morning.
+function plan(h, k) {
+  const mk = linked() && L.linkedHabit(h), on = d => !!S.days[d]?.done?.[h.id], str = (v, n) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, n) : undefined);
+  const back = n => { const d = new Date(k + 'T12:00'); d.setDate(d.getDate() - n); return d; }, wd = back(0).getDay();
+  let wk = 0; for (let i = (wd + 6) % 7; i >= 0; i--) if (on(dk(back(i)))) wk |= 1 << back(i).getDay();
+  const f = { id: h.id, name: h.name, kind: hkind(h), voice: kind(h), at: atOf(h) ?? undefined, days: (h.goal && !mk) || every(h) ? 127 : h.days || 127, goal: h.goal || undefined, wk, done: on(k), mid: mk ? h.mid : undefined };
+  try {
+    const r = misses(h, k), su = h.setupAt ? daysFrom(h.setupAt, k) : -1; let miss7 = false; for (let i = 1; i <= 7; i++) miss7 ||= dayState(h, dk(back(i))) === 'miss';
+    Object.assign(f, { locked: (h.lockedAt && !miss7) || undefined, rate: +rate(counted(S, h, k)).toFixed(2), missN: r.fresh ? r.n : 0,
+      cnt: !unsure(h) && !h.goal && !!h.startedAt && k > h.startedAt && !(h.missFrom && k < h.missFrom) && onDay(h, wd),
+      tiny: str(h.tiny, 30), shrunk: h.shrunk ? true : undefined, ifThen: str(h.ifThen, 40), swap: str(h.swap, 20), setup: su >= 0 && su <= 7 ? str(h.setup, 28) : undefined });
+  } catch {}
+  for (const x in f) if (f[x] === undefined) delete f[x];
+  return f;
 }
-// A yes/no question in a dark bottom sheet. Resolves true (the main button) or false (Cancel or outside).
-function ask({ title, text = '', ok, danger = false }) {
-  return new Promise(res => {
-    const tmp = document.createElement('div'); tmp.innerHTML = ui.askSheet(title, text, ok, danger);
-    const el = tmp.firstElementChild; document.body.appendChild(el);
-    let done = false;
-    const close = v => { if (done) return; done = true; el.classList.add('out'); setTimeout(() => el.remove(), reduced.matches ? 0 : 180); res(v); };
-    el.addEventListener('click', e => { const b = e.target.closest('[data-ok],[data-tp-x]'); if (b) close('ok' in b.dataset); });
-  });
-}
-const plain = e => /denied|permission|not allowed/i.test(e?.message || '') ? 'Allow notifications in your phone settings'
-  : !navigator.onLine || /fetch|network/i.test(e?.message || '') ? 'No connection. Try again' : "Something went wrong. Try again";
 
-const render = (html, screen = 'x') => {
-  const fresh = screen !== shown.screen;
-  if (fresh || screen !== 'home' || !morph(html)) { root.innerHTML = html; stamp(root); bind(); }
-  ui.animate(root);
-  if (fresh) {
-    tapLock = performance.now() + 400;               // a fast second tap must not land on the new screen's button
-    scrollTo(0, 0);
-    if (shown.screen && !reduced.matches) {
-      root.classList.remove('enter'); void root.offsetWidth; root.classList.add('enter');
-      clearTimeout(enterT); enterT = setTimeout(() => root.classList.remove('enter'), 260);   // later updates must not fade in again
-    }
-  }
-  shown.screen = screen;
-  fold();
-  const top = root.querySelector('.wash')?.dataset.top || ui.BASE;
-  if (themeMeta && themeMeta.content !== top) themeMeta.content = top;
+// ---------- pieces ----------
+const svg = (d, c = 'rgba(246,238,243,.9)', s = 16) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="${c}" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+const HEART = '<path d="M19 14c1.5-1.5 3-3.2 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.8 0-3 .5-4.5 2-1.5-1.5-2.7-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4 3 5.5l7 7Z"/>';
+// A tile name on two lines breaks between phrases, not inside one (Ori, 2026-12-21): "by 11pm" and "10 pages" stay together.
+const glue = n => n.replace(/\b(by|at|before|after|until|till) (\d)/gi, '$1\u00a0$2').replace(/(\d[\d,.:]*(?:[ap]m)?) (?=[A-Za-z])/gi, '$1\u00a0');
+const iconOf = h => {
+  const k = h.icon || ICON_WORDS.find(([re]) => re.test(h.name))?.[1];
+  if (k === 'heart') return svg(HEART);
+  if (h.icon && ICONS[h.icon]) return svg(ICONS[h.icon]);
+  const d = iconPath(h.name); if (d) return svg(d);
+  return svg(ICONS.sprout);                                // no word matched: the sprout, never a letter (Ori, 2026-12-21)
+};
+const chk = (s = 14, c = '#10251C') => `<svg width="${s}" height="${s}" viewBox="0 0 14 14"><path d="M3 7.4l2.6 2.6L11 4.4" fill="none" stroke="${c}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const GEAR = `<svg viewBox="0 0 24 24" fill="none" stroke="rgba(246,238,243,.55)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>`;
+const DUO = `<svg viewBox="0 0 24 24" fill="none" stroke="rgba(246,238,243,.55)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><circle cx="17" cy="9" r="2.8"/><path d="M17.5 14.2A5 5 0 0 1 21.5 19"/></svg>`;
+const SPARK = `<svg viewBox="0 0 24 24" fill="none" stroke="rgba(246,238,243,.55)" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"><path d="M12 3.5l1.9 5.6 5.6 1.9-5.6 1.9L12 18.5l-1.9-5.6L4.5 11l5.6-1.9z"/><path d="M19 17v4M17 19h4"/></svg>`;
+const ASKBAR = `<div class="askbar" data-act="chat" role="button">Ask Marco anything…<span><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#1A1420" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4z"/></svg></span></div>`;
+const PLUS = `<svg viewBox="0 0 24 24" fill="none" stroke="rgba(246,238,243,.85)" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>`;
+const ASK = {
+  sleep: { t: 'How’d you sleep?', s: 'Morning check-in', o: [['😴', 'Rough'], ['😐', 'Okay'], ['😎', 'Great']] },
+  day: { t: 'How did your day go?', s: 'Evening check-in', o: [['😖', 'Rough'], ['😐', 'Meh'], ['😎', 'Good']] },
+  gut: { t: 'Gut part of it?', s: 'Just curious', o: [['👍', 'Yes'], ['👎', 'No']] },
 };
 
-// Re-rendering the same screen (a live update, a timer) keeps every element whose HTML did not change,
-// so nothing flickers or replays its animation. Cards are matched by habit (data-u); when cards come
-// or go, the others glide to their new places (FLIP) and a returning card fades in.
-const key = el => el.dataset?.u ?? el.tagName + '.' + (el.classList[0] ?? '');
-// Marco's breathing phase moves with the clock and his SVG ids count up: neither is a real change.
-const norm = h => h.replace(/--bd:[-\d.]+s/g, '').replace(/\bm\d+([a-z])/g, 'm$1');
-function stamp(parent) {
-  for (const el of parent.children) { el.__h = norm(el.outerHTML); if (el.classList.contains('grid')) for (const c of el.children) c.__h = norm(c.outerHTML); }
+let boopM = null, boopT;                                 // tap Marco: his happy face for a moment
+let fx = null;                                           // one-shot hop + burst on the next render
+function face() {
+  const f = fx; fx = null;
+  return `<div class="mw${f ? ' hop' : boopM != null ? ' boop' : ''}" data-act="boop" role="button" aria-label="Marco"><div class="msh"></div>${f ? burst(f.big) : ''}<div class="mbox">${marco(mood(), live().length, doneN(), { fresh: f?.seg ?? -1, close: !!f?.close, joy: boopM != null })}</div></div>`;
 }
-function morph(html) {
-  const t = document.createElement('template'); t.innerHTML = html;
-  reconcile(root, [...t.content.children], (o, n, h) => {
-    if (n.classList.contains('grid') && o.classList.contains('grid')) { patchGrid(o, n, h); return o; }
-    if (n.classList.contains('ov') && o.classList.contains('ov') && !o.classList.contains('out')) { patchCard(o, n); o.__h = h; return o; }
-  });
-  if (swOpen && !swOpen.isConnected) swOpen = null;
-  return true;
+// The comeback (2D) gets the big burst: more, bigger and farther pieces.
+function burst(big = false) {
+  const N = big ? 32 : 18;
+  let s = `<div class="burst${big ? ' big' : ''}" aria-hidden="true">`;
+  for (let k = 0; k < N; k++) {
+    const a = (k / N) * 2 * Math.PI + (k % 2) * .17, r = big ? 118 + (k % 3) * 34 : 104 + (k % 3) * 22, z = big ? 8 + (k % 3) * 3.5 : 7 + (k % 3) * 2.5;
+    s += `<i style="--dx:${(Math.cos(a) * r).toFixed(0)}px;--dy:${(Math.sin(a) * r).toFixed(0)}px;--z:${z}px;background:${['#3FB58C', '#7FDDB8', '#C4F5E1'][k % 3]};animation-delay:${100 + (k % 3) * 50}ms"></i>`;
+  }
+  return s + '</div>';
 }
-// Walk old and new children side by side, matched by key. A kept element is never moved or
-// re-inserted (that would restart its animations); a changed one is swapped for its new version.
-function reconcile(parent, nu, deep = () => null) {
-  const old = [...parent.children], fresh = [];
-  let i = 0;
-  for (const n of nu) {
-    const h = norm(n.outerHTML), k = key(n);
-    let j = i; while (j < old.length && key(old[j]) !== k) j++;
-    if (j < old.length) {
-      for (; i < j; i++) old[i].remove();
-      const o = old[i++];
-      if (o.__h === h) continue;
-      if (deep(o, n, h)) continue;
-      n.__h = h; o.replaceWith(n); fresh.push(n);
+
+// Home (LOCKED 2026-12-18, design/solo/home-c-middle.png, right): today's check-in as a soft pill on Marco's line
+// (the day's answer once given, else last night's sleep; tap to change), and one "What's working" card, only when proven.
+// One question at a time (Ori, 2026-12-21): until 6pm the pill is about last night's sleep, from 6pm about today. Unanswered,
+// it asks ("How did your day go?", in the due colour); answered, it shows the answer. A tap opens just that one question.
+const EVE = 18 * 60;
+function checkPill() {                                   // answered = gone until the next question (Ori, 2026-12-21)
+  const D = S.days[rk('day')] ?? {}, k = lateN() || D.day != null || mins() >= EVE ? 'day' : 'sleep';
+  if ((k === 'day' ? D : day())[k] != null) return '';
+  return `<span class="pill${k === 'day' ? ' due' : ''}" data-act="ask" data-k="${k}" role="button">🙂 ${ASK[k].p ?? ASK[k].t}</span>`;
+}
+function worksCard() {
+  if (S.habits.filter(h => !h.check).length === 0) return '';
+  const w = getI().habits.find(x => x.proven && x.good && S.habits.some(h => h.id === x.id)); if (!w) return '';
+  return `<div class="hw" data-act="ww" role="button"><div class="wo"><svg width="19" height="19" viewBox="0 0 24 24" fill="#10251C"><path d="M12 3.5l1.9 5.6 5.6 1.9-5.6 1.9L12 18.5l-1.9-5.6L4.5 11l5.6-1.9z"/></svg></div>
+    <div class="wt"><b class="serif">${esc(w.name)}, ${w.to === 'sleep' ? 'better nights' : 'better days'}</b><span><em>${esc(w.big)}</em> ${esc(w.small)}</span></div>
+    <svg class="wc" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="rgba(246,238,243,.45)" stroke-width="2.2" stroke-linecap="round"><path d="m9 6 6 6-6 6"/></svg></div>`;
+}
+// The schedule in one short tile line: Daily, 3× a week, Weekdays, Mon, Thu, or "4 days a week" (never wraps).
+const tileSched = h => { if (every(h)) return 'Daily'; const n = [0, 1, 2, 3, 4, 5, 6].filter(i => h.days >> i & 1).length;
+  return h.goal || n <= 3 || h.days === 0x3E || h.days === 0x41 ? scheduleText(h) : `${n} days a week`; };
+// ---------- the one screen ----------
+// Tap guard for the home items: an item's buttons answer only once its own question has been on screen for 450 ms
+// (a double tap, or a tap during the toast, never answers the next item unseen).
+let shownItem = '', itemAt = 0;
+const itemKey = q => (q ? `${q.type}:${q.h?.id ?? q.hs?.map(h => h.id).join(',') ?? q.key ?? ''}` : '');
+const itemUnseen = () => itemKey(queue()[0]) !== shownItem || Date.now() - itemAt < 450;
+function home() {
+  const q = queue(), now = q[0], n = doneN(), tot = live().length, D = day(), ann = announcing();
+  if (!said && itemKey(now) !== shownItem) { shownItem = itemKey(now); itemAt = Date.now(); }
+  const wait = waiting(), left = wait ? `<b>${wait}</b>` : S.tapped ? `<b>${tot - n} left today</b>` : '<b>Tap the circle when it’s done</b>';
+  let title, sub, l2 = '', acts = ASKBAR, miss, d1, alt = [], rev = false, bd = '';   // bd: tap the line to change the bad-day step
+  const yn = (a, b, x = '') => `<div class="pick3 yn" data-act="${a[0]}"${x} role="button">${a[1]}</div><div class="pick3 yn" data-act="${b[0]}"${x} role="button">${b[1]}</div>`;
+  if (now) {
+    if (now.type === 'lost') {                          // a wiped or replaced Marco: nothing is copied from him before he says so
+      title = 'Marco forgot your habits.'; sub = '<b>Put them back?</b>'; acts = `<div class="pri" data-act="lostyes" role="button">Put them back</div><div class="lt" data-act="lostno" role="button">Later</div>`;
+    } else if (now.type === 'ln') {                            // "Laptop shut by 8pm last night?" Yes · No (spec 2C)
+      const when = night(now.h) ? 'last night' : 'yesterday', full = `${now.h.name} ${when}?`;
+      // A long name doesn't fit one line: "Kept it last night?" with the name in the sub (like the "all kept?" item).
+      if (full.length > 30) { title = esc(`Kept it ${when}?`); sub = esc(now.h.name); } else { title = esc(full); sub = n < tot ? left : ''; }
+      acts = yn(['lnyes', 'Yes'], ['lnno', 'No'], ` data-id="${now.h.id}"`);
+    } else if (now.type === 'lnall') {                  // 2+ unknown: one item, Yes backfills all of them
+      title = now.hs.some(night) ? 'Last night: all kept?' : 'Yesterday: all kept?'; sub = esc(now.hs.map(h => h.name).join(' · '));
+      acts = yn(['lnall', 'Yes'], ['lnone', 'One by one']);
+    } else if (now.type === 'back') {                   // "You're back. New week starts now." Go (spec 2H)
+      title = esc(REV.back); sub = n < tot ? left : ''; acts = `<div class="pri" data-act="rgo" role="button">Go</div>`;
+      alt = [[REV.backShort, REV.backSub]];               // too long for one row near full size: the rest moves to the sub
+    } else if (ASKS.includes(now.type) || ['proof', 'work', 'slip'].includes(now.type)) {   // the review (spec 6), shown once
+      const h = now.h, it = now.it, nm = shortName(h), two = (a, b) => `<div class="pri" data-act="${a[0]}" role="button">${a[1]}</div><div class="lt" data-act="${b[0]}" role="button">${b[1]}</div>`;
+      let t = [], s = null;
+      // Week 1's line has no name: the sub names the habit ("Floss: just 2 minutes?"), so he knows what the fix changes.
+      if (now.type === 'fix') { const [x, btn] = rungView(h, rungOf(S, h, todayKey())); t = it.early === 'w1' ? [REV.week1] : REV.fix(nm); s = it.early === 'w1' ? named(nm, x) : x; acts = two(['rfix', esc(btn)], ['rkeep', 'Keep it']); }
+      else if (now.type === 'grow') { t = [h.shrunk ? REV.growTiny : REV.growMove(atText(atOf(h)), atShort(atOf(h) - 30))]; s = h.name; acts = two(['rgrow', 'Grow it'], ['rkeep', 'Keep it']); }
+      else if (now.type === 'auto') { t = REV.auto(nm); acts = yn(['rnot', 'Not yet'], ['rauto', 'Autopilot']); }
+      else if (now.type === 'lock') { t = [REV.lock]; s = REV.lockSub(Math.floor(daysFrom(h.startedAt, todayKey()) / 7)); acts = `<div class="pri" data-act="rnice" role="button">Nice</div>`; }
+      else if (now.type === 'proof') { t = REV.proof(nm, it.to); s = it.w ? REV.proofSub(it.w, it.a, it.b) : null; }
+      else if (now.type === 'work') { t = REV.work(nm, it.a, it.n); s = it.sa != null ? REV.workSetup(it.sa, it.sn) : h.why ? REV.said(lc(String(h.why).trim())) : null; }
+      else t = REV.slip(nm);
+      // A shorter version that drops the name names the habit in its sub: the name alone, or in front of the sub.
+      title = esc(t[0]); alt = t.slice(1).map(a => (a.includes(nm) ? a : [a, s == null ? h.name : named(nm, s)])); sub = s != null ? esc(s) : n < tot ? left : ''; rev = true; revSeen(now);
+    } else if (now.type === 'health') {                        // "I'm blind on your days." sub · fix button · Later (spec 5d)
+      const [t, fix] = HEALTH[now.key], how = now.key === 'blocked' && howTo;
+      title = esc(t); sub = esc(how ? HEALTH.howTo : now.sub); rev = true; alertSeen(now.key);
+      acts = how ? `<div class="pri" data-act="allater" role="button">Got it</div>`
+        : `<div class="pri" data-act="alfix" role="button">${esc(fix)}</div><div class="lt" data-act="allater" role="button">Later</div>`;
+    } else if (now.type === 'setup') {                         // "Make 8pm easy?" sub = the setup · Done ✓ · Later (spec 2A)
+      title = esc(`Make ${cueWord(now.h)} easy?`); sub = esc(now.h.setup); setupSeen(now.h);
+      acts = `<div class="pri" data-act="sudone" data-id="${now.h.id}" role="button">Did it</div><div class="lt" data-act="sulater" data-id="${now.h.id}" role="button">Later</div>`;
     } else {
-      n.__h = h; parent.insertBefore(n, old[i] ?? null); fresh.push(n);
+      if (now.type === 'gut') { const [e, w] = ASK.day.o[rated() - 1]; title = `${w} day. Gut part of it?`; sub = `<span class="chip">${e} ${w}, saved</span> · 1 more tap`; }
+      else { title = ASK[now.type].t; sub = `<b>${ASK[now.type].why ?? ASK[now.type].s}</b> · 1 tap`; }   // the day: what it asks and why (Ori, 2026-12-21)
+      acts = picks(now.type);
     }
+  } else if ((miss = missLine())) {                      // "Missed one. Tonight counts." No sub of its own: the yellow subline stays
+    // The sub names the habit it's about (Ori, 2026-12-21: "which habit?"), with the count when both fit on one line.
+    const nm = shortName(miss.h), cnt = left.replace(/<[^>]+>/g, '');
+    title = esc(missText(miss)); sub = `${esc(nm)}${(nm + ' · ' + cnt).length <= 34 ? ' · ' + left : ''}`;
+    if (miss.n >= 2 && hkind(miss.h) !== 'no') { bd = miss.h.id; if (bad(miss.h)) sub = '<b>Small still counts. I’m with you.</b>'; }
+  } else if (ann) {
+    title = `${esc(ann.name)} is working`; l2 = ' ok" data-act="ww" role="button';
+    sub = `${ann.to === 'sleep' ? 'You sleep better after it' : 'Your days go better'} · <span class="lav">See why ›</span>`;
+  } else if ((d1 = day1())) {                            // "Rep 1 tonight."
+    title = esc(d1); sub = n < tot ? left : '';
+  } else if (!tot && linked() && S.habits.some(h => !h.check)) {      // linked: vacation, or nothing due today, in the gadget's own words
+    const off = S.habits.every(h => h.check || h.paused); title = off ? (M?.now.vacation ? 'On vacation' : 'All paused') : 'Rest day'; sub = wait ? left : off ? '<b>Enjoy it.</b> I’ll wait.' : '<b>Nothing due.</b> Enjoy it.';
+  } else if (!tot) {
+    title = 'Add a habit'; sub = '<b>Tap +</b> · Marco’s waiting';
+  } else if (n === tot) {
+    title = 'All done'; sub = wait ? left : `<b>${n} of ${tot}</b> · Marco sleeps happy`;
+  } else {
+    // A bad day shrinks the ask for an open `by` habit; else the cue hour's line ("Lid at 8. First line, shut."); else his joke.
+    // The joke is for a `do` habit, or a `by` / `no` habit with its own jokes before its time: never "Laptop shut by 8pm. Do
+    // it." after the deadline (unknown is not failure, 2E). Else the all-quiet line. While any open habit is in a miss run
+    // (3+ included: no new line, 2D), the kind voice: no roast.
+    const open = live().filter(x => !x.check && !isDone(x)), m = mins(), c = cueNow();
+    const h = open.find(x => hkind(x) === 'do') || open.find(x => !generic(x) && (atOf(x) == null || m < wrap(atOf(x))));
+    if (roughBy() && bad(roughH())) { bd = roughH().id; sub = '<b>Small still counts today</b>'; }
+    title = roughBy() ? esc(LOCK.rough(bad(roughH())))
+      : c ? esc(cueSay(c)) : h ? esc(say(h, spicy() && !open.some(x => misses(x).n), todayKey())) : open.length ? esc(LOCK.quiet) : 'Almost there';
+    sub = bd ? sub : left;
   }
-  for (; i < old.length; i++) old[i].remove();
-  fresh.forEach(n => bind(n));
-  return fresh;
-}
-// The opened card stays mounted: a live update swaps only the parts that changed (numbers, calendar, button),
-// and the new button fades in over 150 ms. The layer itself never closes or replays.
-function patchCard(o, n) {
-  const ob = o.querySelector('.open2'), nb = n.querySelector('.open2');
-  if (!ob || !nb) return;
-  const kids = [...nb.children];
-  kids.forEach((c, k) => {
-    const old = ob.children[k];
-    if (old && norm(old.outerHTML) === norm(c.outerHTML)) return;
-    if (old) old.replaceWith(c); else ob.appendChild(c);
-    bind(c);
-    if (!reduced.matches && c.classList.contains('acts')) c.animate([{ opacity: .4 }, { opacity: 1 }], { duration: 150, easing: 'ease-out' });
-  });
-  while (ob.children.length > kids.length) ob.lastElementChild.remove();
-}
-function patchGrid(og, ng, h) {
-  const was = new Map();
-  for (const s of og.children) if (s.dataset.u) was.set(s.dataset.u, s.getBoundingClientRect());
-  og.className = ng.className; og.__h = h;
-  reconcile(og, [...ng.children]);
-  if (reduced.matches) return;
-  for (const k of og.children) {
-    if (!k.dataset.u) continue;
-    const w = was.get(k.dataset.u), r = k.getBoundingClientRect();
-    if (!w) k.animate([{ opacity: 0, transform: 'scale(.92)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.2,.8,.2,1)' });
-    else if (Math.abs(w.left - r.left) + Math.abs(w.top - r.top) > 1)
-      k.animate([{ transform: `translate(${w.left - r.left}px,${w.top - r.top}px)` }, { transform: 'none' }], { duration: 280, easing: 'cubic-bezier(.2,.8,.2,1)' });
-  }
+  const tiles = S.habits.filter(h => !h.check).map(h => {
+    const ok = isDone(h, D);                                 // same look for every tile, the Feel check-in too (Ori, 2026-12-17)
+    const rest = !ok && !dueToday(h), wc = weekCount(h);
+    // Never a 0 (spec 2C): the time ("At 8pm") or the schedule until the week's first rep, then the count. Locked in in 75% white.
+    // A `no` habit's time is its riskiest moment, not an appointment: it shows the schedule. "After dinner" shows as is.
+    const at = hkind(h) === 'no' ? null : atOf(h), when = h.cue && !/^\d/.test(h.cue) && at != null ? esc(h.cue) : at != null ? `At ${atText(at)}` : '';
+    const line = h.paused ? 'Paused' : h.lockedAt ? 'Locked in' : rest && !h.goal ? 'Rest day'
+      : wc ? (h.goal ? `<em>${wc}</em>/${h.goal} this week` : `<em>${wc}</em> this week`)
+      : (at != null && nameTime(h.name) === at ? '' : when) || tileSched(h);   // the time is in the name: say it once (Ori, 2026-12-21)
+    return `<div class="tile${ok ? ' ok' : ''}${rest ? ' rest' : ''}" data-act="habit" data-id="${h.id}" role="button">
+      <div class="ring" data-act="tick" data-id="${h.id}" role="button">${ok ? chk() : iconOf(h)}</div><b>${glue(esc(h.name))}</b><span>${line}</span></div>`;
+  }).join('');
+  // Up to 3 to-dos between the habits and the buttons (Ori, 2026-12-17). 1-2 sit centred in the free space,
+  // 3 start just under the habits. If the phone is too short for all of them, fitTodos() hides the last ones into "N more".
+  const open = todosNow(), shown = open.slice(0, 3);
+  const todo = shown.map((x, i) => `<div class="todo" data-act="todo" data-id="${x.id}" role="button"><div class="bx"></div><b>${esc(x.name)}</b>${ahead(x) ? `<span class="tm">${clock(x.at)}</span>` : ''}${i === shown.length - 1 && open.length > shown.length ? `<span class="more" data-act="all" role="button">${open.length - shown.length} more</span>` : ''}</div>`).join('');
+  // Layout (Ori, 2026-12-17): Marco and his line on top, the habits right under them (room for 6),
+  // then the next to-do (a small gap below the habits), free space, and the buttons for what Marco asks at the bottom.
+  return `<div class="V3 lay-d${S.habits.length > 3 ? ' six' : ''}"><div class="wash" style="--mood:${ORB_DARK[mood()]};--top:#120B11"></div>
+    <div class="top"><h1 class="serif">Marco</h1><a class="ib frd${S.ann && !S.ann.seen ? ' dot' : ''}" data-act="ww" role="button" aria-label="What’s working">${SPARK}</a><a class="ib" data-act="friends" role="button" aria-label="Friends">${DUO}</a><a class="ib" data-act="menu" role="button" aria-label="Settings">${GEAR}</a></div>
+    <i class="g0"></i>${face()}
+    ${said ? `<h2 class="serif said${saidKind ? ' kind' : ''}">${esc(said)}</h2>` : `<h2 class="serif"${alt.length ? ` data-alt="${esc(JSON.stringify(alt))}"` : ''}${rev ? ' data-rev="1"' : ''}${bd ? ` data-act="bday" data-id="${bd}" role="button" aria-label="Change the bad-day step"` : ''}>${title}</h2>`}<div class="l2${l2}">${sub}${now || l2 || !S.tapped ? '' : checkPill()}</div>
+    <div class="lbl"><h3>Habits</h3><a class="ib s" data-act="log" role="button" aria-label="Log anything">${PLUS}</a></div>
+    <div class="hab">${tiles}</div><div class="tz n${shown.length}" data-open="${open.length}">${todo}${shown.length < 3 && !ann ? worksCard() : ''}</div>
+    <div class="next"><div class="acts">${acts}</div></div></div>`;
 }
 
-// Undo bar: one element that lives outside the screen, so re-renders never touch it.
-// It rises in once, stays still while the screen updates, and sinks away once.
-const snackEl = Object.assign(document.createElement('div'), { className: 'snack', hidden: true });
-snackEl.innerHTML = '<span></span><button type="button" class="lnk">Undo</button>';
-document.body.appendChild(snackEl);
-let snackT = null, snackUndo = null;
-function showSnack(text, undo) {
-  tipClose();                                        // the one-time tip never covers the Undo bar
-  clearTimeout(snackT); snackUndo = undo;
-  snackEl.firstChild.textContent = text;
-  if (snackEl.hidden || snackEl.classList.contains('out')) { snackEl.classList.remove('out'); snackEl.hidden = false; }
-  snackT = setTimeout(hideSnack, 5000);
+// ---------- sheets ----------
+// Back goes back one step (Ori, 2026-12-17, the Bowerbird rule): every sheet adds one Back step, so the phone's Back
+// returns to the sheet before it (Backup -> Settings), then closes it. Only from home does Back leave the app.
+// A sheet redrawing itself (same title) is not a new step.
+const shBack = []; let shSkip = 0;
+const titleOf = s => (s.match(/<h3>(.*?)<\/h3>/) || [])[1];
+function sheet(html) {
+  const o = document.getElementById('sheet'), sh = o.querySelector('.sh');
+  if (o.hidden) { shBack.length = 0; history.pushState({ sheet: 1, pg: layers.length }, ''); }
+  else if (titleOf(sh.innerHTML) !== titleOf(html)) { shBack.push(sh.innerHTML); history.pushState({ sheet: 1, pg: layers.length }, ''); }
+  sh.innerHTML = html; o.hidden = false;
 }
-function hideSnack() {
-  clearTimeout(snackT); snackUndo = null;
-  if (snackEl.hidden || snackEl.classList.contains('out')) return;
-  snackEl.classList.add('out');
-  setTimeout(() => { if (snackEl.classList.contains('out')) { snackEl.hidden = true; snackEl.classList.remove('out'); } }, reduced.matches ? 0 : 180);
-}
-snackEl.lastChild.addEventListener('click', async () => {
-  const u = snackUndo; if (!u) return; hideSnack();
-  try { await u(); } catch (e) { toast(plain(e)); }
+const closeSheet = () => {
+  const o = document.getElementById('sheet'); if (o.hidden) return;
+  o.hidden = true; const n = shBack.length + 1; shBack.length = 0;
+  shSkip++; history.go(-n);   // take our steps back off (one popstate for the whole jump)
+};
+addEventListener('popstate', () => {
+  if (shSkip) { shSkip--; return; }
+  const o = document.getElementById('sheet'); if (o.hidden) return;
+  if (shBack.length) o.querySelector('.sh').innerHTML = shBack.pop(); else o.hidden = true;
 });
-
-// 7+ habits on Home: scroll folds the hero into the slim top bar. Tied to the scroll position, so it is
-// exactly as fast as the finger and never replays (browsers send scroll once per frame).
-function fold() {
-  const bar = root.querySelector('.cbar'), hero = root.querySelector('.hero4'), sec = root.querySelector('.sec');
-  // Let the page scroll at least until "Today" sits under the bar, even with only 7 habits (like iOS large titles).
-  const need = bar && sec ? Math.ceil(sec.getBoundingClientRect().top + scrollY - 64 + innerHeight) + 'px' : '';
-  if (document.body.style.minHeight !== need) document.body.style.minHeight = need;
-  let c = 0;
-  if (bar && hero) { const end = hero.getBoundingClientRect().bottom + scrollY - 64; c = Math.min(1, Math.max(0, (scrollY - 40) / Math.max(1, end - 40))); }
-  if (bar) { bar.style.setProperty('--c', c.toFixed(3)); bar.classList.toggle('live', c > .6); }
-  hero?.style.setProperty('--hc', c.toFixed(3));
+const picks = k => ASK[k].o.map(([e, w], i) =>
+  `<div class="pick3" data-act="ans" data-k="${k}" data-v="${k === 'gut' ? (i === 0 ? 1 : 0) : i + 1}" role="button"><span>${e}</span>${w}</div>`).join('');
+// Already answered: that button is lit; tap another to change it, tap it again to clear it (Ori, 2026-12-17).
+const askSheet = k => { const v = S.days[rk(k)]?.[k];
+  sheet(`<h3>${ASK[k].t}</h3><div class="acts">${picks(k).replace(v != null && k !== 'gut' ? `data-v="${v}" role="button"` : '\0', `data-v="${v}" role="button" aria-pressed="true"`)}</div><div class="lnk" data-act="close" role="button">Close</div>`); };
+// One question at a time everywhere (Ori, 2026-12-21): the Feel tile and Check in ask what's due, sleep until 6pm, then today.
+function feelSheet() { askSheet(lateN() || day().day != null || mins() >= EVE ? 'day' : 'sleep'); }
+// Step 2 in the Feel card, right after a Rough or Meh answer (Ori, 2026-12-17).
+const gutStep = () => { const [e, w] = ASK.day.o[rated() - 1];
+  sheet(`<div class="gstep"><span>${e} ${w}, saved</span><i>Step 2 of 2</i></div><h3>Gut part of it?</h3><div class="acts">${picks('gut')}</div><div class="lnk" data-act="gutskip" role="button">Skip</div>`); };
+// Full pages and the habit card, as in the Marco app (habit.js). One layer; Back steps through it.
+// Bowerbird's rules (2026-12-17): each page or card is its own layer with its own history step; home stays in the
+// DOM underneath and is never redrawn on Back (only if something changed); a layer animates in once, and out at once.
+const layers = []; let pg = null, homeKey = '';
+function page(html, cls = 'pg', push = true) {
+  if (!push && pg) { pg.classList.add('still'); pg.innerHTML = html; fitPage(); return; }   // redraw in place: no second slide-in (Ori's video, 2026-12-18)
+  if (!layers.length) homeKey = JSON.stringify(S);
+  const el = document.createElement('div'); el.className = cls + ' in'; el.innerHTML = html;
+  document.body.appendChild(el); layers.push(el); pg = el; fitPage();
+  history.pushState({ pg: layers.length }, '');
+  document.documentElement.classList.add('lock');
 }
-addEventListener('scroll', fold, { passive: true });
+// One close at a time: a second tap (Save twice, Back + X) does nothing until the first close lands, so nothing runs
+// twice and we never step back out of the app. If the browser drops the Back step, the layers close anyway.
+// Closing starts on the tap itself: the layers leave at once, then ONE history.go(-n) catches history up (Bowerbird).
+// While that step is in flight, extra taps are ignored (no double Save/Delete, never stepping out of the app).
+let closing = false, closeT;
+function closePage(all = false) {
+  if (!layers.length || closing) return;
+  const n = all ? layers.length : 1;
+  settle(layers.length - n); closing = true;
+  history.go(-n);
+  clearTimeout(closeT); closeT = setTimeout(() => { closing = false; }, 500);   // if the step never arrives, unlock anyway
+}
+function dropLayer(el) {
+  el.classList.remove('in'); el.classList.add('out');
+  setTimeout(() => el.remove(), 200);
+}
+function settle(keep) {
+  while (layers.length > keep) dropLayer(layers.pop());
+  pg = layers[layers.length - 1] || null;
+  if (!pg) { document.documentElement.classList.remove('lock'); if (JSON.stringify(S) !== homeKey) render(); }
+}
+// Every history step carries the page depth under it ({pg: n}), so Back from a sheet or chat never drops the pages below.
+addEventListener('popstate', () => {
+  if (closing) { closing = false; clearTimeout(closeT); return; }          // our own step: the layers already match
+  if (layers.length) settle(Math.min(history.state?.pg ?? 0, layers.length));
+});
+window.soloDepth = () => layers.length;
+// Restored by Android at an old depth with nothing open: start clean, so the first Back isn't a dead press.
+if (history.state && (history.state.pg || history.state.sheet || history.state.chat || history.state.works)) history.replaceState(null, '');
+const cantTx = h => { const w = cant(h); return w && !(day().done[h.id]) ? { rest: 'Rest day', paused: 'Paused', goal: `${weekCount(h)}/${h.goal} this week` }[w] || '' : ''; };
+const openCard = (h, pick, again, late) => page(cardHtml(h, S, dayNow(), { pick, late, can: k => !cant(h, k), no: cantTx(h) }), 'ov', !again);
+const afterSheet = go => { if (!document.getElementById('sheet').hidden) { addEventListener('popstate', () => setTimeout(go, 30), { once: true }); closeSheet(); } else go(); };
+let buddyAt = 0;
+// What's working: proven links from brain.js, worked out once per day (or when habits change).
+let I = null, Ik = '';
+// A snag in the pattern brain never breaks a screen (spec 5d rule 4): an empty answer, brainErr = the day, the alert.
+function getI() {
+  const k = `${todayKey()}|${Object.keys(S.days).length}|${S.habits.map(h => h.id + h.name).join()}`;
+  if (k !== Ik) {
+    Ik = k;
+    try { I = insights(S); if (S.health?.brainErr) delete S.health.brainErr; }
+    catch { I = { habits: [], chain: null, days: 0, err: 1 }; HS().brainErr = todayKey(); }
+  }
+  return I;
+}
+const announcing = () => (S.ann && !S.ann.seen && S.ann.day === todayKey() ? S.ann : null);
+// A habit newly proven to help: Marco says it once on home that day, and the ✦ gets a dot until you look.
+function checkNew() {
+  const good = getI().habits.filter(h => h.good), fresh = good.find(h => !S.known.includes(h.id));
+  if (!fresh) return;
+  S.known = [...new Set([...S.known, ...good.map(h => h.id)])];
+  S.ann = { id: fresh.id, name: fresh.name, to: fresh.to, day: todayKey(), seen: false };
+  save(); if (document.getElementById('sheet').hidden) render();
+}
+function showWorks() {
+  if (S.ann) S.ann.seen = true; save(); render();
+  const go = () => openWorks({ I: getI(), icon: id => iconOf(S.habits.find(h => h.id === id) || { name: '?' }), onClose: () => render() });
+  if (!document.getElementById('sheet').hidden) { addEventListener('popstate', () => setTimeout(go, 30), { once: true }); closeSheet(); } else go();
+}
+const nameSheet = (what) => {
+  sheet(`<h3>${what === 'todo' ? 'Add a to-do' : 'New habit'}</h3><form data-form="${what}"><input id="nm" maxlength="38" autocomplete="off" placeholder="${what === 'todo' ? 'Call the bank' : 'Read 10 pages'}">${what === 'todo' ? `<div class="acts"><div class="pri" data-act="save" data-k="todo" data-first="1" role="button">Do first</div><div class="lt wide" data-act="save" data-k="todo" role="button">Later</div></div>` : `<div class="pri" data-act="save" data-k="habit" role="button">Add</div>`}</form><div class="lnk" data-act="close" role="button">Cancel</div>`);
+  setTimeout(() => document.getElementById('nm')?.focus(), 60);
+};
+const fmt = m => { const h = Math.floor(m / 60), h12 = h % 12 || 12; return `${h12}${m % 60 ? ':' + pad(m % 60) : ''} ${h < 12 ? 'AM' : 'PM'}`; };
+const timeSel = (k, from, to) => {
+  let o = '';
+  for (let m = from; m <= to; m += 30) o += `<option value="${m}"${S.nudge[k] === m ? ' selected' : ''}>${fmt(m)}</option>`;
+  return `<select data-time="${k}">${o}</select>`;
+};
+function settings() {
+  const cloud = N.cloudReady() && N.pushOk();
+  sheet(`<h3>Settings</h3>
+    <div class="set"><b>Marco’s jokes</b><div class="seg"><span class="${S.spicy ? 'on' : ''}" data-act="voice" data-v="1" role="button">Spicy</span><span class="${S.spicy ? '' : 'on'}" data-act="voice" data-v="0" role="button">Nice</span></div></div>
+    <div class="set"><b>Phone check-ins<i class="sub soft">Max 3 a day</i></b>${cloud
+      ? `<div class="seg"><span class="${S.nudge.on ? 'on' : ''}" data-act="nudge" data-v="1" role="button">On</span><span class="${S.nudge.on ? '' : 'on'}" data-act="nudge" data-v="0" role="button">Off</span></div>`
+      : '<span class="soft">Coming soon</span>'}</div>${note ? `<div class="note soft">${esc(note)}</div>` : ''}
+    ${cloud && S.nudge.on ? `<div class="times"><label><span>😴</span>How’d you sleep?${timeSel('wake', 360, 660)}</label><label><span>💪</span>Habit reminder${timeSel('mid', 660, 900)}</label><label><span>🌙</span>How did your day go?${timeSel('eve', 1080, 1290)}</label></div>` : ''}
+    
+    ${LINK ? `<div class="set" data-act="gadget" role="button"><b>Your Marco<i class="sub soft">${gadgetLine()}</i></b><span class="go">${linked() ? 'Open' : 'Link'}</span></div>` : ''}
+    ${ownBrain() ? `<div class="set" data-act="ckey" role="button"><b>Chat<i class="sub soft">${keyLine()}</i></b><span class="go">${KEYS.get() ? 'Change' : 'Add key'}</span></div>` : ''}
+    <div class="set" data-act="backup" role="button"><b>Backup<i class="sub soft">${backedUp()}</i></b><span class="go">Your code</span></div>
+    <div class="lnk" data-act="close" role="button">Close</div>`);
+}
+// ---------- his own Claude key (Settings > Chat, only on a phone linked to a Marco) ----------
+const keyLine = () => (!KEYS.get() ? 'Runs on your own Claude key' : { nocredit: 'Key is out of credit', badkey: 'Key stopped working', scope: 'Key needs one workspace' }[S.chatErr?.e] ?? `Your key ends in ${KEYS.get().slice(-4)}`);
+const keySheet = (note = '') => sheet(`<h3>Chat key</h3><div class="soft bk-note">${note ? esc(note) : 'Get one at <a class="klink" href="https://platform.claude.com/keys/api-keys" target="_blank" rel="noopener">platform.claude.com</a>'}</div>
+  <form data-form="ckey" class="bk-in"><input id="ck" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="sk-ant-…"><button class="lt" type="submit">Save</button></form>
+  ${KEYS.get() ? '<div class="lnk" data-act="ckeyno" role="button">Remove key</div>' : ''}<div class="lnk" data-act="close" role="button">Close</div>`);
+async function newKey(v) {                                // one tiny message proves it before it's kept; a key with no credit is right, so it's kept too
+  const k = KEYS.find(v); if (!k) return keySheet('A Claude key starts with sk-ant-.');
+  keySheet('Trying it…'); const r = await KEYS.check(k, S.secret, CLOUD.key);
+  if (!r.error || r.error === 'nocredit') { KEYS.set(k); if (r.error) S.chatErr = { at: Date.now(), e: r.error }; else delete S.chatErr; save(); render(); }
+  if (!r.error) { closeSheet(); toast('It works. Come talk to me!'); return render(); }
+  if (document.getElementById('sheet').hidden || !document.getElementById('ck')) return;   // the sheet was closed meanwhile
+  keySheet({ nocredit: 'Key saved. It has no credit yet.', badkey: 'Claude says that key doesn’t work.', scope: 'Make the key for one workspace.', net: 'No connection. Try again.', busy: 'Too many tries. Wait a minute.', limit: 'Too many tries. Try tomorrow.' }[r.error] ?? (r.why ? `Claude says: ${r.why}` : 'Couldn’t try it. Try again.'));
+}
+// ---------- the gadget (Settings > Your Marco) ----------
+const ago = t => { const m = Math.round((Date.now() - t) / 6e4); return m < 60 ? `${Math.max(1, m)} min` : m < 1440 ? `${Math.round(m / 60)} h` : `${Math.round(m / 1440)} days`; };
+const gadgetLine = () => { if (!linked()) return S.link ? 'Link is gone. Link him again' : 'The one on your desk'; const G = M?.now; if (!G?.known) return 'Looking for him…';
+  return G.online ? `Online${G.bat ? ` · ${G.bat.pct}%${G.bat.charging ? ', charging' : ''}` : ''}` : `Offline for ${ago(G.seen)}`; };
+// A change that hasn't reached Marco for a while says why, on home's yellow line.
+function waiting() {
+  if (!linked() || !M || !S.link.out.length || Date.now() - Math.min(...S.link.out.map(o => o.at)) < 8000) return '';
+  return navigator.onLine === false ? 'No internet, will send' : M.now.known && !M.now.online ? 'Marco’s offline, will send' : '';
+}
+const HALF = (id, v) => { let o = ''; for (let m = 0; m < 1440; m += 30) o += `<option value="${m}"${m === v ? ' selected' : ''}>${fmt(m)}</option>`; if (v % 30) o += `<option value="${v}" selected>${fmt(v)}</option>`; return `<select data-g="${id}">${o}</select>`; };
+function gadget({ note = '', code = '', vac = null } = {}) {
+  if (!linked()) return void sheet(`<h3>Your Marco</h3><div class="soft bk-note">${esc(note || 'Get a code on marco.local, or from a phone that’s already linked.')}</div>
+    <form data-form="gcode" class="bk-in"><input id="gc" inputmode="numeric" maxlength="7" autocomplete="one-time-code" placeholder="6-digit code"><button class="lt" type="submit">Link</button></form>
+    <div class="lnk" data-act="close" role="button">Close</div>`);
+  const G = M?.now ?? {}, s = G.screen ?? { bright: 70, bed: 1380, wake: 420 }, v = vac ?? G.vacation, z = M?.phoneZone(), diff = z && S.link.tz && z !== S.link.tz;
+  sheet(`<h3>Your Marco</h3><div class="soft bk-note">${esc(note || gadgetLine())}</div>
+    <div class="set"><b>Brightness</b><input type="range" data-g="bright" min="10" max="100" value="${s.bright}" aria-label="Marco’s brightness"></div>
+    <div class="set"><b>Sleeps</b><div class="gt">${HALF('bed', s.bed)}<i>to</i>${HALF('wake', s.wake)}</div></div>
+    <div class="set"><b>Vacation<i class="sub soft">Pauses every habit</i></b><div class="seg"><span class="${v ? 'on' : ''}" data-act="gvac" data-v="1" role="button">On</span><span class="${v ? '' : 'on'}" data-act="gvac" data-v="0" role="button">Off</span></div></div>
+    ${diff ? `<div class="set" data-act="gzone" role="button"><b>Phone is on ${esc(z.split('/').pop().replace(/_/g, ' '))} time<i class="sub soft">Marco isn’t</i></b><span class="go">Use it</span></div>` : ''}
+    <div class="set" data-act="ginv" role="button"><b>Link another phone${code ? `<i class="sub">Type ${esc(code)} on it</i>` : ''}</b><span class="go">${code ? '' : 'Get a code'}</span></div>
+    <div class="set" data-act="gdemo" role="button"><b>Show his moods</b><span class="go">Play</span></div>
+    <div class="lnk" data-act="close" role="button">Close</div>`);
+}
+async function gcode(v) {
+  const c = String(v).replace(/\D/g, ''); if (c.length !== 6) return gadget({ note: 'The code has 6 numbers.' });
+  gadget({ note: 'Linking…' });
+  try { await marcoUp(); if (await M.pair(c)) { closeSheet(); toast('Linked. Hi, Marco!'); render(); } else gadget({ note: 'That code isn’t right, or it ran out.' }); }
+  catch (e) { gadget({ note: /too many/i.test(e?.message) ? 'Too many tries. Wait 10 minutes.' : 'No connection. Try again.' }); }
+}
+// marco.js is loaded only when it's needed, and a failure never stops Solo.
+const HANDS = { get S() { return S; }, today: () => todayKey(),
+  update(fn) { reread(); fn(S); if (S.link) tidyDays(); if (JSON.stringify(S) !== lastRaw) persist(); },
+  changed() { zone(); save(); if (!layers.length && document.getElementById('sheet').hidden) render(); },
+  linked() { zone(); delete S.link.off; S.seen = todayKey(); save(); if (S.nudge.on || window.Notification?.permission === 'granted') M.oldReminders().then(had => { if (S.nudge.on || had) nudge(true, 'auto'); }); if (document.getElementById('sheet').hidden) render(); },
+  gone() { if (!S.link) return; if (S.link.draft) { for (const h of S.habits) { delete h.mid; } delete S.link; } else S.link.off = 1; zone(); save(); render(); },
+  say: t => toast(t, true), paused: h => resumed(h) };
+const tidyDays = () => { for (const D of Object.values(S.days)) { D.done ??= {}; D.skip ??= []; } };
+let loading = null;
+const marcoUp = () => (loading ??= import('./marco.js').then(async m => { M = m; const was = linked(); await m.start(HANDS);
+  if (was && S.nudge.on) m.oldReminders().then(had => { if (had) nudge(true, 'auto'); });   // he went back to the old app and turned its reminders on: now ours again, never both
+}).catch(e => { console.warn('Marco link', e); loading = null; if (!M) throw e; }));
+// This phone is linked, or was linked by the old Marco app. If marco.js itself couldn't load (no internet on a first open), a
+// signal that's back, the next minute and the next return try again.
+const hasMarco = () => LINK && !!(S.link || localStorage.getItem('marco-auth')), upAgain = () => (!M && hasMarco() ? marcoUp().catch(() => {}) : null);
+addEventListener('online', upAgain);
+const backedUp = () => { const t = B.lastBackup(); if (!t) return 'Not yet'; const m = Math.round((Date.now() - t) / 6e4);
+  return m < 2 ? 'Saved just now' : m < 60 ? `Saved ${m} min ago` : m < 1440 ? `Saved ${Math.round(m / 60)} h ago` : `Saved ${Math.round(m / 1440)} days ago`; };
+// Backup: the code unlocks your data on any phone. Restore replaces what's on this phone (asks first).
+const backupSheet = (msg = '') => sheet(`<h3>Backup</h3><div class="bk-code">${S.bk}</div>
+  <div class="soft bk-note">${msg ? esc(msg) : 'Type it on a new phone to get it all back.'}</div>
+  <div class="acts"><div class="pri" data-act="bkcopy" role="button">Copy code</div></div>
+  <form data-form="restore" class="bk-in"><input id="bkc" maxlength="24" autocomplete="off" autocapitalize="characters" placeholder="Restore from a code"><button class="lt" data-act="save" type="submit">Restore</button></form>
+  <div class="lnk" data-act="close" role="button">Close</div>`);
+let restoring = null;
+async function restore(code) {
+  if (!B.codeOk(code)) return backupSheet('That code doesn’t look right.');
+  if (B.normCode(code) === S.bk) return backupSheet('That’s this phone’s own code.');
+  backupSheet('Looking for it…');
+  try { restoring = await B.pull(code, CLOUD.key); }
+  catch (e) { return backupSheet(e.message === 'none' ? 'No backup for that code.' : e.message === 'bad' ? 'Couldn’t open that backup.' : 'No connection. Try again.'); }
+  const n = Object.keys(restoring.state.days || {}).length;
+  sheet(`<h3>Replace this phone’s data?</h3><div class="soft bk-note">${n} day${n === 1 ? '' : 's'} of history, ${(restoring.state.habits || []).length} habits. What’s on this phone now is replaced.</div>
+    <div class="acts"><div class="pri" data-act="bkyes" role="button">Replace</div></div><div class="lnk" data-act="backup" role="button">Cancel</div>`);
+}
+const UP = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#C3B1FF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>`;
+function todoList() {                                     // today's in their order, then the ones waiting for their day
+  const now = todosNow(), next = S.todos.filter(x => !x.done && !now.includes(x)).sort(byTime);
+  sheet(`<h3>To-dos</h3><div class="tl">${[...now, ...next].map((x, i) => `<div class="todo" data-act="todo" data-id="${x.id}" role="button"><div class="bx"></div><b>${esc(x.name)}</b>${ahead(x) ? `<span class="tm">${whenTx(x)}</span>` : ''}${next.includes(x) ? '' : i ? `<a class="up" data-act="up" data-id="${x.id}" role="button" aria-label="Do first">${UP}</a>` : '<span class="soft first">first</span>'}</div>`).join('')}</div><div class="hint soft">Hold to move · swipe left to delete</div><div class="lnk" data-act="close" role="button">Close</div>`);
+}
+const logSheet = () => sheet(`<h3>Log</h3><div class="logs">
+  <div data-act="addtodo" role="button"><span>✓</span>To-do</div>${S.habits.length < 6 ? '<div data-act="addhabit" role="button"><span>＋</span>New habit</div>' : ''}
+</div>
+  <div class="lnk" data-act="close" role="button">Close</div>`);
 
-// Time picker sheet: lives outside the screen like the Undo bar. Three snapping wheels; the readout follows
-// as you scroll. A quick chip spins the wheels there and closes; Done keeps; tapping outside cancels.
-const toMin = v => { const [h, m] = String(v).split(':').map(Number); return (h || 0) * 60 + (m || 0); };
-const ROW = 44;
-function pickTime(m, title, done) {
-  const tmp = document.createElement('div'); tmp.innerHTML = ui.timeSheet(m, title);
-  const el = tmp.firstElementChild; document.body.appendChild(el);
-  const wh = { h: el.querySelector('#wH'), m: el.querySelector('#wM'), a: el.querySelector('#wA') };
-  const idx = w => Math.max(0, Math.min(w.children.length - 1, Math.round(w.scrollTop / ROW)));
-  // The picked time lives here, not in the scroll positions: a quick chip or a tap sets it at once and the
-  // wheels glide after it; only a finger on a wheel reads it back from the wheels.
-  const parts = v => ({ h: Math.floor(v / 60) % 12 || 12, m: v % 60, a: v >= 720 ? 1 : 0 });
-  let cur = parts(m), quiet = 0; const touched = {};
-  const val = () => (cur.h % 12 + (cur.a ? 12 : 0)) * 60 + cur.m;
-  const go = (k, smooth) => { const w = wh[k], j = [...w.children].findIndex(c => +c.dataset.v === cur[k]); if (j >= 0) w.scrollTo({ top: j * ROW, behavior: smooth ? 'smooth' : 'instant' }); };
-  const show = () => {
-    const v = val(); el.querySelector('#tpNow').textContent = ui.ampm(v);
-    for (const k in wh) [...wh[k].children].forEach(c => c.classList.toggle('on', +c.dataset.v === cur[k]));
-    el.querySelectorAll('[data-tq]').forEach(b => b.classList.toggle('on', +b.dataset.tq === v));
+// ---------- press and hold a to-do, then drag it to a new place ----------
+let drag = null, held = 0;
+// Swipe a to-do left (from the right) to delete it. Works on the home row and in the list.
+document.addEventListener('pointerdown', e => {
+  const row = e.target.closest('.todo');
+  if (!row || e.target.closest('.up, .more')) return;
+  const x0 = e.clientX, y0 = e.clientY, inList = !!row.closest('.tl, .tz');
+  let swipe = false, dx = 0;
+  const timer = inList ? setTimeout(() => {
+    const list = row.parentElement, rows = [...list.children].filter(c => c.classList.contains('todo')), r = row.getBoundingClientRect();
+    drag = { row, list, y0, h: r.height + 10, from: rows.indexOf(row), to: rows.indexOf(row), n: rows.length };
+    row.classList.add('lift'); list.classList.add('dragging'); buzz();
+  }, 350) : 0;
+  const move = ev => {
+    if (drag) return;
+    dx = ev.clientX - x0; const dy = ev.clientY - y0;
+    if (!swipe && Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy)) { swipe = true; clearTimeout(timer); row.classList.add('swiping'); }
+    else if (!swipe && Math.abs(dy) > 8) { clearTimeout(timer); off(); }
+    if (swipe) { row.style.transform = `translateX(${Math.min(0, dx)}px)`; row.classList.toggle('kill', dx < -100); }
   };
-  const set = (k, v, smooth) => { cur[k] = v; touched[k] = false; quiet = Date.now() + 600; go(k, smooth); show(); };
-  for (const k in wh) go(k, false);
-  show();
-  for (const k in wh) {
-    const w = wh[k];
-    w.addEventListener('scroll', () => { if (Date.now() < quiet) return; cur[k] = +w.children[idx(w)].dataset.v; show(); }, { passive: true });
-    const touch = () => { quiet = 0; touched[k] = true; };
-    w.addEventListener('pointerdown', touch); w.addEventListener('touchstart', touch, { passive: true }); w.addEventListener('wheel', touch, { passive: true });
-    w.addEventListener('click', e => { const c = e.target.closest('.wi'); if (c) set(k, +c.dataset.v, true); });
-    w.addEventListener('keydown', e => { const d = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0; if (!d) return; e.preventDefault();
-      const j = Math.max(0, Math.min(w.children.length - 1, [...w.children].findIndex(c => +c.dataset.v === cur[k]) + d)); set(k, +w.children[j].dataset.v, true); });
-  }
-  let shut = false;
-  const close = ok => {
-    if (shut) return; shut = true;
-    if (ok) { for (const k in wh) if (touched[k]) cur[k] = +wh[k].children[idx(wh[k])].dataset.v; done(val()); }   // a wheel still settling: take where it is
-    el.classList.add('out'); setTimeout(() => el.remove(), reduced.matches ? 0 : 180);
+  const up = () => {
+    clearTimeout(timer); off();
+    if (drag) return drop();
+    if (!swipe) return;
+    held = Date.now(); row.classList.remove('swiping');
+    if (dx < -100) {
+      const id = row.dataset.id; row.style.transform = 'translateX(-110%)'; row.style.opacity = '0'; navigator.vibrate?.(15);
+      setTimeout(() => { S.todos = S.todos.filter(x => x.id !== id); toast(spicy() ? 'Deleted. Never happened.' : 'Deleted'); save(); render(); if (inList && !document.getElementById('sheet').hidden) { S.todos.some(x => !x.done) ? todoList() : closeSheet(); } }, 180);
+    } else { row.style.transform = ''; row.classList.remove('kill'); }
   };
-  el.addEventListener('click', e => {
-    const b = e.target.closest('button,[data-tp-x]'); if (!b) return;
-    if (b.dataset.tq) { const p = parts(+b.dataset.tq); for (const k in wh) set(k, p[k], !reduced.matches); return setTimeout(() => close(true), reduced.matches ? 0 : 380); }
-    if ('tpOk' in b.dataset) return close(true);
-    if ('tpX' in b.dataset) return close(false);
-  });
-}
-
-// Opening or closing a card on Home only adds or removes the card layer: Home itself is not rebuilt.
-function patchSheet(view) {
-  const old = root.querySelector('.ov');
-  if (old) {
-    old.classList.add('out');
-    old.querySelectorAll('[data-close]').forEach(e => e.removeAttribute('data-close'));
-    setTimeout(() => old.remove(), reduced.matches ? 0 : 180);
+  const off = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', up); };
+  addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', up);
+});
+document.addEventListener('pointermove', e => {
+  if (!drag) return;
+  e.preventDefault();
+  const dy = e.clientY - drag.y0, to = Math.max(0, Math.min(drag.n - 1, drag.from + Math.round(dy / drag.h)));
+  drag.row.style.transform = `translateY(${dy}px) scale(1.03)`;
+  if (to !== drag.to) {
+    drag.to = to;
+    [...drag.list.children].filter(c => c.classList.contains('todo')).forEach((el, i) => {
+      if (el === drag.row) return;
+      const shift = drag.from < to ? (i > drag.from && i <= to ? -1 : 0) : (i >= to && i < drag.from ? 1 : 0);
+      el.style.transform = shift ? `translateY(${shift * drag.h}px)` : '';
+    });
+    navigator.vibrate?.(8);
   }
-  const o = openUid != null && view.habits.find(c => c.uid === openUid);
-  if (o) {
-    const tmp = document.createElement('div');
-    tmp.innerHTML = ui.sheet(o);
-    const layer = tmp.firstElementChild;
-    root.appendChild(layer); bind(layer);
-  }
-  shown.open = openUid;
+}, { passive: false });
+function drop() {
+  const { from, to } = drag, drag0 = drag; drag = null; held = Date.now();
+  // Reorder only the rows that were on screen; every other to-do keeps its place.
+  const ids = [...drag0.list.children].filter(c => c.classList.contains('todo')).map(r => r.dataset.id), moved = ids.splice(from, 1)[0];
+  ids.splice(to, 0, moved);
+  const order = ids.map(id => S.todos.find(x => x.id === id)), set = new Set(ids);
+  let k = 0;
+  S.todos = S.todos.map(x => (set.has(x.id) ? order[k++] : x));
+  save(); render();
+  if (!document.getElementById('sheet').hidden) todoList();
+}
+document.addEventListener('touchmove', e => { if (drag || hdrag) e.preventDefault(); }, { passive: false });
+
+// ---------- press and hold a habit tile, then drag it to a new place in the grid (Ori, 2026-12-17) ----------
+let hdrag = null;
+document.addEventListener('pointerdown', e => {
+  const tile = e.target.closest('.hab .tile'); if (!tile || layers.length) return;
+  const x0 = e.clientX, y0 = e.clientY;
+  const timer = setTimeout(() => {
+    const tiles = [...tile.parentElement.querySelectorAll('.tile')], slots = tiles.map(t => t.getBoundingClientRect());
+    const from = tiles.indexOf(tile);
+    hdrag = { tile, tiles, slots, from, to: from, x0, y0 };
+    tile.classList.add('lift'); tile.parentElement.classList.add('dragging'); buzz();
+  }, 380);
+  const move = ev => { if (!hdrag && Math.hypot(ev.clientX - x0, ev.clientY - y0) > 8) { clearTimeout(timer); off(); } };
+  const up = () => { clearTimeout(timer); off(); if (hdrag) hdrop(); };
+  const off = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', up); };
+  addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', up);
+});
+document.addEventListener('pointermove', e => {
+  if (!hdrag) return;
+  e.preventDefault();
+  const { tile, tiles, slots, from } = hdrag, dx = e.clientX - hdrag.x0, dy = e.clientY - hdrag.y0, me = slots[from];
+  tile.style.transform = `translate(${dx}px,${dy}px) scale(1.06)`;
+  const cx = me.left + me.width / 2 + dx, cy = me.top + me.height / 2 + dy;           // where the lifted tile's middle is now
+  let to = from, best = Infinity;
+  slots.forEach((r, i) => { const d = Math.hypot(r.left + r.width / 2 - cx, r.top + r.height / 2 - cy); if (d < best) { best = d; to = i; } });
+  if (to === hdrag.to) return;
+  hdrag.to = to; navigator.vibrate?.(8);
+  const order = tiles.map((_, i) => i); order.splice(from, 1); order.splice(to, 0, from);   // order[slot] = tile index
+  order.forEach((ti, slot) => { if (ti === from) return; const a = slots[ti], b = slots[slot]; tiles[ti].style.transform = slot === ti ? '' : `translate(${b.left - a.left}px,${b.top - a.top}px)`; });
+}, { passive: false });
+function hdrop() {
+  const { from, to, tiles } = hdrag; hdrag = null; held = Date.now();
+  const ids = tiles.map(t => t.dataset.id), moved = ids.splice(from, 1)[0]; ids.splice(to, 0, moved);
+  const by = Object.fromEntries(S.habits.map(h => [h.id, h]));
+  if (from !== to && ids.every(id => by[id])) { S.habits = [...S.habits.filter(h => h.check), ...ids.map(id => by[id])]; save(); }
+  render();
 }
 
+// ---------- actions ----------
+let toastT, note = '';
+let said = null, saidKind = false;                      // Marco's reaction: shown in his big line for a moment
+// calm = a miss / slip / noted reaction: white, not mint (mint is for done only).
+function toast(t, calm = false) {
+  said = t; saidKind = calm;
+  clearTimeout(toastT); toastT = setTimeout(() => { said = null; if (document.getElementById('sheet').hidden) render(); }, 2600);
+}
+const buzz = () => navigator.vibrate?.(18);
 
-// ---- First run (c60, Ori 2026-12-15): Welcome, Link, Say hi, First habit, Home screen, Reminders, then Home ----
-// The step is saved on the phone (marco-fr), so a reload carries on where it was. Phones that already have a
-// Marco never see it. iPhone: a home-screen app keeps its own storage, apart from Safari, so the home-screen step
-// comes before linking there (link once, inside the installed app); everywhere else it comes after the first habit.
-const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
-let installEvt = null;
-addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; if (fr === 'install') route(); });
-let fr = localStorage.getItem('marco-fr');
-let frO = { code: '', busy: false, error: '', help: false, boops: null, hiOk: false, habit: JSON.parse(localStorage.getItem('marco-fr-habit') || 'null') };
-// A code from the QR on Marco's screen (…/#pair=123456), kept for 10 min (codes last 10 min). Used at the Link step.
-const qrSaved = JSON.parse(localStorage.getItem('marco-fr-qr') || 'null');
-frO.qr = qrSaved && Date.now() - qrSaved.t < 600000 ? qrSaved.code : '';
-function frQr(code) { frO.qr = code || ''; if (code) localStorage.setItem('marco-fr-qr', JSON.stringify({ code, t: Date.now() })); else localStorage.removeItem('marco-fr-qr'); }
-function frSteps() {
-  const iosBrowser = isIOS && !standalone(), s = [];
-  if (!(isIOS && standalone())) s.push('welcome');
-  if (iosBrowser) s.push('install');
-  s.push('link', 'hi', 'habit');
-  if (!isIOS && !standalone()) s.push('install');
-  if (!iosBrowser && data.push.supported()) s.push('remind');
-  return s;
+// Marco's line after a done: COMEBACK with the big burst after a miss (once per miss), "Late counts. 8 tomorrow." for a late
+// `by`, the swap rotation when the plan has one ("Lid down. Walk time."), else his usual cheer.
+const doneCount = h => Object.values(S.days).filter(D => D?.done?.[h.id]).length;
+function doneHabit(h, late = false) {
+  missed = false;
+  const before = doneN(), k = todayKey(), come = comebackOf(h, k), D = markDone(k, h);
+  (D.t ??= {})[h.id] = mins();                           // minute of the tap (feeds the Move step later)
+  if (late) (D.late ??= {})[h.id] = 1;                   // still a done: counts for Total and this week, not for the review rate
+  const all = doneN() >= live().length;
+  fx = { seg: before, close: all, big: !!come }; buzz();
+  if (come) { h.comeFor = come; joy(); return void toast(LOCK.comeback); }   // the happy face under the big burst (never a sceptic's frown)
+  const sw = late ? null : swapLine(h, doneCount(h) - 1);
+  toast(late ? LOCK.late(atShort(atOf(h))) : sw || line(all ? 'all' : 'done', spicy()));
 }
-function frSet(step) {
-  fr = step || null;
-  if (fr) localStorage.setItem('marco-fr', fr); else { localStorage.removeItem('marco-fr'); localStorage.removeItem('marco-fr-habit'); }
-  frO.busy = false; frO.error = '';
-  if (fr === 'hi') { frO.boops = typeof snap.state?.boops === 'number' ? snap.state.boops : null; frO.hiOk = false; }
+function answer(k, v) {
+  const D = day(rk(k)), before = doneN();
+  D[k] = v; D.skip = D.skip.filter(i => i !== k);
+  if (k === 'day') { D.dayAt = Date.now(); fx = { seg: before, close: doneN() >= live().length }; buzz(); if (v < 3) return; }
+  toast(k === 'gut' ? line('gut', spicy()) : line(k, spicy(), v - 1));
 }
-function frNext() {
-  tapLock = performance.now() + 400;
-  const s = frSteps(), nx = s[s.indexOf(fr) + 1];
-  if (!nx) { frSet(null); dirty = true; if (location.hash !== '#/') history.replaceState({ n: navN }, '', '#/'); return route(); }
-  frSet(nx); route();
+
+// Apply one thing Marco logged from the chat. Returns the chip text ("Couldn’t …" when it didn't apply), or two of them.
+// Marco names habits h1..h6 and to-dos t1..tN (brain.js aliases); d = "yesterday" logs on the day before.
+// Everything a tap can do in the app has an action here (Ori, 2026-12-23: "every part of the app can work with the AI chat"),
+// except what needs the phone itself or a private code: allowing notifications, Backup's code, the chat key, linking a Marco.
+const DATED = ['done', 'undo', 'missed', 'sleep', 'day', 'gut', 'belly', 'clear', 'food', 'food_remove'];
+// "2026-12-30 15:00" = { on, at }; a date alone = 10am, a time alone = the next time it comes round. Else { no: why not }.
+// "In a minute" may be answered just after that minute: up to 5 minutes ago still counts, and rings right away.
+function pingAt(x) {
+  const m = /^(\d{4}-\d\d-\d\d)?[\sT,]*(?:(\d{1,2})(?:(?::(\d\d))(?::\d\d)?|(?=\s*[ap]))\s*(?:([ap])\.?m\.?)?)?$/i.exec(String(x ?? '').trim()), [, on, h, mm = 0, ap] = m ?? [];
+  const hh = ap ? (+h >= 1 && +h <= 12 ? +h % 12 + (/p/i.test(ap) ? 12 : 0) : 99) : h, at = hh == null ? 600 : +hh * 60 + +mm;      // "15:00", and "3pm" too
+  if ((!on && hh == null) || +hh > 23 || +mm > 59 || (on && dk(new Date(on + 'T12:00')) !== on)) return { no: 'no day or time' };
+  const t = { on: on || calDay(), at }, soon = () => ahead(t, new Date(Date.now() - 3e5)); if (!on && !soon()) { const d = new Date(t.on + 'T12:00'); d.setDate(d.getDate() + 1); t.on = dk(d); }
+  return !soon() ? { no: 'that time is past' } : daysFrom(calDay(), t.on) > 366 ? { no: 'over a year away' } : t;
 }
-function routeFr() {
-  const s = frSteps();
-  if (!fr) frSet(s[0]);
-  if (!s.includes(fr)) frSet(deviceId ? (s.includes('remind') ? 'remind' : null) : 'link');   // e.g. just opened from the home screen
-  if (!fr) return route();
-  if (!deviceId && s.indexOf(fr) > s.indexOf('link')) frSet('link');
-  if (deviceId && fr === 'link') frSet('hi');                     // linked meanwhile (a #pair= link)
-  if (fr === 'habit') return render(ui.habitForm(null, -1, {}, 0, { first: true, dots: ui.frDots(s.indexOf(fr), s.length) }), 'fr-habit');
-  const platform = isIOS ? 'ios' : installEvt ? 'prompt' : 'menu';
-  render(ui.firstRun(fr, { ...frO, at: s.indexOf(fr), n: s.length, platform }), 'fr-' + fr + (frO.hiOk ? '-ok' : ''));
-  if (fr === 'link' && !frO.busy && frO.qr) { const c = frO.qr; frQr(''); return frPair(c); }   // from the QR: no typing
-  if (fr === 'link' && !frO.busy) root.querySelector('#frCode')?.focus({ preventScroll: true });
+// A to-do's ping: one notification at that minute, whatever the hour, on top of the 3 check-ins a day (solo-nudges ringing()).
+function setPing(t, p) {
+  delete t.up; t.on = p.on; t.at = p.at;
+  const chip = `⏰ ${whenTx(t)}: ${t.name}`; return !S.nudge.on ? [chip, 'Couldn’t ping: check-ins are off'] : window.Notification?.permission !== 'granted' ? [chip, 'Couldn’t ping: the phone blocks it'] : chip;
 }
-async function frPair(code) {
-  frO = { ...frO, code, busy: true, error: '' }; route();
-  try {
-    const id = await data.pair(code);
-    if (!id) { frO = { ...frO, code: '', busy: false, error: 'Wrong or expired code' }; return route(); }
-    frO = { ...frO, code: '', busy: false }; useDevice(id); frNext();
-  } catch (e) { frO = { ...frO, code: '', busy: false, error: navigator.onLine ? e.message : 'No internet' }; route(); }
+// A name with its time changed, am/pm included ("Laptop shut by 8" + 9pm), or null when there's no telling where it goes.
+function nameAt(name, at) {
+  const v = name.replace(/\bnoon\b/i, '12pm').replace(/\bmidnight\b/i, '12am'); let t = retime(v, at);
+  if (nameTime(t) !== at) t = retime(v.replace(/\b(\d{1,2}(?::[0-5]\d)?)\b(?!\s*[ap]\.?m)/i, '$1pm'), at);
+  return nameTime(t) === at ? t : null;
 }
-function bindFr(q) {
-  const frGo = q('#frGo');
-  frGo?.addEventListener('click', once(frGo, async () => {
-    if (fr === 'install' && installEvt) {
-      const ev = installEvt; installEvt = null;
-      try { await ev.prompt(); await ev.userChoice; } catch {}
-      return frNext();
+// A plan changed from chat follows the Edit page's rules: an untouched setup follows it ("Alarm 8pm" → "Alarm 9pm"), and a
+// plan that really changed gets its fresh weeks.
+function replan(h, change) {
+  const was = planKey(h), old = setupFor(h); change();
+  if (h.setup && !h.setupAt && old.includes(h.setup)) { const now = setupFor(h), x = now[old.indexOf(h.setup)] ?? now[0]; if (x) h.setup = x; else delete h.setup; }
+  if (was !== planKey(h)) h.planAt = todayKey();
+}
+// "daily", "weekdays", "weekends", "mon,wed,fri" or "3" (times a week, any days): { days } or { goal }, null when it's none of them.
+function schedOf(x) {
+  const w = String(x ?? '').toLowerCase().trim(), n = /^([1-7])\s*(x|×|times.*)?$/.exec(w)?.[1];
+  if (n) return +n === 7 ? { days: 0x7F } : { goal: +n };
+  if (/^(every ?day|daily|all)$/.test(w)) return { days: 0x7F };
+  if (/^week ?days?$/.test(w)) return { days: 0x3E };
+  if (/^week ?ends?$/.test(w)) return { days: 0x41 };
+  const i = w.split(/[^a-z]+/).filter(Boolean).map(d => ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'].indexOf(d.slice(0, 3)));
+  return i.length && !i.includes(-1) ? { days: i.reduce((a, b) => a | 1 << b, 0) } : null;
+}
+// What home is asking under the chat, with its buttons, so chat can answer it like a tap. Sleep, day and gut have their own
+// actions; a health alert's fix needs the phone.
+function homeAsk() {
+  const q = queue()[0]; if (!q || ['sleep', 'day', 'gut', 'health'].includes(q.type) || itemKey(q) !== shownItem) return null;
+  const tx = e => e?.textContent.replace(/\s+/g, ' ').trim() || '', btns = [...app.querySelectorAll('.next .acts [data-act]')].filter(b => b.dataset.act !== 'chat');
+  return btns.length ? { key: itemKey(q), btns, q: [said ? '' : tx(app.querySelector('.V3 h2')), tx(app.querySelector('.V3 .l2'))].filter(Boolean).join(' ') } : null;
+}
+// The lines of the chat's data only the app knows.
+function chatMore() {
+  const q = homeAsk(), G = linked() && M?.now, s = G?.screen;
+  return [...(q ? [`home is asking them now: "${q.q.replace(/"/g, "'")}" (${q.btns.map((b, i) => `button ${i + 1} = "${b.textContent.trim()}"`).join(', ')})`] : []),
+    ...(linked() ? [`their desk Marco: ${gadgetLine()}${s ? `; brightness ${s.bright} of 100, sleeps ${clock(s.bed)} to ${clock(s.wake)}` : ''}; vacation ${G?.vacation ? 'on (every habit is paused)' : 'off'}`] : []),
+    `backup: ${backedUp().toLowerCase()}`];
+}
+const LV = ['', 'rough', 'okay', 'great'];
+const norm = x => String(x ?? '').normalize('NFKC').replace(/[\u2018\u2019\u201B\u2032]/g, "'").replace(/[\u201C\u201D]/g, '"').replace(/\s+/g, ' ').trim().toLowerCase();
+function chatAct(a = {}, dayKey = todayKey(), A0) {
+  const { k, v, d, to } = a, A = A0 || aliases(S);
+  if (k === 'plan') return planAct(a, A);
+  const key = whichDay(d, dayKey) ?? (DATED.includes(k) ? null : dayKey);
+  if (key == null) return `Couldn’t: I can only change the last 14 days`;
+  const D = S.days[key] ?? { done: {}, skip: [] }, keep = () => day(key), when = key === todayKey() ? '' : key === whichDay('yesterday', todayKey()) ? ' (yesterday)' : ` (${key.slice(5)})`;
+  const text = oneRow(v, 38), newName = oneRow(to, 38);
+  const h = S.habits.find(x => x.id === A.h[v] || norm(x.name) === norm(v));
+  const t = S.todos.find(x => !x.done && (x.id === A.t[v] || norm(x.name) === norm(v)));
+  if (h && (k === 'done' || k === 'undo' || (k === 'missed' && D.done[h.id])) && cant(h, key) && !(k !== 'done' && isDone(h, D) && ['goal', 'rest'].includes(cant(h, key)))) return `Couldn’t: ${WHY[cant(h, key)]}`;
+  const lvl = (lo, hi) => { const n = Number(String(v).trim()); return String(v).trim() !== '' && Number.isInteger(n) && n >= lo && n <= hi ? n : null; };
+  const no = what => `Couldn’t ${what}`;
+  const isToday = key === todayKey();
+  switch (k) {
+    case 'done':
+      if (!h) return no('find that habit');
+      if (h.check) return no('tick the check-in: tell me how the day went');
+      { const late = norm(to) === 'late' && deadline(h);         // "late" = it was done, but after its time
+        if (!D.done[h.id]) { if (isToday) doneHabit(h, late); else { const Y = markDone(key, h, true); if (late) (Y.late ??= {})[h.id] = 1; } }
+        return `✓ ${h.name}${late ? ' (late)' : ''}${when}`; }
+    case 'undo': if (!h || !D.done[h.id]) return no('un-tick that'); unDone(D, h.id); return `↺ ${h.name} un-ticked${when}`;
+    case 'missed': {                                             // an honest No for a by / no habit; a do habit just stays unticked
+      if (!h || h.check) return no('find that habit');
+      if (D.done[h.id]) unDone(D, h.id); else if (!unsure(h)) return;
+      if (unsure(h)) { (keep().no ??= {})[h.id] = 1; h.startedAt ??= key; }
+      return `Not this time: ${h.name}${when}`;
     }
-    if (fr === 'remind') {
-      frO.busy = true; route();
-      try { await data.push.enable(deviceId); extra.push = 'on'; frNext(); }
-      catch (e) { frO.busy = false; frO.error = plain(e); route(); }
+    case 'sleep': case 'day': {
+      const n = lvl(1, 3); if (n == null) return no(`log ${k}`);
+      if (isToday) answer(k, n); else keep()[k] = n;
+      return `${k === 'sleep' ? 'Sleep' : 'Day'}: ${LV[n]}${when}`;
+    }
+    case 'gut': { const n = lvl(0, 1); if (n == null) return no('log gut'); if (isToday) answer('gut', n); else keep().gut = n; return `Gut part of it: ${n ? 'yes' : 'no'}${when}`; }
+    case 'belly': {                                              // a gut note, any day (Ori, 2026-12-18): 1 bad, 2 meh, 3 good + a few words
+      const n = lvl(1, 3); if (n == null) return no('log that gut note');
+      keep().belly = { v: n, ...(newName ? { t: newName } : {}) };
+      return `Gut: ${['bad', 'meh', 'good'][n - 1]}${newName ? ` (${newName})` : ''}${when}`;
+    }
+    case 'clear': {                                              // wipe one logged answer
+      const E = isToday && ['day', 'gut'].includes(text) ? S.days[rk(text)] : D;            // (after midnight on Marco's clock: the day that ended, as when it's logged)
+      if (!['sleep', 'day', 'gut', 'belly'].includes(text) || E?.[text] == null) return no('find that entry');
+      delete E[text]; if (text === 'day') { delete E.gut; delete E.dayAt; }
+      return `Cleared ${text === 'day' ? 'day rating' : text}${when}`;
+    }
+    case 'todo': {                                               // to = "YYYY-MM-DD HH:MM": ping them then
+      if (!text) return no('add an empty to-do');
+      const ask = String(to ?? '').trim() || (/^\d{4}-\d\d-\d\d$/.test(d) && d > calDay() ? d : ''), p = ask ? pingAt(ask) : null;
+      // The same name again is the same to-do, unless its own ping is still to come at another time ("water at 3 and at 5"; todo_time moves one).
+      const had = S.todos.find(x => !x.done && norm(x.name) === norm(text) && !(p?.on && ahead(x, new Date(Date.now() - 3e5)) && (x.on !== p.on || x.at !== p.at)));
+      const x = had ?? { id: uid(), name: text, done: false }; if (!had) S.todos.push(x);
+      if (p?.on) return setPing(x, p);
+      return [had ? `Already on your list: ${text}` : `+ To-do: ${text}`, ...(p ? [`Couldn’t ping: ${p.no}`] : [])];
+    }
+    case 'todo_time': {                                          // move its ping, or to = "" takes it away
+      if (!t) return no('find that to-do');
+      if (!String(to ?? '').trim()) { delete t.on; delete t.at; delete t.up; return `No ping: ${t.name}`; }
+      const p = pingAt(to); return p.on ? setPing(t, p) : `Couldn’t ping: ${p.no}`;
+    }
+    case 'todo_done': if (!t) return no('find that to-do'); t.done = true; return `✓ ${t.name}`;
+    case 'todo_remove': if (!t) return no('find that to-do'); S.todos = S.todos.filter(x => x !== t); return `Removed to-do: ${t.name}`;
+    case 'todo_rename': if (!t || !newName) return no('rename that to-do'); { const old = t.name; t.name = newName; return `Renamed: ${old} → ${newName}`; }
+    case 'todo_first': if (!t) return no('find that to-do'); S.todos = [t, ...S.todos.filter(x => x !== t)]; return `First up: ${t.name}`;
+    case 'habit': {
+      if (!text) return no('add that habit');
+      if (h) return `Already a habit: ${h.name}`;
+      if (S.habits.length >= 6) return no('add it: 6 habits max');
+      const back = (S.gone || []).find(g => norm(g.name) === norm(text));          // bring back an old one with its history
+      S.habits.push(back ? fixHabit({ ...back }) : newHabit(text));
+      if (back) S.gone = S.gone.filter(g => g !== back);
+      return `+ Habit: ${back?.name ?? text}${back ? ' (history kept)' : ''}`;
+    }
+    case 'habit_remove':
+      if (!h) return no('find that habit');
+      if (h.check) return no('remove the evening check-in');
+      if (S.habits.length <= 1) return no('remove your last habit');
+      S.gone = [...(S.gone || []).filter(g => g.id !== h.id), { ...h }].slice(-30);
+      S.habits = S.habits.filter(x => x !== h); return `Removed habit: ${h.name} (history kept)`;
+    case 'habit_rename': if (!h || !newName) return no('rename that habit'); { const old = h.name; h.name = newName; h.voice = 'any';
+      if (!h.check) { h.kind = kindOf(newName); if (nameTime(newName) != null) { delete h.cue; delete h.at; } h.planAt = todayKey(); }   // a time in the new name is the plan's time
+      return `Renamed: ${old} → ${newName}`; }
+    case 'habit_time': {                                         // to = "HH:MM" or "any"
+      if (!h || h.check) return no('find that habit');
+      const m = /^(\d{1,2}):(\d\d)$/.exec(newName), at = m && +m[1] < 24 && +m[2] < 60 ? +m[1] * 60 + +m[2] : null, inName = nameTime(h.name) != null;
+      if (at == null) { if (!/^any/i.test(newName)) return no('set that time'); if (inName) return no('do that: the time is in its name');
+        replan(h, () => { delete h.at; delete h.cue; }); return `${h.name}: any time`; }
+      const name = inName ? nameAt(h.name, at) : h.name; if (!name) return no('set that time');
+      replan(h, () => {
+        h.name = name; h.at = at; h.cue = /^By \d/.test(h.cue ?? '') ? 'By ' + atText(at) : atText(at);
+        if (hkind(h) === 'no') { const [l, x] = MOMENT[at < 660 ? 0 : at < 960 ? 1 : 2]; h.at = x; h.cue = l; if (!h.tiny || autoTiny(h.tiny)) h.tiny = cleanTill(l); }   // "keep off it" has a riskiest moment, not a time
+      });
+      return hkind(h) === 'no' ? `${h.name}: hardest in the ${h.cue === 'Lunch' ? 'middle of the day' : h.cue.toLowerCase()}` : inName ? `Renamed: ${h.name}` : `${h.name}: at ${clock(at)}`;
+    }
+    case 'habit_days': {                                         // to = "daily", "weekdays", "mon,wed" or "3" (a week)
+      const w = schedOf(newName); if (!h || h.check) return no('find that habit'); if (!w) return no('set those days');
+      replan(h, () => { delete h.days; delete h.goal; if (w.goal) h.goal = w.goal; else if (w.days !== 0x7F) h.days = w.days; });
+      return `${h.name}: ${scheduleText(h)}`;
+    }
+    case 'habit_pause': case 'habit_resume': {
+      if (!h || h.check) return no('find that habit');
+      const off = k === 'habit_pause'; if (!!h.paused === off) return `${h.name} is already ${off ? 'paused' : 'on'}`;
+      h.paused = off; resumed(h); return `${off ? 'Paused' : 'Back on'}: ${h.name}`;
+    }
+    case 'habit_move': {                                         // to = its new place, 1 = first
+      if (!h || h.check) return no('find that habit');
+      const rest = S.habits.filter(x => !x.check && x !== h), n = Math.min(rest.length + 1, Number.parseInt(newName, 10)); if (!(n >= 1)) return no('move it there');
+      rest.splice(n - 1, 0, h); S.habits = [...S.habits.filter(x => x.check), ...rest];
+      return `${h.name} is ${['first', '2nd', '3rd', '4th', '5th', '6th'][n - 1]} now`;
+    }
+    case 'setup_done': if (!h?.setup) return no('find that set-up'); h.setupAt = todayKey(); h.setupN = 2; joy(); return `Set up: ${h.setup}`;
+    case 'home': {                                               // answer home's question: v = the button's number
+      const q = homeAsk(), b = q && q.key === A.home && !itemUnseen() && q.btns[+text - 1]; if (!b) return no('answer that one here');
+      const label = b.textContent.trim(); act(b.dataset.act, b); return `Answered: ${label}`;
+    }
+    case 'checkins': {                                           // off always works; on only once the phone has said yes
+      const on = text === 'on'; if (!on && text !== 'off') return no('change check-ins');
+      if (!!S.nudge.on === on) return `Phone check-ins are already ${text}`;
+      if (on && window.Notification?.permission !== 'granted') return 'Couldn’t from here: tap On in Settings';
+      return Promise.race([nudge(on, 'chat'), new Promise(r => setTimeout(r, 9000))]).then(() => (!!S.nudge.on === on ? `Phone check-ins: ${text}` : no('reach the cloud. Try Settings')));
+    }
+    case 'marco': {                                              // the gadget on their desk (linked phones only)
+      if (!linked() || !M) return no('reach a Marco on your desk');
+      const scr = M.now.screen, set = (a, say) => { M.now.screen = a; M.tell('settings', a); return say; };
+      if (text === 'moods') { M.tell('demo', {}); return 'Marco’s showing his moods'; }
+      if (text === 'vacation' && ['on', 'off'].includes(norm(to))) { M.tell('pause_all', { on: norm(to) === 'on' }, 'all'); return `Vacation: ${norm(to)}`; }
+      if (text === 'clock') { const z = M.phoneZone(); if (!z || z === S.link.tz) return 'Marco’s clock already matches'; M.useZone(); return 'Marco’s clock will follow this phone'; }
+      if (!scr) return no('reach Marco yet. Try again soon');
+      if (text === 'brightness' && +newName >= 1 && +newName <= 100) return set({ ...scr, bright: Math.max(10, Math.round(+newName)) }, `Marco’s brightness: ${Math.max(10, Math.round(+newName))}%`);
+      const m = text === 'sleep' && /^(\d{1,2}):(\d\d)\s*-\s*(\d{1,2}):(\d\d)$/.exec(newName), bed = m && +m[1] * 60 + +m[2], wake = m && +m[3] * 60 + +m[4];
+      if (m && bed < 1440 && wake < 1440 && bed !== wake) return set({ ...scr, bed, wake }, `Marco sleeps ${clock(bed)} to ${clock(wake)}`);
+      return no('change that on Marco');
+    }
+    case 'food': {                                               // v = what it was, to = "kcal|protein grams"
+      const m = /^(\d{1,4})\|(\d{1,3})$/.exec(newName.replace(/\s/g, ''));
+      if (!text || !m || +m[1] > 5000) return no('log that food');
+      const F = keep(); F.food = [...(F.food || []), { n: text, kcal: +m[1], p: +m[2] }].slice(-20);
+      return `🍽 ${text}: ${m[1]} kcal, ${m[2]}g protein${when}`;
+    }
+    case 'food_remove': {
+      const i = (D.food || []).findLastIndex(f => norm(f.n) === norm(v));
+      if (i < 0) return no('find that food');
+      const [f] = D.food.splice(i, 1); return `Removed: ${f.n}${when}`;
+    }
+    case 'voice': if (!['spicy', 'nice'].includes(text)) return no('change my voice'); S.spicy = text === 'spicy'; return `Voice: ${text}`;
+    case 'nudge_time': {                                         // to = "HH:MM"
+      const R = { wake: [360, 660], mid: [660, 900], eve: [1080, 1290] }[text], m = /^(\d{1,2}):(\d{2})$/.exec(newName);
+      if (!R || !m) return no('change that time');
+      const min = Math.round((+m[1] * 60 + +m[2]) / 30) * 30;
+      if (min < R[0] || min > R[1]) return no(`set it then (${clock(R[0])} to ${clock(R[1])})`);
+      S.nudge[text] = min; return `${{ wake: 'Sleep check', mid: 'Habit reminder', eve: 'Day check' }[text]}: ${clock(min)}`;
+    }
+    case 'remember': {
+      const note = oneRow(v, 120); if (!note) return;
+      S.notes = [...(S.notes || []).filter(x => norm(x) !== norm(note)), note].slice(-12); return `Remembered: ${note}`;
+    }
+    case 'forget': {
+      const q = norm(v), before = (S.notes || []).length; if (!q) return no('find that memory');
+      S.notes = (S.notes || []).filter(x => !norm(x).includes(q));
+      return S.notes.length < before ? 'Forgotten' : no('find that memory');
+    }
+  }
+  return no('do that');
+}
+// Shape it with Marco (spec 2B, 5, 5b): Marco's `plan` action { v: alias or "new", name, kind, why, cue, at, tiny, ifThen,
+// swap, setup }. In a shaping chat the app sets id = the shaped habit, so the plan always replaces the vague wish and never
+// adds a second habit, whatever v says. A plan with only `setup` is the setup step's update (setup saved, not done yet).
+// A partial plan (a why, a tiny...) changes only what it gives: When and kind stay unless it gives a cue, a time, a kind or
+// a name with a time; planAt resets only when the plan itself changed (planKey, as on the Edit page), so a remark about
+// motivation never restarts the counted days. Returns the chip text ("Couldn’t …" when it didn't apply).
+const oneLine = (x, n) => cut(String(x ?? '').replace(/\s+/g, ' ').trim(), n).trim();
+// A plan name fits the name field (18): cut at a word, never mid-word, and never end on a joining word ("… by").
+const JOINER = /\s+(by|at|of|in|on|to|for|with|the|a|an|and|or|before|after|till|until)$/i;
+function planName(x) {
+  const s = oneLine(x, 200); if (s.length <= 18) return s;
+  const c = s.slice(0, 19), i = c.lastIndexOf(' ');
+  let t = i > 0 ? c.slice(0, i) : cut(s, 18);
+  while (JOINER.test(t)) t = t.replace(JOINER, '');
+  t = t.replace(/[\s,;:–—-]+$/, '');
+  return t.length >= 4 ? t : '';
+}
+const oneRow = (x, n) => cut(String(x ?? '').replace(/[\r\n\t]+/g, ' ').trim(), n);
+function planAct(a, A) {
+  const P = { name: planName(a.name), why: oneLine(a.why, 40), cue: oneLine(a.cue, 20), tiny: oneLine(a.tiny, 30), ifThen: oneLine(a.ifThen, 40), swap: oneLine(a.swap, 20), setup: oneLine(a.setup, 28) };
+  const at = Number.isInteger(a.at) && a.at >= 0 && a.at < 1440 ? a.at : null, kind = KINDS.includes(a.kind) ? a.kind : null;
+  const only = !!P.setup && !P.name && !P.why && !P.cue && !P.tiny && !P.ifThen && !P.swap && at == null && !kind;
+  let h = a.id ? S.habits.find(x => x.id === a.id) : S.habits.find(x => x.id === A.h[a.v]);
+  if (!h) {
+    if (a.id || a.v !== 'new' || !P.name) return 'Couldn’t find that habit';
+    if (S.habits.length >= 6) return 'Couldn’t add it: 6 habits max';
+    if (S.habits.some(x => norm(x.name) === norm(P.name))) return `Already a habit: ${P.name}`;
+    h = newHabit(P.name); S.habits.push(h);
+  }
+  if (h.check) return 'Couldn’t plan the check-in';
+  const was = planKey(h), old = setupFor(h);
+  if (!only) {
+    let renamed = false;
+    if (P.name && P.name !== h.name && !S.habits.some(x => x !== h && norm(x.name) === norm(P.name))) { h.name = P.name; h.voice = 'any'; renamed = true; }
+    const when = !!P.cue || at != null || (renamed && nameTime(h.name) != null);   // only a plan that gives a When changes it
+    if (when) {
+      const fixed = [...WHEN, ...MOMENT].find(([l]) => l.toLowerCase() === P.cue.toLowerCase());
+      const t = at ?? fixed?.[1] ?? nameTime(h.name);
+      if (t != null) { h.at = t; h.cue = fixed?.[0] || P.cue || atText(t); } else { h.cue = P.cue; delete h.at; }
+    }
+    if (kind || when || renamed) h.kind = kind && !(kind === 'by' && atOf(h) == null) ? kind : kindOf(h.name, atOf(h) ?? undefined);
+    for (const f of ['why', 'tiny', 'ifThen', 'swap']) if (P[f]) h[f] = P[f];
+    if (hkind(h) === 'no' && !h.tiny) h.tiny = cleanTill(MOMENT.find(([l]) => l === h.cue)?.[0] || 'Evening');   // the bad-day version
+    else if (hkind(h) !== 'no' && !P.tiny && autoTiny(h.tiny)) delete h.tiny;
+    // An untouched setup template follows the new name and time (as on the Edit page); none fits = none.
+    if (!P.setup && h.setup && !h.setupAt && old.includes(h.setup)) { const now = setupFor(h)[old.indexOf(h.setup)] ?? setupFor(h)[0]; if (now) h.setup = now; else delete h.setup; }
+  }
+  if (P.setup && P.setup !== h.setup) { h.setup = P.setup; delete h.setupAt; }
+  if (was !== planKey(h)) h.planAt = todayKey();
+  return only ? `Setup: ${P.setup}` : `Plan: ${h.name}`;
+}
+// The shaping chat's setup step, handled here with no AI call (spec 2B): a tapped setup is saved at once, "Done ✓" sets
+// setupAt, "Later" keeps the setup for the home item's one return (not today: the chat was its first showing), "Skip"
+// leaves the habit with no setup. offer = the no-AI setup step when a shaping turn fails (setupFor templates).
+const habitById = id => S.habits.find(x => x.id === id && !x.check);
+const shapeSU = {
+  offer(id) { const h = habitById(id), s = h && !h.setupAt ? setupFor(h).slice(0, 2) : []; return s.length ? { q: `Make ${cueWord(h)} easy?`, s } : null; },
+  pick(id, t) { const h = habitById(id), v = oneLine(t, 28); if (!h || !v) return; if (h.setup !== v) { h.setup = v; delete h.setupAt; h.planAt = todayKey(); } save(); },
+  done(id) { const h = habitById(id); if (!h) return ''; h.setupAt = todayKey(); h.setupN = 2; joy(); save(); return `Set. ${cap(cueWord(h))} just got easier.`; },
+  later(id) {
+    const h = habitById(id); if (!h) return; const D = day();
+    D.skip = [...D.skip.filter(i => i !== SU(h)), SU(h)];
+    if (!(h.setupN >= 1)) { h.setupN = 1; h.setupDay = todayKey(); }
+    save();
+  },
+  skip(id) { const h = habitById(id); if (h && !h.setupAt && h.setup) { delete h.setup; h.planAt = todayKey(); } save(); },
+  // A failed shaping turn (spec 5b): the wish stays saved as is and gets the same home item, its first setup template,
+  // whatever its kind (every shaped wish gets a setup, 2B). No template = nothing.
+  fail(id) { const h = habitById(id); if (h && !h.setup) { const s = setupFor(h)[0]; if (s) h.setup = s; } },
+  name: id => habitById(id)?.name || '',
+};
+// "today", "yesterday" or a YYYY-MM-DD within the last 14 days (never the future); null otherwise.
+function whichDay(d, from) {
+  const base = new Date(from + 'T12:00');
+  if (!d || d === 'today') return from;
+  if (d === 'yesterday') { base.setDate(base.getDate() - 1); return dk(base); }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || dk(new Date(d + 'T12:00')) !== d) return null;     // no 02-30
+  const diff = Math.round((base - new Date(d + 'T12:00')) / 864e5);
+  return diff >= 0 && diff <= 14 ? d : null;
+}
+
+// ---------- Add / Edit habit: the When row, the plan fields, save (spec 2A, 3, 5) ----------
+// Chat counts as offline with no connection, or for a while after it failed (10 min; 6 h when it's off or talked out).
+// A phone linked to a Marco (still, or once) chats on its own Claude key, never on Ori's credit.
+const ownBrain = () => LINK && !!S.link, noKey = () => ownBrain() && !KEYS.get();
+const chatUp = () => !!FN_CHAT && !noKey() && navigator.onLine !== false
+  && !(S.chatErr && Date.now() - S.chatErr.at < (['limit', 'nokey'].includes(S.chatErr.e) ? 6 * 3600e3 : 600e3));
+const shapeUp = () => shapeReady() && chatUp();          // Shape it with Marco: only once the shaping chat ships (step 8)
+const talk = (extra = {}) => openChat({ S, key: CLOUD.key, face: () => marco(mood(), 0, 0, { joy: boopM != null }), su: shapeSU, digest: () => digest(S, new Date(), chatMore()), aliases: () => ({ ...aliases(S), home: homeAsk()?.key }), today: () => todayKey(),
+  apply: chatAct, save: () => { save(); }, onClose: () => render(), refresh: () => render(), down: () => !chatUp(),
+  own: () => (ownBrain() ? { own: 1, key: KEYS.get() } : null), noKey, askKey: () => { addEventListener('popstate', () => setTimeout(keySheet, 30), { once: true }); history.back(); }, ...extra });
+const cap = s => s[0].toUpperCase() + s.slice(1);
+let joyT;                                                // Marco's happy face for a moment (no full redraw of its own)
+function joy() { boopM = 1; clearTimeout(joyT); joyT = setTimeout(() => { boopM = null; }, 2500); }
+const tidyText = (id, max) => (document.getElementById(id)?.value ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
+// What counts as the plan (planAt resets when it changes): a cue that only spells out the time is the same plan.
+const planKey = h => JSON.stringify([hkind(h), h.cue && atOf(h) != null && h.cue === atText(atOf(h)) ? '' : h.cue ?? '', atOf(h), h.tiny ?? '', h.setup ?? '', h.days ?? 0, h.goal ?? 0]);
+// Pick on the When row: redraw it only when it changed; a `no` habit's moment also fills the Edit page's tiny.
+function setWhen(w, pick) {
+  const kind = w.dataset.kind, nameAt = kind === 'no' ? null : nameTime(document.getElementById('n')?.value);
+  Object.assign(w.dataset, { src: pick.src, cue: pick.cue || '', at: pick.at ?? '' });
+  const html = whenRow(kind, pick, nameAt); if (w._h !== html) { w.innerHTML = html; w._h = html; }
+  const t = document.getElementById('tiny');
+  if (t && kind === 'no' && (!t.value.trim() || autoTiny(t.value))) t.value = pick.cue ? cleanTill(pick.cue) : '';
+  else if (t && kind !== 'no' && autoTiny(t.value)) t.value = '';
+}
+// As the name is typed: the row follows the kind (When? / Riskiest moment?) and the name's time (pre-picked);
+// a vague wish on Add gets Marco's mini line, "Shape it with Marco" and "Add as is" (only while chat is up).
+function formSync() {
+  const f = document.getElementById('habit'), w = f?.querySelector('.whn'); if (!w) return;
+  const name = document.getElementById('n').value, kind = f.dataset.id && name.trim() === f.dataset.name0 ? f.dataset.kind0 : kindOf(name);
+  const nameAt = kind === 'no' ? null : nameTime(name);
+  let pick = { src: w.dataset.src, cue: w.dataset.cue, at: w.dataset.at === '' ? null : +w.dataset.at };
+  if (kind !== w.dataset.kind) { w.dataset.kind = kind; pick = { src: 'auto' }; }
+  if (['auto', 'name'].includes(pick.src) || (pick.src === 'own' && nameAt != null))
+    pick = nameAt != null ? { src: 'name', cue: atText(nameAt), at: nameAt } : { src: 'auto', cue: '', at: null };
+  setWhen(w, pick);
+  if (!f.dataset.id) setVague(f, shapeUp() && vague(name));
+}
+// Save the Add / Edit page. Returns the habit, or null (empty name, 6 habits). planAt = today whenever the plan changed.
+function saveForm(f) {
+  const v = document.getElementById('n').value.trim(); if (!v) { document.getElementById('n').focus(); return null; }
+  let x = S.habits.find(y => y.id === f.dataset.id), was = null;
+  const w = f.querySelector('.whn'), cue = w?.dataset.cue || '', at = cue && w.dataset.at !== '' ? +w.dataset.at : null;
+  if (!x) {
+    if (S.habits.length >= 6) return null;
+    const plan = cue ? { cue, at } : {};
+    if (kindOf(v) === 'no' && MOMENT.some(([l]) => l === cue)) plan.tiny = cleanTill(cue);       // the bad-day version, for free
+    x = newHabit(v, plan); S.habits.push(x);
+  } else {
+    const old = setupFor(x), oldName = x.name, oldKind = hkind(x); was = planKey(x);
+    if (x.name !== v) x.kind = kindOf(v);                // the kind follows the name
+    x.name = v;
+    if (cue) { x.cue = at != null && /^By \d/.test(x.cue ?? '') && cue === atText(at) ? 'By ' + cue : cue; x.at = at; } else { delete x.cue; delete x.at; }   // "By 8pm" (from Marco) stays a "by"
+    // No Tiny / Setup rows on Edit any more (Ori, 2026-12-21): they're kept; a `no` habit's moment still renames its bad day.
+    if (oldName !== v && (hkind(x) !== oldKind || x.tiny === badDay(oldName))) delete x.tiny;   // an automatic step follows the name
+    if (hkind(x) === 'no' && (!x.tiny || autoTiny(x.tiny))) x.tiny = cleanTill(MOMENT.find(([l]) => l === x.cue)?.[0] || 'Evening');
+    else if (hkind(x) === 'do' && (!x.tiny || autoTiny(x.tiny))) { if (badDay(x.name)) x.tiny = badDay(x.name); else delete x.tiny; }
+    let setup = x.setup ?? '';
+    // An untouched setup that was a template follows the new name and time ("Alarm 8pm" → "Alarm 9pm"; none = none).
+    if (setup && setup === x.setup && !x.setupAt && old.includes(setup)) { const now = setupFor(x); setup = now[old.indexOf(setup)] ?? now[0] ?? ''; }
+    if (setup !== (x.setup ?? '')) {                     // a new setup: not done yet, offered once on home (never a 3rd time)
+      if (setup) x.setup = setup; else delete x.setup;
+      delete x.setupAt; if ((x.setupN || 0) < 2) { x.setupN = 1; x.setupDay = todayKey(); }
+    }
+    delete x.icon; delete x.days; delete x.goal;
+  }
+  if (f.classList.contains('weekly')) x.goal = +document.getElementById('goal').value;
+  else { const bits = [...f.querySelectorAll('.dz input')].reduce((a, i) => a | (i.checked ? 1 << +i.id.slice(1) : 0), 0); if (bits && bits !== 0x7F) x.days = bits; }
+  if (was != null && was !== planKey(x)) x.planAt = todayKey();
+  return x;
+}
+
+function act(a, el) {
+  if (closing) return;                                   // a page is closing: ignore the extra tap
+  const id = el.dataset.id, D = day();
+  const h = S.habits.find(x => x.id === id), t = S.todos.find(x => x.id === id);
+  switch (a) {
+    case 'done': {
+      const n = queue()[0]; if (!n) return;
+      if (n.type === 'habit') doneHabit(n.h); else { n.t.done = true; toast(line('todo', spicy())); }
+      break;
+    }
+    case 'later': {
+      const n = queue()[0]; if (!n) return;
+      const key = n.type === 'habit' ? n.h.id : n.t.id;
+      D.skip = [...D.skip.filter(i => i !== key), key];
+      toast(line('later', spicy()));
+      break;
+    }
+    case 'ans': {
+      const k = el.dataset.k, v = +el.dataset.v, inSheet = !!el.closest('#sheet');
+      if (!inSheet && itemUnseen()) return;
+      const feel = !!el.closest('.feel2');
+      if (el.getAttribute('aria-pressed') === 'true') { const R = day(rk(k)); delete R[k]; if (k === 'day') { delete R.gut; delete R.dayAt; } save(); render(); if (feel) feelSheet(); else closeSheet(); break; }
+      answer(k, v);
+      if (inSheet && k === 'day' && v < 3) gutStep(); else if (feel) feelSheet(); else if (inSheet) closeSheet();
+      break;
+    }
+    case 'gutskip': { const R = day(rk('gut')); R.skip = [...R.skip.filter(i => i !== 'gut'), 'gut']; closeSheet(); break; }
+    case 'habit':                                        // the tile: its card (Mark done / Undo, Edit)
+      if (!h) return;
+      if (h.check) { feelSheet(); return; }
+      openCard(h); return;
+    case 'feel': feelSheet(); return;
+    case 'tick':                                         // the circle: done in one tap
+      if (!h) return;
+      if (h.check) { feelSheet(); return; }
+      if (D.done[h.id]) { openCard(h); return; }
+      if (cant(h)) { openCard(h); return; }                              // a rest day, paused, or this week is full
+      if (lateNow(h)) { openCard(h, null, false, true); return; }        // after the deadline: By 8 · Late first
+      doneHabit(h); S.tapped = true;
+      break;
+    case 'cdone': if (h && !D.done[h.id] && !cant(h)) { if (lateNow(h)) { openCard(h, null, true, true); return; } doneHabit(h); S.tapped = true; save(); closePage(); } return;
+    case 'cby': case 'clate': if (h && !D.done[h.id]) { doneHabit(h, a === 'clate'); S.tapped = true; save(); closePage(); } return;
+    case 'cyday': if (h) openCard(h, el.classList.contains('sel') ? null : el.dataset.k, true); return;   // select / unselect a past day
+    case 'cydone': if (h && !cant(h, el.dataset.k)) { markDone(el.dataset.k, h, true); save(); toast(spicy() ? 'Logged. I believe you.' : 'Logged'); openCard(h, null, true); } return;
+    case 'cyundo': if (h) { unDone(day(el.dataset.k), h.id); save(); toast('Undone'); openCard(h, null, true); } return;
+    case 'cclose': case 'pgback': closePage(); return;
+    case 'hedit': if (h) page(formHtml(h)); return;
+    case 'hflex': { const f = el.closest('form'), on = !f.classList.contains('weekly'); f.classList.toggle('weekly', on); el.setAttribute('aria-checked', on);
+      el.querySelector('.tg').classList.toggle('on', on); document.getElementById('flexTx').innerHTML = flexLine(on, +document.getElementById('goal').value); return; }
+    case 'hstep': { const g = document.getElementById('goal'), n = Math.min(6, Math.max(1, +g.value + +el.dataset.v)); g.value = n;
+      document.getElementById('wkTx').textContent = `${n}× a week`; el.parentNode.querySelectorAll('.stp').forEach(b => { b.disabled = b.dataset.v < 0 ? n <= 1 : n >= 6; }); document.getElementById('flexTx').innerHTML = flexLine(true, n); return; }
+    case 'hsave': if (saveForm(el.closest('form'))) { save(); closePage(true); } return;
+    case 'hshape': {                                     // save it as is (nothing is lost if chat fails), then shape it in chat
+      const x = saveForm(el.closest('form')); if (!x) return;           // a failed turn: shapeSU.fail
+      save(); addEventListener('popstate', () => setTimeout(() => talk({ first: `Make “${x.name}” a plan with me.`, shape: { name: x.name, ...(Number.isFinite(x.at) ? { at: x.at } : {}) }, shapeId: x.id }), 30), { once: true });
+      closePage(true); return;
+    }
+    case 'hwhen': {                                      // a When / Riskiest moment chip
+      const w = el.closest('.whn'), v = el.dataset.v === 'Anytime' ? '' : el.dataset.v;
+      setWhen(w, { src: !v ? 'any' : el.dataset.src || 'fixed', cue: v, at: v ? +el.dataset.at : null });
       return;
     }
-    frNext();
-  }));
-  q('#frQuiet')?.addEventListener('click', () => { if (fr === 'link') { frO.help = true; frO.code = q('#frCode')?.value || frO.code; route(); } else if (fr === 'hi' && frO.hiOk) location.hash = '#/moods'; else frNext(); });
-  const inp = q('#frCode');
-  inp?.addEventListener('input', () => {
-    const v = inp.value.replace(/\D/g, '').slice(0, 6); inp.value = v;
-    q('#frBoxes').querySelectorAll('span:not(.gap)').forEach((x, k) => { x.textContent = v[k] || ''; x.classList.toggle('cur', k === v.length); });
-    if (frO.error) { frO.error = ''; const h = q('#frHint'); h.classList.remove('err'); h.textContent = 'Links by itself on the last digit'; }
-    if (v.length === 6) frPair(v);
-  });
-  const idea = q('#idea'), form = q('#habit.se.first');
-  if (idea && form) {
-    form.n.addEventListener('input', () => { idea.style.visibility = form.n.value.trim() ? 'hidden' : ''; });
-    idea.addEventListener('click', () => {
-      document.body.insertAdjacentHTML('beforeend', ui.ideasSheet());
-      const sh = document.body.lastElementChild, close = () => sh.remove();
-      sh.querySelectorAll('[data-tp-x]').forEach(b => b.addEventListener('click', close));
-      sh.querySelectorAll('[data-idea]').forEach(b => b.addEventListener('click', () => {
-        const [n, t] = ui.FR_IDEAS[+b.dataset.idea];
-        form.n.value = n; form.n.dispatchEvent(new Event('input'));
-        form.t.value = ui.hhmm(t); q('#whenTx').textContent = 'by ' + ui.ampm(t);
-        close();
-      }));
-    });
-  }
-}
-
-let buddyAt = 0, buddyGot = false;
-// Meet Marco's moods: ask Marco to play them ('demo') and play the same ~3 s steps here, so it works even if he's slow.
-let moodAt = -1, moodSent = false, moodTimer = 0, moodShown = -1;
-function routeMoods() {
-  if (moodAt < 0) {
-    moodAt = 0; moodSent = false;
-    if (deviceId) data.send(deviceId, 'demo').then(() => { moodSent = !!snap.online; if (location.hash === '#/moods') route(); }).catch(e => console.warn('demo', e));
-  }
-  clearTimeout(moodTimer);
-  if (moodAt < ui.MOODS.length) moodTimer = setTimeout(() => { moodAt++; route(); }, ui.MOOD_MS);
-  render(ui.moods(moodAt, moodSent, !!fr), 'moods');
-  // A plain slideshow (no swiping): each face fades in on the same ~3 s beat as Marco's demo.
-  const sl = root.querySelector('.bd.mo .sl');
-  if (sl && !reduced.matches && moodShown !== moodAt) sl.animate([{ opacity: .35 }, { opacity: 1 }], { duration: 220, easing: 'ease-out' });
-  moodShown = moodAt;
-}
-function stopMoods() { clearTimeout(moodTimer); moodAt = -1; moodShown = -1; }
-function route() {
-  const h = location.hash || '#/';
-  if (h === '#/moods') return routeMoods();
-  stopMoods();
-  if (fr || !deviceId) return routeFr();
-  const habits = snap.state?.habits ?? [];
-  openUid = h.startsWith('#/h/') ? +h.slice(4) : null;   // #/h/<uid> = that card is open (back button closes it)
-  if (!(h === '#/' || h === '#' || h.startsWith('#/h/'))) hideSnack();
-  if (tipBar && !(h === '#/' || h === '#')) tipClose();
-  if (h.startsWith('#/edit/')) {                     // #/edit/<uid>: the habit is found by its id, so a reorder meanwhile can't mix them up
-    const u = +h.slice(7), i = habits.findIndex(x => x.uid === u), habit = habits[i];
-    if (habit) return render(ui.habitForm(habit, i, snap.looks?.[habit.uid], habits.length), 'edit' + u);
-    if (!snap.state) return render(ui.loading(), 'loading-edit');   // opened by link before Marco's data is here: wait for it
-    return swap('#/');
-  }
-  if (openUid != null && snap.state && !habits.some(x => x.uid === openUid)) { history.replaceState({ n: navN }, '', '#/'); openUid = null; }
-  if (h === '#/add') return render(ui.habitForm(null), 'add');
-  if (h === '#/settings') return render(ui.settings(snap, invite, extra), 'settings');
-  if (h === '#/buddy') { if (shown.screen !== 'buddy') { buddyAt = 0; buddyGot = false; } return render(ui.buddy(buddyAt, buddyGot), 'buddy' + (buddyGot ? '-got' : '')); }
-  if (h !== '#/' && h !== '#') mode.select = false;
-  if (mode.select) hideSnack();
-  const all = data.cards(snap), view = hiding.size ? { ...all, habits: all.habits.filter(c => !hiding.has(c.uid)) } : all;
-  if (shown.screen === 'home' && !dirty && openUid !== shown.open && !mode.select) return patchSheet(view);
-  const still = openUid != null && shown.screen === 'home' && shown.open === openUid;   // already open: no second rise
-  dirty = false;
-  render(ui.home(snap, view, openUid, { ...mode, ...homeMotion(view), sheetStill: still, waitMs: pendingSince ? Date.now() - pendingSince : 0 }), 'home');
-  shown.open = openUid;
-  if (openUid == null && !mode.select && view.habits.length) swipeTip();
-}
-
-// One-time hint (Ori, from Bowerbird's grade tip): the first card slides open by itself to show Delete, then back,
-// with a small tip bar. Purely visual (Delete does nothing meanwhile). Never again once shown, or once he swipes himself.
-const TIP_KEY = 'marco.tip.swipe';
-let tipTimer = 0, tipBar = null, peeking = false;
-function swipeTip() {
-  if (tipTimer || tipBar || localStorage.getItem(TIP_KEY)) return;
-  tipTimer = setTimeout(() => {
-    const h = location.hash || '#/', slot = root.querySelector('.grid .slot');
-    if (!(h === '#/' || h === '#') || mode.select || !slot || swOpen || dragging || localStorage.getItem(TIP_KEY)) { tipTimer = 0; return; }
-    localStorage.setItem(TIP_KEY, new Date().toISOString());
-    tipBar = document.createElement('div'); tipBar.className = 'snack tip1'; tipBar.setAttribute('role', 'status');
-    tipBar.innerHTML = '<span>Swipe a habit left to delete it</span><i>Tap to close</i>';
-    tipBar.addEventListener('click', tipClose); document.body.append(tipBar);
-    setTimeout(tipClose, 6000);                         // closes by itself
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    const card = slot.querySelector('.hc'), bg = slot.querySelector('.swipe-bg'), T = 2400;   // 0.5 s out, 1.2 s hold, 0.7 s back
-    const ease = { duration: T, easing: 'linear' };
-    peeking = true;
-    slot.animate([{ clipPath: 'inset(0 round 22px)' }, { clipPath: 'inset(0 round 22px)' }], ease);
-    card.animate([{ transform: 'none', easing: 'cubic-bezier(.3,.7,.3,1)' }, { transform: `translateX(${-SW}px)`, offset: .21 },
-      { transform: `translateX(${-SW}px)`, offset: .71, easing: 'cubic-bezier(.5,0,.3,1)' }, { transform: 'none' }], ease);
-    bg.animate([{ opacity: 0 }, { opacity: 0, offset: .1 }, { opacity: 1, offset: .2 }, { opacity: 1, offset: .71 }, { opacity: 0, offset: .76 }, { opacity: 0 }], ease)
-      .finished.then(() => { peeking = false; }, () => { peeking = false; });
-  }, 1000);
-}
-function tipClose() {
-  if (!tipBar) return;
-  localStorage.setItem(TIP_KEY, localStorage.getItem(TIP_KEY) || new Date().toISOString());
-  const b = tipBar; tipBar = null; b.classList.add('out'); setTimeout(() => b.remove(), 200);
-}
-
-// Motion cues for the home screen: which cards were just checked in (ring fills), and the
-// once-a-day all-done celebration (hop + burst). Only changes between renders animate.
-let lastToday = null;
-function homeMotion(view) {
-  const now = new Map(view.habits.map(c => [c.uid, c.today]));
-  const justDone = new Set();
-  if (lastToday) for (const [u, t] of now) if (t === 'done' && lastToday.get(u) === 'due') justDone.add(u);
-  lastToday = now;
-  const all = view.total > 0 && view.done >= view.total && ![...now.values()].includes('due');
-  const day = String(snap.state?.today ?? '');
-  const celebrate = all && localStorage.getItem('marco-cheer') !== day;
-  if (celebrate) {
-    localStorage.setItem('marco-cheer', day);
-    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) navigator.vibrate?.([12, 70, 24]);
-  }
-  return { justDone, fresh: justDone.size ? view.done - 1 : -1, celebrate };
-}
-
-// Re-draw on live updates, but never while the user is typing in a form.
-// How long changes have been on their way to Marco (the home screen shows a dot after 3 s, words after 30 s).
-let pendingSince = null, waitTimers = [];
-function trackWait() {
-  if (!snap.pending?.length) { pendingSince = null; waitTimers.forEach(clearTimeout); waitTimers = []; return; }
-  if (pendingSince) return;
-  pendingSince = Date.now();
-  const again = () => { const h = location.hash || '#/'; if ((h === '#/' || h.startsWith('#/h/')) && !dragging) route(); };
-  waitTimers = [setTimeout(again, 3000), setTimeout(again, 30000)];
-}
-
-// Marco's answers: a real failure shows one quiet line on Home for 8 s (or until the next change); "up to date"
-// is only a short note in Settings. Answers older than 15 s (e.g. on opening the app) are never shown.
-const seenRes = new Set();
-let errTimer = 0;
-function clearErr() { if (!mode.err) return; mode.err = ''; clearTimeout(errTimer); if ((location.hash || '#/').match(/^#\/?$|^#\/h\//)) route(); }
-function readResults(s) {
-  for (const f of s.failed || []) {
-    if (f.id == null || seenRes.has(f.id)) continue;
-    seenRes.add(f.id);
-    if (Date.now() - new Date(f.done_at).getTime() > 15000) continue;
-    if (f.kind === 'update' && f.result === 'up to date') { if (location.hash === '#/settings') note('Marco is up to date'); continue; }
-    const t = ui.failText(f);
-    if (!t) continue;
-    mode.err = t; clearTimeout(errTimer);
-    errTimer = setTimeout(() => { mode.err = ''; const h = location.hash || '#/'; if (h === '#/' || h === '#' || h.startsWith('#/h/')) route(); }, 8000);
-  }
-}
-
-function onSnapshot(s) {
-  snap = s; dirty = true;
-  readResults(s);
-  trackWait();
-  localStorage.setItem('marco-snap', JSON.stringify(s));
-  if (fr) {                                         // first run: only "Say hi" listens (the side button counts up)
-    const b = s.state?.boops;
-    if (fr === 'hi' && !frO.hiOk && typeof b === 'number') {
-      if (frO.boops == null) frO.boops = b;
-      else if (b > frO.boops) { frO.hiOk = true; navigator.vibrate?.(20); route(); }
+    case 'lostyes': if (itemUnseen()) return; L.putBack(S, tnum()); toast('They’re on their way.'); break;
+    case 'lostno': if (itemUnseen()) return; S.link.later = SES; break;
+    case 'gadget': gadget(); return;
+    case 'ckey': keySheet(); return;
+    case 'ckeyno': KEYS.set(''); delete S.chatErr; closeSheet(); toast('Key removed. Chat is off.'); break;
+    case 'gvac': { const on = el.dataset.v === '1'; M?.tell('pause_all', { on }, 'all'); gadget({ vac: on }); return; }
+    case 'gdemo': M?.tell('demo', {}); toast('Watch Marco!'); closeSheet(); return render();
+    case 'gzone': M?.useZone(); gadget({ note: 'Marco’s clock will follow this phone.' }); return;
+    case 'ginv': gadget({ code: '…' }); M?.invite().then(c => gadget({ code: String(c).replace(/^(\d{3})/, '$1 ') }), () => gadget({ note: 'Couldn’t get a code. Try again.' })); return;
+    case 'alfix': if (itemUnseen() || queue()[0]?.type !== 'health') return; fixAlert(queue()[0].key); return;
+    case 'allater': {                                    // 24 h; a second Later on the same alert = 7 days. The next alert waits.
+      const q = queue()[0]; if (itemUnseen() || q?.type !== 'health') return;
+      laterOn(q.key); HA = null; howTo = false;
+      break;
     }
-    return;
-  }
-  const h = location.hash || '#/';
-  if (h === '#/' || h === '#' || h.startsWith('#/h/')) { if (dragging) routeLater = true; else route(); }
-  else if (h.startsWith('#/edit/') && shown.screen === 'loading-edit') route();
-  else if (h === '#/settings' && !extra.note) {      // live status + battery, without rebuilding the page (a slider may be moving)
-    const st = root.querySelector('.set .st'), html = ui.statusHtml(s);
-    if (st && st.innerHTML !== html) { st.innerHTML = html; st.classList.toggle('off', !s.online); }
-    if (extra.vac != null && ui.onVacation({ state: s.state }) === extra.vac) { extra.vac = null; route(); }
-  }
-  else if (h === '#/settings' && extra.vac != null && ui.onVacation({ state: s.state }) === extra.vac) { extra.vac = null; route(); }
-}
-
-async function checkPush() {
-  extra.push = !data.push.supported() ? 'unsupported' : (await data.push.enabled().catch(() => false)) ? 'on' : 'off';
-}
-const note = t => { extra.note = t; route(); setTimeout(() => { extra.note = ''; if (location.hash === '#/settings') route(); }, 4000); };
-
-function useDevice(id) {
-  if (id !== deviceId) { localStorage.removeItem('marco-snap'); snap = { state: null, pending: [], failed: [], online: false }; dirty = true; }
-  deviceId = id;
-  localStorage.setItem('marco-device', id);
-  stopWatch?.();
-  stopWatch = data.watch(id, onSnapshot);
-}
-
-async function send(kind, args) {
-  clearErr();                                       // acting again clears the last error line
-  try { await data.send(deviceId, kind, args); return true; }
-  catch (e) { toast(plain(e)); return false; }
-}
-
-// Delete one or several habits; an Undo bar stays for 5 s.
-// The card leaves at once (the others close the gap); the cloud call runs behind it.
-const hiding = new Set();
-async function remove(uids) {
-  if (!uids.length) return route();
-  const names = (snap.state?.habits ?? []).filter(h => uids.includes(h.uid)).map(h => h.name);
-  const text = uids.length > 1 ? `Deleted ${uids.length} habits` : `Deleted ${names[0] ?? 'habit'}`;
-  uids.forEach(u => hiding.add(u)); dirty = true; route();
-  let undo = null;
-  const done = data.deleteHabits(deviceId, snap, uids).then(f => (undo = f));
-  showSnack(text, async () => { await done; uids.forEach(u => hiding.delete(u)); await undo?.(); });
-  try { await done; }
-  catch (e) { uids.forEach(u => hiding.delete(u)); hideSnack(); dirty = true; route(); toast(plain(e)); }
-}
-
-// Swipe a card left: it stays open on a red Delete button; tapping Delete deletes (with Undo).
-// Tap the card, swipe it back, or touch anywhere else to close it. Only one card is open at a time.
-// Press and hold (400 ms, finger still) lifts the card: drag it to a new spot, like phone apps.
-// Moving before the hold ends is a swipe (left) or a page scroll (up/down); a quick tap opens the card.
-const SW = 96;                                           // how far an open card slides (Delete button 88 + gap)
-let swOpen = null;
-function swClose(slot = swOpen) {
-  if (!slot) return;
-  const card = slot.querySelector('.hc'), bg = slot.querySelector('.swipe-bg');
-  card.style.transition = 'transform .2s ease'; card.style.transform = '';
-  bg.style.opacity = 0; bg.tabIndex = -1;
-  setTimeout(() => { if (swOpen !== slot) slot.classList.remove('sw'); }, 200);
-  if (swOpen === slot) swOpen = null;
-}
-document.addEventListener('pointerdown', e => { if (swOpen && !swOpen.contains(e.target)) swClose(); }, true);
-let dragging = false, routeLater = false;
-function swipe(card) {
-  const slot = card.parentElement, bg = slot.querySelector('.swipe-bg'), grid = slot.parentElement;
-  let x0 = null, y0 = 0, dx = 0, horiz = null, hold = null, lift = null;
-  card.addEventListener('contextmenu', e => e.preventDefault());
-  // Once lifted, stop the page from scrolling under the finger.
-  card.addEventListener('touchmove', e => { if (lift) e.preventDefault(); }, { passive: false });
-  let base = 0;                                          // 0 = closed, -SW = open
-  card.addEventListener('pointerdown', e => {
-    if (e.button || e.target.closest('[data-done],[data-undo]')) return;
-    x0 = e.clientX; y0 = e.clientY; horiz = null; delete card.dataset.swiped;
-    base = swOpen === slot ? -SW : 0; dx = base;
-    clearTimeout(hold);
-    if (!base) hold = setTimeout(() => startLift(e.pointerId), 400);   // an open card closes, it doesn't lift
-  });
-  function startLift(pid) {
-    hold = null;
-    if (x0 == null || horiz != null) return;
-    const slots = [...grid.querySelectorAll('.slot')];
-    lift = { slots, rects: slots.map(s => s.getBoundingClientRect()), from: slots.indexOf(slot), to: slots.indexOf(slot) };
-    dragging = true;
-    try { card.setPointerCapture(pid); } catch {}
-    card.dataset.swiped = '1';                          // no click after a hold
-    grid.classList.add('reorder'); slot.classList.add('lift');
-    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) navigator.vibrate?.(12);
-  }
-  function moveLift(mx, my) {
-    const { slots, rects, from } = lift, r = rects[from];
-    slot.style.transform = `translate(${mx}px,${my}px)`;
-    const cx = r.left + r.width / 2 + mx, cy = r.top + r.height / 2 + my;
-    let to = 0, best = Infinity;
-    rects.forEach((q, k) => { const d = Math.hypot(q.left + q.width / 2 - cx, q.top + q.height / 2 - cy); if (d < best) { best = d; to = k; } });
-    lift.to = to;
-    // The other cards slide over to show where it will land.
-    slots.forEach((s, k) => {
-      if (s === slot) return;
-      let n = k;
-      if (from < to && k > from && k <= to) n = k - 1;
-      if (from > to && k >= to && k < from) n = k + 1;
-      s.style.transform = n === k ? '' : `translate(${rects[n].left - rects[k].left}px,${rects[n].top - rects[k].top}px)`;
-    });
-  }
-  function dropLift() {
-    const { slots, rects, from, to } = lift; lift = null;
-    const r = rects[to], o = rects[from];
-    slot.style.transition = 'transform .18s ease';
-    slot.style.transform = `translate(${r.left - o.left}px,${r.top - o.top}px)`;
-    slot.classList.remove('lift');
-    setTimeout(async () => {
-      dragging = false;
-      if (to !== from) {                               // by id: a live update during the drag can't move the wrong habit
-        const hs = snap.state?.habits ?? [], i = hs.findIndex(x => x.uid === +slot.dataset.u), target = hs.findIndex(x => x.uid === +slots[to].dataset.u);
-        if (i >= 0 && target >= 0 && i !== target) await send('move', { ...data.ref(hs[i], i), to: target });
+    case 'sudone': if (itemUnseen()) return; if (h) { h.setupAt = todayKey(); joy(); toast(`Set. ${cap(cueWord(h))} just got easier.`); } break;
+    case 'bday': if (h) sheet(`<h3>On a bad day</h3><input id="bdv" maxlength="30" autocomplete="off" value="${esc(h.tiny ?? '')}" placeholder="${esc(badDay(h.name) || 'The smallest version')}"><div class="acts"><div class="pri" data-act="bdsave" data-id="${h.id}" role="button">Save</div></div><div class="lnk" data-act="close" role="button">Close</div>`); return;
+    case 'bdsave': if (h) { const v = oneLine(document.getElementById('bdv')?.value ?? '', 30); if (v || badDay(h.name)) h.tiny = v || badDay(h.name); else delete h.tiny; closeSheet(); if (h.tiny) toast('Got it. Bad days: ' + lc(h.tiny) + '.'); } break;
+    case 'sulater': if (itemUnseen()) return; if (h) D.skip = [...D.skip.filter(i => i !== SU(h)), SU(h)]; break;
+    case 'lnyes': case 'lnno': if (itemUnseen() || !h || id !== queue()[0]?.h?.id) return; lastNight([h], a === 'lnyes'); break;   // "Last night?" Yes · No
+    case 'lnall': { if (itemUnseen()) return; const u = unknownY(); if (u.length) lastNight(u, true); break; }  // "all kept?" Yes: every one, 1 tap
+    case 'lnone': if (itemUnseen()) return; D.skip = [...D.skip.filter(i => i !== 'ln1'), 'ln1']; break;     // One by one: the single asks
+    // The review's items (spec 6): every answer sets planAt where the spec says so; the item is answered once.
+    case 'rgo': if (itemUnseen()) return; if (S.back) S.back.done = 1; break;                          // "You're back" Go
+    case 'rfix': case 'rkeep': case 'rgrow': case 'rauto': case 'rnot': case 'rnice': {
+      if (itemUnseen()) return;
+      const q = queue()[0], k = todayKey(), x = q?.h;
+      if (!x || !q.it || !({ rfix: ['fix'], rkeep: ['fix', 'grow'], rgrow: ['grow'], rauto: ['auto'], rnot: ['auto'], rnice: ['lock'] })[a].includes(q.type)) return;
+      q.it.done = 1;
+      if (a === 'rfix') { const r = rungOf(S, x, k); if (r) applyRung(x, r); joy(); toast(REV.fixed); }        // "Done. New plan, 2 fresh weeks."
+      else if (a === 'rkeep') { x.planAt = k; toast(REV.kept, true); }
+      else if (a === 'rgrow') { grow(x); x.planAt = k; joy(); toast(REV.fixed); }
+      else if (a === 'rnice') joy();
+      else {                                             // Autopilot adds 1, Not yet starts over; the lock rule may be met now
+        x.autoAt = k; x.autoN = a === 'rauto' ? (x.autoN | 0) + 1 : 0;
+        if (a === 'rauto' && lockOk(S, x, k)) { x.lockedAt = k; S.mon = { day: k, kind: 'lock', id: x.id }; fx = { seg: -1, big: true }; buzz(); }
+        else toast(LOCK.noted, true);
       }
-      routeLater = false; route();
-    }, 190);
-  }
-  card.addEventListener('pointermove', e => {
-    if (x0 == null) return;
-    const mx = e.clientX - x0, my = e.clientY - y0;
-    if (lift) return moveLift(mx, my);
-    if (horiz == null && Math.hypot(mx, my) > 8) {
-      clearTimeout(hold); hold = null;
-      horiz = Math.abs(mx) > Math.abs(my) && (mx < 0 || base < 0);
-      if (horiz) { try { card.setPointerCapture(e.pointerId); } catch {} if (swOpen && swOpen !== slot) swClose(); }
+      break;
     }
-    if (!horiz) return;
-    let x = base + mx;
-    if (x < -SW) x = -SW - Math.sqrt(-SW - x) * 3;      // rubber band past the button: no full-swipe delete
-    dx = Math.min(0, x);
-    slot.classList.add('drag', 'sw');
-    card.style.transform = `translateX(${dx}px)`;
-    bg.style.opacity = Math.min(1, -dx / 48);
-  });
-  const end = () => {
-    clearTimeout(hold); hold = null;
-    if (x0 == null) return;
-    x0 = null;
-    if (lift) return dropLift();
-    if (!horiz) { if (base) { card.dataset.swiped = '1'; swClose(slot); } return; }   // tap on an open card closes it
-    card.dataset.swiped = '1';
-    slot.classList.remove('drag');
-    if (dx < -SW / 2) {
-      card.style.transition = 'transform .2s ease'; card.style.transform = `translateX(${-SW}px)`;
-      bg.style.opacity = 1; bg.tabIndex = 0; swOpen = slot;
-      localStorage.setItem(TIP_KEY, localStorage.getItem(TIP_KEY) || new Date().toISOString()); tipClose();
-    } else swClose(slot);
-  };
-  card.addEventListener('pointerup', end);
-  card.addEventListener('pointercancel', end);
-}
-
-function bind(scope = root) {
-  const q = s => scope.querySelector(s);
-  bindFr(q);
-
-  q('#pair')?.addEventListener('submit', async e => {
-    e.preventDefault();
-    const code = e.target.code.value.replace(/\D/g, '');
-    pairState = { code, busy: true }; route();
-    try {
-      const id = await data.pair(code);
-      if (!id) { pairState = { code, error: 'Wrong or expired code' }; return route(); }
-      pairState = {}; useDevice(id); location.hash = '#/'; route();
-    } catch (err) { pairState = { code, error: err.message }; route(); }
-  });
-
-  if (scope === root) swOpen = null;
-  scope.querySelectorAll('[data-swdel]').forEach(b => b.addEventListener('click', e => {
-    e.stopPropagation();
-    if (peeking) return;                                          // the one-time hint's peek is only a picture
-    const slot = b.parentElement; swOpen = null;
-    slot.classList.add('gone');
-    setTimeout(() => remove([+b.dataset.swdel]), 200);
-  }));
-  scope.querySelectorAll('[data-open]').forEach(c => {
-    c.addEventListener('click', () => { if (!c.dataset.swiped && Date.now() - doneTap > 600) location.hash = '#/h/' + c.dataset.open; });   // a double tap on the ring is not an open
-    swipe(c);
-  });
-  scope.querySelectorAll('[data-pick]').forEach(c => c.addEventListener('click', () => {
-    const u = +c.dataset.pick; mode.selected.has(u) ? mode.selected.delete(u) : mode.selected.add(u); route();
-  }));
-  q('[data-sel-on]')?.addEventListener('click', () => { tipClose(); mode = { select: true, selected: new Set() }; route(); });   // the tip never covers Delete
-  scope.querySelectorAll('[data-sel-off]').forEach(b => b.addEventListener('click', () => { mode.select = false; route(); }));
-  q('[data-sel-del]')?.addEventListener('click', () => { const u = [...mode.selected]; if (!u.length || !mode.select) return; mode.select = false; remove(u); });
-  scope.querySelectorAll('[data-close]').forEach(c => c.addEventListener('click', e => { e.stopPropagation(); goBack('#/'); }));
-  scope.querySelectorAll('[data-back]').forEach(a => a.addEventListener('click', e => { e.preventDefault(); goBack(a.dataset.back || '#/'); }));
-  scope.querySelectorAll('[data-done]').forEach(b => b.addEventListener('click', once(b, async e => {
-    e.stopPropagation(); doneTap = Date.now();
-    const i = +b.dataset.done, v = snap.state.habits[i];
-    await send('done', data.ref(v, i));               // shows as done instantly
-  })));
-  scope.querySelectorAll('[data-yday]').forEach(b => b.addEventListener('click', e => {   // log / unlog yesterday
-    e.stopPropagation();
-    const i = +b.dataset.yday, v = snap.state.habits[i];
-    if (!v || b.classList.contains('sent')) return;
-    b.classList.add('sent'); navigator.vibrate?.(10);
-    const on = b.dataset.on === '1', uid = v.uid;
-    send(on ? 'done' : 'undo', { ...data.ref(v, i), day: 'yesterday' });
-    if (!on) showSnack('Yesterday unmarked', async () => {          // the streak can drop a lot: one tap brings it back
-      const j = (snap.state?.habits ?? []).findIndex(x => x.uid === uid);
-      if (j >= 0) await send('done', { ...data.ref(snap.state.habits[j], j), day: 'yesterday' });
-    });
-  }));
-  scope.querySelectorAll('[data-undo]').forEach(b => b.addEventListener('click', once(b, async e => {
-    e.stopPropagation();
-    const i = +b.dataset.undo; await send('undo', data.ref(snap.state.habits[i], i));
-  })));
-
-  scope.querySelectorAll('[data-chip]').forEach(b => b.addEventListener('click', () => { q('#n').value = b.dataset.chip; }));
-
-  const hf = q('#habit');
-  hf?.addEventListener('submit', once(hf, async e => {
-    e.preventDefault();
-    const f = e.target, eu = f.dataset.u ? +f.dataset.u : null;
-    let days = 0;
-    for (let b = 0; b < 7; b++) if (f['d' + b].checked) days |= 1 << b;
-    if (+f.goal.value > 0) days = 0x7F;                 // "any N a week": every day counts
-    const [hh, mm] = f.t.value.split(':').map(Number);
-    const args = { name: f.n.value.trim(), deadline: hh * 60 + mm, days, goal: +f.goal.value };
-    if (!args.name) { f.n.value = ''; f.n.focus(); return toast('Give the habit a name'); }
-    if (/[\u0000-\u001F\u007F]/.test(args.name) || ui.nameBytes(args.name) > ui.NAME_BYTES) { f.n.focus(); return toast('Use a shorter name, on one line'); }
-    if (!days) return toast('Pick at least one day');
-    const look = { emoji: f.emoji.value.trim() || null, color: null, remind: +f.remind.value };
-    let uid;
-    if (eu != null) {                                  // edit: found by id, not by place
-      const i = snap.state.habits.findIndex(x => x.uid === eu), v = snap.state.habits[i];
-      if (!v) { toast("That habit isn't on Marco anymore"); return swap('#/'); }
-      uid = v.uid;
-      const old = snap.looks?.[uid] ?? {};
-      const same = v.name === args.name && v.deadline === args.deadline && (v.goal || 0) === args.goal && (args.goal || v.days === args.days);
-      if (same && (old.emoji ?? null) === look.emoji && (old.remind ?? 30) === look.remind) return goBack('#/');   // nothing changed: nothing to send
-      if (!same && !(await send('edit', { ...args, ...data.ref(v, i) }))) return;
-    } else {
-      uid = crypto.getRandomValues(new Uint32Array(1))[0] || 1;
-      if (!(await send('add', { ...args, uid }))) return;
+    case 'hpause': if (h) { h.paused = !h.paused; resumed(h); save(); toast(h.paused ? 'Paused' : 'Back on'); closePage(true); } return;
+    case 'hdel':
+      if (!h) return;
+      if (S.habits.length <= 1) return void toast('Keep at least one habit');
+      if (!el.dataset.sure) { el.dataset.sure = 1; el.textContent = 'Tap again to delete'; return; }
+      S.gone = [...(S.gone || []).filter(g => g.id !== h.id), { ...h }].slice(-30);
+      S.habits = S.habits.filter(y => y.id !== h.id); save(); closePage(true); return;
+    case 'undo': if (h && D.done[h.id]) { unDone(D, h.id); if (pg) { save(); closePage(); } else closeSheet(); toast(spicy() ? 'Undone. Never happened.' : 'Undone'); } break;
+    case 'ww': showWorks(); return;
+    case 'boop': {                                        // tap Marco: happy face in his own colour + one smooth squish.
+      const w = document.querySelector('.mw'), box = w?.querySelector('.mbox');    // Only the face changes (no full redraw).
+      if (!box) return;
+      const draw = joy => { box.innerHTML = marco(mood(), live().length, doneN(), { joy }); };
+      boopM = 1; buzz(); clearTimeout(boopT); draw(true);
+      w.classList.remove('boop', 'hop'); void w.offsetWidth; w.classList.add('boop');
+      boopT = setTimeout(() => { boopM = null; w.classList.remove('boop'); if (box.isConnected) draw(false); }, 1100);
+      return;
     }
-    data.setLook(deviceId, uid, look).catch(() => {});
-    if (fr === 'habit') { frO.habit = { name: args.name, deadline: args.deadline, remind: look.remind }; localStorage.setItem('marco-fr-habit', JSON.stringify(frO.habit)); return frNext(); }
-    goBack('#/');
-  }));
-
-  // Edit / Add habit: icon follows the name, one-line pickers for time and reminder, days or "any N a week".
-  const form = q('#habit.se');
-  if (form) {
-    const ico = q('#ico'), goal = q('#goal');
-    let n = +goal.value || 3;
-    const nmc = q('#nmc');
-    const fitN = () => {
-      const v = ui.fitName(form.n.value);
-      if (v !== form.n.value) { const at = form.n.selectionStart; form.n.value = v; try { form.n.setSelectionRange(Math.min(at, v.length), Math.min(at, v.length)); } catch {} }
-      const left = ui.NAME_BYTES - ui.nameBytes(v.trim());
-      nmc.textContent = left <= 8 ? (left > 0 ? `${left} left` : 'Full') : ''; form.n.classList.toggle('cnt', left <= 8);
-    };
-    form.n.addEventListener('input', fitN); fitN();
-    form.n.addEventListener('input', () => { if (!ico) return; ico.innerHTML = ui.formIcon(form.n.value, form.emoji.value); ico.classList.toggle('empty', !form.n.value.trim() && !form.emoji.value); });   // no icon in the first run
-    const t = q('#t');
-    q('#when').addEventListener('click', () => pickTime(toMin(t.value), 'Done by', v => { t.value = ui.hhmm(v); q('#whenTx').textContent = 'by ' + ui.ampm(v); }));
-    q('#remind').addEventListener('change', e => { q('#remTx').innerHTML = ui.remindLine(+e.target.value); });
-    let flex = +goal.value > 0;
-    const flexSet = on => {
-      flex = on; form.classList.toggle('weekly', on); goal.value = on ? n : 0;
-      q('#flex').setAttribute('aria-checked', on); q('#flex .tg').classList.toggle('on', on); q('#flexTx').innerHTML = ui.flexLine(on, n);
-    };
-    q('#flex').addEventListener('click', () => flexSet(!flex));
-    const step = d => { n = Math.min(6, Math.max(1, n + d)); q('#wkTx').textContent = `${n}× a week`; goal.value = n; q('#flexTx').innerHTML = ui.flexLine(flex, n); };
-    q('#wk-dn').addEventListener('click', () => step(-1));
-    q('#wk-up').addEventListener('click', () => step(1));
+    case 'todo': if (!t) return; t.done = true; toast(line('todo', spicy())); closeSheet(); break;
+    case 'all': todoList(); return;
+    case 'up': {
+      if (!t) return;
+      S.todos = [t, ...S.todos.filter(x => x !== t)]; D.skip = D.skip.filter(i => i !== t.id);
+      save(); render(); todoList(); return;
+    }
+    case 'log': logSheet(); return;
+    case 'ask': askSheet(el.dataset.k); return;
+    case 'addtodo': nameSheet('todo'); return;
+    case 'addhabit': afterSheet(() => page(formHtml(null, { chat: shapeUp() }))); return;
+    case 'save': {
+      const v = document.getElementById('nm')?.value.trim(); if (!v) return;
+      if (el.dataset.k === 'todo') { const x = { id: uid(), name: v, done: false }; el.dataset.first ? S.todos.unshift(x) : S.todos.push(x); }
+      else if (S.habits.length < 6) S.habits.push(newHabit(v));
+      closeSheet();
+      break;
+    }
+    case 'menu': settings(); return;
+    case 'chat': talk(); return;
+    // Friends: the Buddy "Coming soon" slides from the Marco app (Ori 2026-12-17). "I want this" saves the interest.
+    case 'friends': buddyAt = 0; page(buddyHtml(0), 'pg'); return;
+    case 'bnext': buddyAt = Math.min(BUDDY_N - 1, buddyAt + 1); page(buddyHtml(buddyAt), 'pg', false); return;
+    case 'bwant': S.friendsWant = S.friendsWant || new Date().toISOString(); save(); page(buddyHtml(0, true), 'pg', false); return;
+    case 'voice': S.spicy = el.dataset.v === '1'; save(); settings(); render(); return;
+    case 'nudge': nudge(el.dataset.v === '1'); return;
+    case 'rm':
+      if (h) S.gone = [...(S.gone || []).filter(g => g.id !== h.id), { ...h }].slice(-30);   // keep the name so history still reads right
+      S.habits = S.habits.filter(x => x.id !== id); save(); settings(); render(); return;
+    case 'close': closeSheet(); return;
+    case 'backup': backupSheet(); return;
+    case 'bkcopy': navigator.clipboard?.writeText(S.bk).then(() => backupSheet('Copied.'), () => backupSheet('Hold the code to copy it.')); return;
+    case 'bkyes': if (restoring) { localStorage.setItem(KEY, JSON.stringify({ ...restoring.state, secret: S.secret, nudge: { ...restoring.state.nudge, on: S.nudge.on }, health: undefined })); localStorage.removeItem('solo-backup-at'); localStorage.removeItem('solo-backup-sig'); localStorage.removeItem('solo-backup-fail'); location.reload(); } return;
   }
-
-  const cur = () => { const u = +q('#habit').dataset.u, i = snap.state.habits.findIndex(x => x.uid === u); return [i, snap.state.habits[i]]; };
-  const del = q('#del'), pz = q('#pause');
-  del?.addEventListener('click', once(del, async () => {   // like a swipe: it goes at once, with an Undo bar (no question first)
-    const [, v] = cur(); if (!v) return swap('#/');
-    goBack('#/'); remove([v.uid]);
-  }));
-  pz?.addEventListener('click', once(pz, async () => {
-    const [i, v] = cur(); if (!v) return swap('#/');
-    if (await send('pause', { ...data.ref(v, i), on: !v.paused })) goBack('#/');
-  }));
-
-  // Reminders: one switch. Turning it on sends one test alert, so you see what you'll get.
-  const pu = q('#push');
-  pu?.addEventListener('click', once(pu, async () => {
-    if (extra.push === 'unsupported') return note('Add Marco to your home screen first');
-    if (extra.push === 'on') { await data.push.disable().catch(() => {}); await checkPush(); return route(); }
-    try { await data.push.enable(deviceId); await checkPush(); await data.push.test().catch(() => {}); note('Reminders on · test sent'); } catch (e) { note(plain(e)); }
-  }));
-  // Buddy habits teaser: the Settings row opens a swipeable slideshow; "I want this" is recorded
-  // here at once (so the row says so) and sent to the cloud by data.interest (queued when offline).
-  q('#buddy')?.addEventListener('click', () => { location.hash = '#/buddy'; });
-  const trk = q('.bd:not(.mo) .trk');                  // the Buddy slideshow only (the moods player has its own swipe below)
-  if (trk && !buddyGot) {
-    const N = ui.BUDDY_N;
-    const go = (k, anim = true) => {
-      buddyAt = Math.max(0, Math.min(N - 1, k));
-      if (!anim) trk.classList.add('drag');
-      trk.style.transform = `translateX(${-buddyAt * 100}%)`;
-      if (!anim) { void trk.offsetWidth; trk.classList.remove('drag'); }
-      scope.querySelectorAll('.bd .prog i').forEach((d, j) => d.classList.toggle('on', j === buddyAt));
-      const f = q('.bd-foot'); f.innerHTML = ui.buddyFoot(buddyAt); footBind();
-    };
-    const footBind = () => {
-      q('#bNext')?.addEventListener('click', () => go(buddyAt + 1));
-      q('#bLater')?.addEventListener('click', () => leave());
-      q('#bWant')?.addEventListener('click', () => {
-      if (buddyGot) return;
-        localStorage.setItem('marco-interest-buddy', new Date().toISOString()); extra.buddyWant = true;
-        data.interest?.(deviceId, 'buddy').catch(e => console.warn('interest', e));
-        buddyGot = true; route();
-      });
-    };
-    footBind();
-    let x0 = null, y0 = 0, dx = 0, side = false;
-    trk.addEventListener('pointerdown', e => { x0 = e.clientX; y0 = e.clientY; dx = 0; side = false; });
-    trk.addEventListener('pointermove', e => {
-      if (x0 == null) return;
-      dx = e.clientX - x0;
-      if (!side) { if (Math.abs(dx) < 8 || Math.abs(dx) < Math.abs(e.clientY - y0)) return; side = true; trk.classList.add('drag'); trk.setPointerCapture?.(e.pointerId); }
-      const edge = (buddyAt === 0 && dx > 0) || (buddyAt === N - 1 && dx < 0) ? .35 : 1;   // rubber band at the ends
-      trk.style.transform = `translateX(calc(${-buddyAt * 100}% + ${dx * edge}px))`;
-    });
-    const up = () => { if (x0 == null) return; x0 = null; if (!side) return; trk.classList.remove('drag'); go(Math.abs(dx) > 60 ? buddyAt + (dx < 0 ? 1 : -1) : buddyAt); };
-    trk.addEventListener('pointerup', up); trk.addEventListener('pointercancel', up);
-  }
-  const leave = () => goBack(location.hash === '#/buddy' ? '#/settings' : '#/');
-  q('#bX')?.addEventListener('click', leave);
-  q('#moods')?.addEventListener('click', () => { location.hash = '#/moods'; });   // Settings link (until tap-Marco is OK'd)
-  // Tap Marco (the big one on Home, or the small one in the folded top bar): a little squish, then his moods.
-  scope.querySelectorAll('[data-moods]').forEach(m => {
-    const go = () => { if (m.classList.contains('squish')) return; m.classList.add('squish'); navigator.vibrate?.(8);
-      setTimeout(() => { location.hash = '#/moods'; }, 170); };
-    m.addEventListener('click', go);
-    m.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } });
-  });
-  q('#mX')?.addEventListener('click', leave);
-  q('#mDone')?.addEventListener('click', leave);
-  q('#mAgain')?.addEventListener('click', () => { stopMoods(); route(); });
-  q('#bDone')?.addEventListener('click', leave);
-  // Vacation: one command to Marco (pause_all); he pauses every habit and, when it's turned off, resumes only the
-  // ones it paused. The switch moves at once; taps are ignored until Marco confirms (or 15 s pass).
-  q('#vac')?.addEventListener('click', async () => {
-    if (extra.vac != null) return;
-    const on = !ui.onVacation(snap);
-    extra.vac = on; route();
-    const t = setTimeout(() => { if (extra.vac === on) { extra.vac = null; if (location.hash === '#/settings') route(); } }, 15000);
-    if (!(await send('pause_all', { on }))) { clearTimeout(t); extra.vac = null; return route(); }
-    note(on ? 'Vacation on · streaks kept' : 'Welcome back');
-  });
-  const tzb = q('#tz'), upd = q('#update'), bkb = q('#backups');
-  tzb?.addEventListener('click', once(tzb, async () => { if (await send('tz', data.tzArgs())) note('Time zone sent to Marco'); }));
-  upd?.addEventListener('click', once(upd, async () => { if (await send('update', {})) note('Marco is checking for an update'); }));
-  bkb?.addEventListener('click', once(bkb, async () => {
-    if (document.querySelector('.tps')) return;
-    const label = bkb.textContent; bkb.textContent = 'Loading…';
-    let list; try { list = await data.backups(); } catch (e) { return toast(plain(e)); } finally { bkb.textContent = label; }
-    const tmp = document.createElement('div'); tmp.innerHTML = ui.backupSheet(list);
-    const el = tmp.firstElementChild; document.body.appendChild(el);
-    const close = () => { el.classList.add('out'); setTimeout(() => el.remove(), reduced.matches ? 0 : 180); };
-    let going = false;
-    el.addEventListener('click', async e => {
-      const b = e.target.closest('[data-restore],[data-tp-x]'); if (!b || going) return;
-      if ('tpX' in b.dataset) return close();
-      going = true; close();
-      const bk = list[+b.dataset.restore];
-      const d = ui.dayName(bk.day);
-      if (!(await ask({ title: 'Restore this backup?', text: `Marco's habits become the ${bk.state.habits?.length ?? 0} from ${/^(Today|Yesterday)$/.test(d) ? d.toLowerCase() : d}.`, ok: 'Restore' }))) return;
-      if (await send('restore', data.restoreArgs(bk))) goBack('#/');
-    });
-  }));
-
-  const b = q('#b'), s = q('#s'), w = q('#w');
-  if (b) {
-    let timer;
-    const save = () => {
-      clearTimeout(timer);
-      timer = setTimeout(() => {
-        const m = v => { const [h, mi] = v.split(':').map(Number); return h * 60 + mi; };
-        send('settings', { bright: +b.value, bed: m(s.value), wake: m(w.value) });
-      }, 600);
-    };
-    b.oninput = save;
-    scope.querySelectorAll('[data-time]').forEach(btn => btn.addEventListener('click', () => {
-      const inp = q('#' + btn.dataset.time);
-      pickTime(toMin(inp.value), btn.dataset.title, v => { inp.value = ui.hhmm(v); btn.textContent = ui.ampm(v); save(); });
-    }));
-  }
-
-  const inv = q('#inv');
-  inv?.addEventListener('click', once(inv, async () => {
-    if (invite) return;
-    try { invite = await data.invite(deviceId); route(); setTimeout(() => { invite = null; }, 9 * 60_000); }
-    catch (e) { toast(plain(e)); }
-  }));
+  save(); render();
 }
 
-// A link from marco.local looks like  .../#pair=123456
-async function claimFromLink() {
-  const m = (location.hash + location.search).match(/pair=(\d{6})/);
-  if (!m) return false;
-  history.replaceState({ n: navN }, '', location.pathname + '#/');
-  if (!deviceId) {                                   // a new phone (Marco's QR): the first run links with it at the Link step
-    frQr(m[1]); if (!fr) frSet(frSteps()[0]);
-    route(); return true;
-  }
-  pairState = { code: m[1], busy: true }; render(ui.pairScreen(pairState));
-  try {
-    const id = await data.pair(m[1]);
-    if (id) { pairState = {}; useDevice(id); }
-    else pairState = { code: m[1], error: 'Code expired' };
-  } catch (e) { pairState = { code: m[1], error: e.message }; }
-  route();
-  return true;
+const who = async () => (linked() && M ? { token: await M.token(), dev: S.link.dev } : null);
+// One at a time, in the order they were asked, and the last tap wins: a sign-up still on its way never turns them on again after Off.
+// how: '' = his tap in Settings, 'chat' = he asked for it in chat, 'auto' = by itself (right after linking, or the cloud forgot
+// this phone). Answers whether it worked.
+let taps = 0, turn = Promise.resolve();
+function nudge(on, how = '', anew = false) {
+  const auto = how === 'auto'; if (!auto) taps++; const mine = taps; if (!on && !auto) { S.nudge.on = false; persist(); }
+  return turn = turn.then(() => (auto && (mine !== taps || (!on && S.nudge.on)) ? false : setNudge(on, how, anew, () => mine === taps)));
 }
-
-async function main() {
-  addEventListener('hashchange', async () => { stampNav(); if (!(await claimFromLink())) route(); });
-  if (deviceId && snap.state) route(); else render(ui.loading());   // instant: last known state
-  // With nothing to show yet, don't sit on "Waking Marco up..." for long: after 6 s (or at once with no
-  // internet) say we can't reach the cloud, with Try again. If the cloud answers later, carry on as normal.
-  const noCloud = () => { if (deviceId && snap.state) return;
-    render(ui.noCloud(), 'nocloud'); q('#retry')?.addEventListener('click', () => location.reload()); };
-  const slow = setTimeout(noCloud, navigator.onLine ? 6000 : 0);
+async function setNudge(on, how, anew, last) {
+  let ok = true;
   try {
-    await data.start();
+    if (on) { await N.turnOn(S.secret, snapshot(), await who(), anew); if (last()) { S.nudge.on = true; if (linked()) M?.oldReminders(true); } }
+    else await N.turnOff(S.secret);
+    note = '';
   } catch (e) {
-    clearTimeout(slow);
-    if (deviceId && snap.state) { snap.online = false; return route(); }  // offline: keep showing what we know
-    return noCloud();
+    ok = false; if (!how) note = String(e.message) === 'blocked' ? 'Blocked in your phone settings' : 'Couldn’t reach the cloud. Try again.';
   }
-  clearTimeout(slow);
-  const mine = data.myMarcos();
-  if (deviceId && !mine.some(d => d.id === deviceId)) deviceId = null;   // unlinked meanwhile
-  if (!deviceId && mine.length) deviceId = mine[0].id;
-  if (deviceId) useDevice(deviceId);
-  checkPush().then(() => { if (location.hash === '#/settings') route(); });
-  if (!(await claimFromLink())) route();
+  save(); if (!how) settings(); return ok;
 }
 
-// Sheets: the newest one takes the focus; Escape closes it (or the open card).
-new MutationObserver(ms => { for (const m of ms) for (const n of m.addedNodes) if (n.classList?.contains('tps')) {
-  const tp = n.querySelector('.tp'); if (tp) { tp.tabIndex = -1; setTimeout(() => tp.focus({ preventScroll: true }), 0); } } }).observe(document.body, { childList: true });
-document.addEventListener('keydown', e => {
-  if (e.key !== 'Escape') return;
-  const t = [...document.querySelectorAll('.tps:not(.out)')].pop();
-  if (t) { e.preventDefault(); return t.querySelector('.dim[data-tp-x], [data-tp-x]')?.click(); }
-  const x = root.querySelector('.ov .x[data-close]'); if (x) { e.preventDefault(); x.click(); }
+// Answers given on the lock screen (sw.js keeps them until the app opens).
+async function inbox() {
+  try {
+    const c = await caches.open('solo-inbox');
+    for (const r of await c.keys()) {
+      const m = await (await c.match(r)).json(); await c.delete(r);
+      if (/^\d{4}-\d\d-\d\d$/.test(m.day) && m.day > inboxLast) inboxLast = m.day;      // a push answer: not a silent day
+      if (m.k === 'on') continue;                         // On it (a cue push): seen only, it logs nothing (spec 2C)
+      if (m.k === 'todo') { const x = S.todos.find(y => y.id === String(m.v)); if (x) x.done = true; continue; }
+      const D = day(m.day);
+      if (m.k === 'done') { const x = S.habits.find(y => y.id === m.v); if (x) { markDone(m.day, x); if (linked()) L.tapped(S, x, m.day, m.at, tnum()); } else D.done[m.v] = 1; }
+      else if (m.k === 'later') D.skip = [...D.skip.filter(i => i !== m.v), m.v];
+      else if (['sleep', 'day', 'gut'].includes(m.k)) D[m.k] = m.v;
+    }
+  } catch {}
+}
+
+// ---------- start ----------
+const app = document.getElementById('app');
+// Mood colour (Ori, 2026-12-17): the Marco app's tint (mood 24% into the base at the top, a soft glow behind Marco),
+// painted on the whole page so it reaches both edges, and fading to near-black at the very top so it melts into a dark status bar.
+function washAt(m) {
+  const A = /^#[0-9a-f]{6}$/i.test(m) ? [1, 3, 5].map(i => parseInt(m.slice(i, i + 2), 16)) : null, B = [18, 11, 17]; if (!A) return;
+  const r = document.documentElement.style; r.setProperty('--mood', m);
+  r.setProperty('--sb', '#' + A.map((v, i) => Math.round(v * .24 + B[i] * .76).toString(16).padStart(2, '0')).join(''));
+}
+// Marco's line fades in when its words change (a toast and back), instead of jumping (Ori, 2026-12-17).
+let lastLine = null;
+function render() {
+  app.innerHTML = home(); fit(); fitTiles(); fitTodos();          // the names first: a 2-line name makes its row taller
+  const w = app.querySelector('.wash'), r = document.documentElement.style;   // the mood colour fills the whole screen (behind the page)
+  if (w) washAt(w.style.getPropertyValue('--mood').trim());
+  const h = app.querySelector('.V3 h2'), t = h?.textContent;
+  if (h && lastLine != null && t !== lastLine) h.classList.add('swap');
+  lastLine = t ?? null;
+}
+// Not enough room for every to-do row: drop the last ones and count them in "N more" on the last row left.
+function fitTodos() {
+  const z = app.querySelector('.tz'); if (!z) return;
+  const rows = () => [...z.querySelectorAll('.todo')];
+  if (z.querySelector('.todo') && z.scrollHeight > z.clientHeight + 1) z.querySelector('.hw')?.remove();       // to-dos come first: the card gives way
+  while (rows().length > 1 && z.scrollHeight > z.clientHeight + 1) {
+    rows().at(-1).remove();
+    const left = rows(), last = left.at(-1), extra = +z.dataset.open - left.length;
+    last.querySelector('.more')?.remove();
+    last.insertAdjacentHTML('beforeend', `<span class="more" data-act="all" role="button">${extra} more</span>`);
+    z.className = `tz n${left.length}`;
+  }
+}
+// Habit names stay one line: shrink each name until it fits (never below 11px), no "…" (Ori, 2026-12-17).
+// Measured as the text's real width (scrollWidth is rounded, so a line 0.2px too wide was never shrunk and got cut with "…").
+// The width is divided by the element's own scale (small phones scale the app, a line animates in) to compare like with like.
+function over(el) {
+  if (el.tagName === 'INPUT') return el.scrollWidth > el.clientWidth;
+  const r = document.createRange(); r.selectNodeContents(el);
+  const z = el.offsetWidth ? el.getBoundingClientRect().width / el.offsetWidth : 1;
+  return r.getBoundingClientRect().width / (z || 1) > el.clientWidth - .5;
+}
+function shrink(el, min = 9) {                          // one line, always: smaller letters until it fits
+  el.style.fontSize = ''; let f = parseFloat(getComputedStyle(el).fontSize);
+  while (over(el) && f > min) el.style.fontSize = (f -= .5) + 'px';
+}
+// A card name that can't fit one line at 13px (an 18-char plan name like "Laptop shut by 8pm" in 3 columns) takes 2 lines
+// instead of shrinking to unreadable or being cut (wave 8 review): 14px, smaller only if 2 lines still don't hold it.
+// All 2-line names share one size, so cards side by side match.
+function fitName(b) {
+  b.classList.remove('two'); shrink(b, 13); if (!over(b)) return;
+  b.classList.add('two'); b.style.fontSize = ''; let f = parseFloat(getComputedStyle(b).fontSize);
+  const big = () => b.scrollHeight > b.clientHeight + 1 || b.scrollWidth > b.clientWidth + 1;
+  while (big() && f > 10) b.style.fontSize = (f -= .5) + 'px';
+}
+function fitTiles() {
+  const bs = [...app.querySelectorAll('.tile b')]; bs.forEach(fitName);
+  const two = bs.filter(b => b.classList.contains('two')), f = Math.min(...two.map(b => parseFloat(getComputedStyle(b).fontSize)));
+  two.forEach(b => { b.style.fontSize = f + 'px'; });
+  app.querySelectorAll('.hw .wt b').forEach(b => shrink(b, 14));
+}
+const fitPage = () => { if (!pg) return; pg.querySelectorAll('.open2 h4').forEach(h => shrink(h, 14)); const n = pg.querySelector('#n'); if (n) shrink(n, 18); };
+// Marco's big line always stays one row: shrink the letters until it fits (never below 18px).
+// The review's lines carry shorter versions in data-alt (a line, or [line, sub] when the shorter line drops the habit's
+// name, so the sub names it). A shorter line near full size beats a long one shrunk hard: first the first version that
+// fits at 24px or more, only then down to 18px. Each fit starts again from the full line (the real font may arrive later).
+// The review's sub (it may carry the name) shrinks to fit too, never below 12px.
+function fit() {
+  const h = app.querySelector('.V3 h2'); if (!h) return;
+  const size = min => { h.style.fontSize = ''; let f = parseFloat(getComputedStyle(h).fontSize); while (over(h) && f > min) h.style.fontSize = (f -= 1) + 'px'; return !over(h); };
+  let alts = []; try { alts = JSON.parse(h.dataset.alt || '[]'); } catch {}
+  const l2 = h.nextElementSibling;
+  if (alts.length) {
+    h._t0 ??= h.textContent; h._l2 ??= l2?.innerHTML;
+    const put = a => { const [t, s] = Array.isArray(a) ? a : [a]; if (h.textContent !== t) h.textContent = t;
+      if (l2) { const sub = s != null ? esc(s) : h._l2; if (l2.innerHTML !== sub) l2.innerHTML = sub; } };
+    const all = [h._t0, ...alts];
+    [24, 18].some(min => all.some(a => (put(a), size(min))));
+  } else size(18);
+  if (h.dataset.rev && l2) shrink(l2, 12);
+}
+
+document.addEventListener('click', e => { if (Date.now() - held < 400) return; const el = e.target.closest('[data-act]'); if (el) { e.stopPropagation(); act(el.dataset.act, el); } });
+document.addEventListener('submit', e => { if (e.target.id === 'habit') { e.preventDefault();
+  if (e.target.classList.contains('vague') || ['tiny', 'setup'].includes(document.activeElement?.id)) return void document.activeElement?.blur();   // a vague wish: Enter only closes the keyboard, so the choice is seen
+  return void act('hsave', e.target.querySelector('[data-act=hsave]')); } if (!e.target.dataset.form) return; e.preventDefault();
+  if (e.target.dataset.form === 'restore') return void restore(document.getElementById('bkc').value);
+  if (e.target.dataset.form === 'gcode') return void gcode(document.getElementById('gc').value);
+  if (e.target.dataset.form === 'ckey') return void newKey(document.getElementById('ck').value);
+  act('save', e.target.querySelector('[data-first]') || e.target.querySelector('[data-act=save]')); });
+document.addEventListener('input', e => { if (e.target.id !== 'n') return; const i = document.getElementById('ico'); if (i) { i.innerHTML = formIcon(e.target.value); i.classList.toggle('empty', !e.target.value.trim()); } shrink(e.target, 18); formSync(); });
+document.addEventListener('change', e => {
+  const k = e.target.dataset?.time; if (k) { S.nudge[k] = +e.target.value; save(); }
+  if (e.target.dataset?.g && M) { const q = g => +document.querySelector(`[data-g=${g}]`).value, a = { bright: q('bright'), bed: q('bed'), wake: q('wake') }; M.now.screen = a; M.tell('settings', a); }
+  if (e.target.id === 'wtime' && /^\d\d:\d\d/.test(e.target.value)) {     // Pick time: the phone's own time picker
+    const [hh, mm] = e.target.value.split(':').map(Number), at = hh * 60 + mm, n = document.getElementById('n');
+    if (e.target.dataset.name && n) {                                  // the name follows the time, am/pm included
+      const t = nameAt(n.value, at); if (t) { n.value = t; shrink(n, 18); }
+      return void formSync();
+    }   // the name follows the time
+    setWhen(e.target.closest('.whn'), { src: 'own', cue: atText(at), at });
+  }
 });
-// No long-press menu outside text fields (feels like an app, not a web page).
-document.addEventListener('contextmenu', e => { if (!e.target.closest('input, textarea, [contenteditable]')) e.preventDefault(); });
+document.addEventListener('click', e => { if (e.target.id === 'wtime') try { e.target.showPicker(); } catch {} }, true);
+addEventListener('online', formSync); addEventListener('offline', formSync);
+document.getElementById('sheet').addEventListener('click', e => { if (e.target.id === 'sheet') closeSheet(); });
+// Small phones: home and the cards shrink evenly (solo.css --z) instead of squeezing (Ori, 2026-12-17). Designed for 360 x 660 and up.
+function scaleApp() { const z = Math.min(1, innerHeight / 660, innerWidth / 360); document.documentElement.style.setProperty('--z', z < .99 ? z.toFixed(3) : 1); }
+scaleApp();
+addEventListener('resize', () => { scaleApp(); render(); });
+const refit = () => { fit(); fitTiles(); fitPage(); };
+document.fonts?.ready.then(refit); document.fonts?.addEventListener?.('loadingdone', refit);   // names measured again once the real font is in, so none is cut
+// Updates (Ori, 2026-12-21): Android resumes the app without reloading it, so a new version never showed. On each return
+// ask for a new version; once one has taken over, the next return to the home screen reloads (never mid-page, nothing lost).
+let stale = false;
+const hadSW = !!navigator.serviceWorker?.controller;
+navigator.serviceWorker?.addEventListener('controllerchange', () => { if (hadSW) stale = true; });
+const askUpdate = () => navigator.serviceWorker?.getRegistration?.().then(r => r?.update()).catch(() => {});
+// Another open copy saved: show its data here too.
+addEventListener('storage', e => { if (e.key === KEY && reread()) { Ik = ''; zone(); if (!layers.length && document.getElementById('sheet').hidden) render(); } });
+// Linked: hear from Marco first (2.5 s at most), so days he was ticked on the desk never look like days away.
+const heard = async () => { if (M ? linked() : hasMarco()) await Promise.race([M ? M.pull() : upAgain(), new Promise(r => setTimeout(r, 2500))]); };
+document.addEventListener('visibilitychange', async () => { if (!document.hidden && reread()) { Ik = ''; zone(); } if (!document.hidden && stale && !layers.length && document.getElementById('sheet').hidden) return location.reload();
+  if (!document.hidden) askUpdate();
+  if (!document.hidden) { await inbox(); await pipes(); await heard(); SES = uid(); opened(); save(); render(); setTimeout(checkNew, 400); } });
+// A new day while open: the review runs for it (slip, the week's item, an early Fix).
+let revDay = todayKey();
+setInterval(() => { if (document.hidden) return; upAgain(); if (todayKey() !== revDay) { revDay = todayKey(); opened(); save(); } if (document.getElementById('sheet').hidden) render(); }, 60_000);   // new day, evening check-in
 
-// App updates (Ori, 2026-12-15): a new version used to need a second open. The new service worker takes over at
-// once (skipWaiting + claim in sw.js); then this page swaps to the new code with one quiet reload, only when nothing
-// is in progress: while the app is in the background (invisible), or on the plain Home screen. Never mid-action.
-if ('serviceWorker' in navigator) {
-  const sw = navigator.serviceWorker, hadOne = !!sw.controller;   // a first install is not an update
-  let updateReady = false, reloading = false;
-  const idle = () => {
-    const h = location.hash || '#/';
-    return (h === '#/' || h === '#') && !fr && deviceId && !mode.select && !dragging && !swOpen && !peeking
-      && !document.querySelector('.tps, .snack:not([hidden]):not(.tip1):not(.out)') && !document.activeElement?.closest?.('input, textarea');
-  };
-  const applyUpdate = () => {
-    if (!updateReady || reloading) return;
-    if (document.visibilityState === 'hidden' || idle()) { reloading = true; location.reload(); }
-  };
-  sw.addEventListener('controllerchange', () => { if (hadOne) { updateReady = true; applyUpdate(); } });
-  sw.register('./sw.js').then(reg => {
-    // Look for a new version whenever the app comes back to the front (a PWA can stay open for days).
-    document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible') reg.update().catch(() => {});
-      applyUpdate();
-    });
-  }).catch(e => console.warn('sw', e));
-  addEventListener('hashchange', () => setTimeout(applyUpdate, 400));     // e.g. back on Home after editing
-  window.__applyUpdate = () => { updateReady = true; applyUpdate(); return reloading; };   // for testing
-}
-main();
+const PAIR = () => LINK && /pair=(\d{6})/.exec(location.hash + location.search)?.[1];
+(async () => {
+  await inbox(); await pipes();
+  const code = PAIR(); if (code) history.replaceState(null, '', location.pathname);
+  // A phone that is linked, was linked by the old Marco app, or opened Marco's link. Never in the way: 2.5 s at most.
+  if (code || hasMarco()) { save(); render(); await Promise.race([marcoUp().catch(() => {}), new Promise(r => setTimeout(r, 2500))]); }
+  if (code) gcode(code);                                                               // also on a linked phone: a new Marco took the old one's place
+  addEventListener('hashchange', () => { const c = PAIR(); if (c) { history.replaceState(null, '', location.pathname); gcode(c); } });
+  const gap = opened();
+  save(); render();
+  if (gap >= 2 && gap < 4) { missed = true; render(); toast(line('back', spicy())); }   // 4+: "You're back" says it
+  setTimeout(checkNew, 400);
+  const want = new URLSearchParams(location.search).get('do');
+  if (want === 'todo') nameSheet('todo'); else if (want === 'day' || want === 'sleep') askSheet(want);
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
+  if (S.nudge.on) N.shareConfig(S.secret);
+})();
+document.addEventListener('contextmenu', e => { if (e.target.closest('.todo')) e.preventDefault(); });
