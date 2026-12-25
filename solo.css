@@ -93,6 +93,9 @@ body{max-width:430px;margin:0 auto}
 .lay-d .tz .todo{margin:0;flex:none}
 /* Shorter bottom buttons so nothing feels squashed */
 .lay-d .acts .pri,.lay-d .acts .lt,.lay-d .acts .pick3{height:52px;border-radius:26px}
+/* A tip (Ori, 2026-12-24): the habit it helps is bright in the small line; "No thanks" gets the room it needs, "Later" keeps its size */
+.V3 .l2 em{font-style:normal;font-weight:600;color:#F6EEF3}
+.lay-d .acts .lt{width:auto;min-width:96px;padding:0 20px;white-space:nowrap}
 .hrow .soft{font-style:normal;font-size:14px;color:rgba(246,238,243,.75)}
 /* Settings wording pass (Ori, 2026-12-17): each check-in time says what Marco asks */
 .set b .sub{display:block;font-style:normal;font-weight:400;font-size:13px;margin-top:2px}
@@ -208,7 +211,7 @@ body{max-width:430px;margin:0 auto}
 .flab{font-size:14px;margin:2px 2px -4px}.feel2{display:flex;flex-direction:column;gap:10px}
 .tile.rest{opacity:.5}
 .tile b{white-space:nowrap;overflow:hidden;text-overflow:clip}
-.tile b.two{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;font-size:14px;line-height:1.12;overflow-wrap:anywhere}
+.tile b.two{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;font-size:14px;line-height:1.12;overflow-wrap:anywhere;padding-bottom:.1em;margin-bottom:-.1em}   /* room for the tails of "y" and "p" ("by 11pm"), nothing moves; more would show the tops of a third line */
 /* Marco app screens in Solo (habit.js): full page layer + card overlay */
 .pg{position:fixed;inset:0;z-index:60;background:#120B11;padding:0 16px;overflow:hidden}
 /* Layers: in once, out at once; transform + opacity only (Bowerbird) */

@@ -407,10 +407,12 @@ export function rungOf(S, h, today) {
   }
   return null;
 }
+// Moved later by a tip, and it still has a time (he may have taken it out since: then there's nothing to move back).
+export const movedOn = h => !!h.moved && atOf(h) != null;
 // The lock rule (spec 6.4): Autopilot twice in a row, 80%+ over the last 28 days, 42+ days old, not shrunk or moved.
 export function lockOk(S, h, today) {
   const c = counted(S, h, today, 28);
-  return (h.autoN | 0) >= 2 && !h.shrunk && !h.moved && daysFrom(h.startedAt, today) >= 42 && judged(h, c, 28) && rate(c) >= 0.8;
+  return (h.autoN | 0) >= 2 && !h.shrunk && !movedOn(h) && daysFrom(h.startedAt, today) >= 42 && judged(h, c, 28) && rate(c) >= 0.8;
 }
 // The Monday item (spec 6): ONE for the whole app, the first match wins. I = insights() (for Proof).
 // fix (rate under 50%, plan 14+ days old, worst first) · proof (21+ days, a proven helpful link, once per habit) ·
@@ -427,9 +429,9 @@ export function monday(S, now = new Date(), I = null) {
     const p = ins.find(y => y.id === x.h.id && y.good && y.prf);
     if (!x.h.proofAt && x.age >= 21 && p) return { kind: 'proof', id: x.h.id, to: p.to, ...p.prf };
   }
-  const grow = hs.find(x => x.ok && (x.h.shrunk || x.h.moved) && x.r >= 0.8);
+  const grow = hs.find(x => x.ok && (x.h.shrunk || movedOn(x.h)) && x.r >= 0.8);
   if (grow) return { kind: 'grow', id: grow.h.id };
-  const auto = hs.find(x => x.ok && !x.h.lockedAt && !x.h.shrunk && !x.h.moved && x.age >= 21 && x.r >= 0.5 && daysFrom(x.h.autoAt, today) >= 14);
+  const auto = hs.find(x => x.ok && !x.h.lockedAt && !x.h.shrunk && !movedOn(x.h) && x.age >= 21 && x.r >= 0.5 && daysFrom(x.h.autoAt, today) >= 14);
   if (auto) return { kind: 'auto', id: auto.h.id };
   const work = hs.filter(x => x.ok && x.r >= 0.7).sort((a, b) => b.r - a.r || !!a.h.lockedAt - !!b.h.lockedAt)[0];
   if (work) {
@@ -438,8 +440,8 @@ export function monday(S, now = new Date(), I = null) {
   }
   return null;
 }
-// An early Fix (spec 6.1), any day: the plan is 7-13 days old with 4+ counted days and at most 1 done ("Week 1 too big?"),
-// or 4 misses in a row. Once per plan (h.fixFor = the plan it was offered for); a new plan (Fix or Keep it) starts fresh.
+// An early Fix (spec 6.1), any day: the plan is 7-13 days old with 4+ counted days and at most 1 done (week 1 was too big),
+// or 4 misses in a row. Once per plan (h.fixFor = the plan it was offered for); a new plan (yes or No thanks) starts fresh.
 export function earlyFix(S, today) {
   for (const h of S.habits) {
     if (h.check || h.paused || h.lockedAt || !planFrom(h) || h.fixFor === planFrom(h)) continue;

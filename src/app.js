@@ -1,15 +1,15 @@
 // Solo Marco: Marco lives in the app, no device. One screen (design/solo/today-v3-LOCKED.png), rhythm in RHYTHM.md.
 // Everything is saved on this phone first (works offline). The cloud sends nudges (src/nudge.js) and answers chat (src/chat.js); it stores no health data.
 import { marco, ORB_DARK, ICONS, ICON_WORDS } from './face.js';
-import { line, say, kind, LOCK, REV, HEALTH, shortName, named, swapLine, cueLine, generic } from './voice.js';
+import { line, say, kind, LOCK, REV, HEALTH, shortName, tipName, clipName, named, swapLine, cueLine, generic } from './voice.js';
 import * as N from './nudge.js';
 import { openChat, KEYS } from './chat.js';
-import { digest, aliases, todayKey, dayNow, insights, tidy, monday, earlyFix, slips, back as backReset, rungOf, lockOk, mondayOf, daysFrom, planFrom,
+import { digest, aliases, todayKey, dayNow, insights, tidy, monday, earlyFix, slips, back as backReset, rungOf, lockOk, movedOn, mondayOf, daysFrom, planFrom,
   health, snoozed, brainEmpty, counted, rate, setClock, marcoClock, wall, clock, calDay, ahead, byTime, whenTx } from './brain.js';
 import * as L from './link.js';
 import { openWorks } from './works.js';
 import { cut, cardHtml, formHtml, formIcon, flexLine, buddyHtml, BUDDY_N, onDay, every, scheduleText, iconPath, kindOf, hkind, KINDS, atOf, atText, atShort, deadline,
-  unsure, nameTime, vague, whenRow, cleanTill, autoTiny, badDay, setupFor, cueWord, MOMENT, WHEN, shapeReady, setVague, retime } from './habit.js';
+  unsure, nameTime, vague, whenRow, cleanTill, autoTiny, badDay, setupFor, suggest, cueWord, MOMENT, WHEN, shapeReady, setVague, retime } from './habit.js';
 import { CLOUD, FN_CHAT, LINK, VERSION } from './config.js';
 import * as B from './backup.js';
 
@@ -53,9 +53,14 @@ function fixHabit(h, first = {}) {
     const dev = localStorage.getItem('marco-device'), sn = JSON.parse(localStorage.getItem('marco-snap') || 'null'), st = sn?.confirmed || sn?.state;
     if (dev && localStorage.getItem('marco-auth') && st?.habits?.length) { setClock(st.tz); L.link(S, dev, st, todayKey()); S.link.draft = 1; S.seen = todayKey(); }
   } catch {}
-  S.habits.forEach(h => { if (h.check || hkind(h) !== 'do') return; if (h.tiny === '2 minutes' && !badDay(h.name)) delete h.tiny; if (!h.tiny && badDay(h.name)) h.tiny = badDay(h.name); }); }   // older habits get their bad day too
+  S.habits.forEach(h => { if (h.check || hkind(h) !== 'do') return; if (h.tiny === '2 minutes' && !badDay(h.name)) delete h.tiny; if (!h.tiny && badDay(h.name)) h.tiny = badDay(h.name); });   // older habits get their bad day too
+  // Until 2026-12-24 "Screen off by 11pm" got the laptop's set-up by itself ("Alarm 11pm: Lid down"; with no time the charger):
+  // one never used becomes the phone's. Once per save (v 2), so a set-up he tells Marco himself is never touched.
+  if (!(S.v >= 2)) { S.v = 2;
+    S.habits.forEach(h => { if (/\bscreen/i.test(h.name) && !h.setupAt && !setupFor(h).includes(h.setup)
+      && (/^Alarm \d\S*: Lid down$/.test(h.setup) || (h.setup === 'Laptop charger in hall' && atOf(h) == null))) h.setup = setupFor(h)[0]; }); } }
 // A new habit (Add page, chat): kind from the name, the plan starts today. A `by` / `no` habit gets its first setup template
-// (spec 2A): the home item offers it once on the add day ("Make 8pm easy?"), plus one return. No template = no setup.
+// (spec 2A): the home item offers it once on the add day ("Set an alarm for 8pm?"), plus one return. No template = no setup.
 // The bad-day test (spec 0): a `no` habit always has a tiny, "Clean till {moment}", evening when no moment was picked
 // (so "No gambling" with no template still has a Shrink step). The Edit page changes it.
 function newHabit(name, plan = {}) {
@@ -394,7 +399,7 @@ function revItem() {
     if (!itemLive(it)) continue;
     const h = S.habits.find(x => x.id === it.id);
     if (it.kind === 'fix' && !rungOf(S, h, todayKey())) continue;
-    if (it.kind === 'grow' && !h.shrunk && !h.moved) continue;
+    if (it.kind === 'grow' && !h.shrunk && !movedOn(h)) continue;
     return { type: it.kind, h, it };
   }
   return null;
@@ -405,15 +410,21 @@ function revSeen(q) {
   q.it.at = todayKey(); q.it.ses = SES; if (q.type === 'proof') q.h.proofAt = todayKey(); save();
 }
 const lc = s => (/^[A-Z][a-z]/.test(s) ? s[0].toLowerCase() + s.slice(1) : s);
-// The Fix rung's words: the sub states the fix, button 1 is the verb (spec 6.1).
-function rungView(h, r) {
-  const t = String(h.tiny ?? '').trim();
-  if (r.step === 0) return [REV.setupSub(r.setup), 'Done ✓'];
-  if (r.step === 1) return [REV.shrinkSub(t ? lc(t) : ''), 'Shrink it'];              // a `do` habit with no tiny: "Just 2 minutes?"
-  if (r.step === 2) return [hkind(h) === 'by' ? REV.moveBy(atText(r.at), atShort(r.from)) : r.usual ? REV.moveUsual(atText(r.at)) : REV.moveLater, `Move to ${atText(r.at)}`];
-  if (r.step === 3) return [REV.backupSub(lc(t)), 'Add backup'];
-  return [REV.pauseSub, 'Pause it'];
+// A tip in words: [the big line, shorter versions], the small line (HTML, the habit's name bright), yes, no. r = the Fix rung (spec 6.1).
+const bright = s => `<em>${esc(s)}</em>`;
+function tipView(h, r) {
+  const n = bright(tipName(h)), t = lc(String(h.tiny ?? '').replace(/[.?!\s]+$/, '').trim()), no = 'No thanks';
+  if (r.step === 0) return [[suggest(r.setup)], REV.helps(n), 'I’ll do it', no];
+  if (r.step === 1) return [REV.tipSmall(t), REV.counts(n), 'Start small', no];        // a `do` habit with no tiny: "Just 2 minutes for now?"
+  if (r.step === 2 && r.from == null) return [REV.tipSet(atText(r.at)), REV.usual(n), 'Set it', no];
+  if (r.step === 2) return [(hkind(h) === 'by' ? REV.tipMoveBy : REV.tipMove)(atText(r.at)), (r.usual ? REV.usual : REV.later)(n), 'Move it', no];
+  if (r.step === 3) return [REV.tipLate(t, clipName(h)), REV.counts(n), 'Add plan B', no];
+  return [REV.tipPause, REV.rest(n), 'Pause it', no];
 }
+// The same page for the way back, once the smaller version or the later time is easy (Grow, spec 6.3).
+const growView = h => [...(h.shrunk ? [REV.tipFull, REV.easy(bright(tipName(h))), 'Full version'] : [REV.tipTime(atText(atOf(h) - 30)), REV.easy(bright(tipName(h))), 'Move it']), 'Not yet'];
+// A from-to in a name ("Gym 6pm-7pm") keeps his words when the habit moves: the tile shows the new time.
+const SPAN = /(?:\d\s*[ap]\.?m\.?|:[0-5]\d|\b(?:noon|midnight)|\bat\s+\d{1,2})\s*(?:-|–|—|to|till|until)\s*(?:\d|noon|midnight)|\d\s*(?:-|–|—|to|till|until)\s*(?:\d{1,2}(?::[0-5]\d|\s*[ap]\.?m\b)|noon|midnight)/i;
 function applyRung(h, r) {
   const k = todayKey();
   if (r.step === 0) { h.setup = r.setup; h.setupAt = k; h.setupN = 2; }
@@ -421,10 +432,20 @@ function applyRung(h, r) {
     if (!String(h.tiny ?? '').trim()) { const t = `${shortName(h)} 2 min`; h.tiny = t.length <= 30 ? t : '2 minutes'; }
     h.shrunk = true;
   }
-  else if (r.step === 2) { if (hkind(h) === 'by') { h.name = retime(h.name, r.at); h.moved = true; } h.at = r.at; h.cue = atText(r.at); }
+  else if (r.step === 2) {                               // a time in the name moves with it ("Meditate at 7am" too), and so does the app's own bad-day step
+    const was = h.name, by = hkind(h) === 'by';
+    h.name = by ? retime(was, r.at) : SPAN.test(was) ? was : nameAt(was, r.at) ?? was; if (by) h.moved = true;
+    if (h.tiny && h.tiny === badDay(was)) h.tiny = badDay(h.name) || h.tiny;
+    h.at = r.at; h.cue = atText(r.at);
+  }
   else if (r.step === 3) h.ifThen = `If late: just ${lc(String(h.tiny).trim())}`.slice(0, 40);
   else { h.paused = true; resumed(h); }
   h.step = r.step + 1; h.planAt = k;
+}
+// No thanks: that tip is gone for good (an unused set-up too), so the next Fix brings the next idea. True = there is one.
+function dropTip(h, r) {
+  if (r.step === 0 && !h.setupAt) delete h.setup;
+  h.step = r.step + 1; return !!rungOf(S, h, todayKey());
 }
 // Grow: the full version back (shrunk first), or the deadline back to its time (and in the name).
 function grow(h) {
@@ -434,7 +455,7 @@ function grow(h) {
 // What Marco asks on home (his big line + the bottom buttons). Only his check-ins (Ori, 2026-12-17: clean open,
 // nothing picked; you tick a habit by tapping its tile). The gut question only comes right after a
 // Rough or Meh answer, and is gone an hour later, so it never shows up out of context.
-// Plus one home item at a time (spec 3): "Last night?" (Yes · No), then Set it up ("Make 8pm easy?" Done ✓ · Later). They come
+// Plus one home item at a time (spec 3): "Last night?" (Yes · No), then Set it up ("Set an alarm for 8pm?" Did it · Later). They come
 // after a due check-in: the rating is time-boxed and feeds patterns and proof, so ignoring an item never costs that day's rating.
 // After the items, Marco's line (no buttons) in the spec's order: miss / comeback, Day 1, then the cue-hour line (home()).
 function queue() {
@@ -561,12 +582,13 @@ const tileSched = h => { if (every(h)) return 'Daily'; const n = [0, 1, 2, 3, 4,
 // ---------- the one screen ----------
 // Tap guard for the home items: an item's buttons answer only once its own question has been on screen for 450 ms
 // (a double tap, or a tap during the toast, never answers the next item unseen).
-let shownItem = '', itemAt = 0;
+let shownItem = '', itemAt = 0, hadItem = false, barAt = 0;   // barAt: the Ask bar just took an answered item's place (same guard)
 const itemKey = q => (q ? `${q.type}:${q.h?.id ?? q.hs?.map(h => h.id).join(',') ?? q.key ?? ''}` : '');
 const itemUnseen = () => itemKey(queue()[0]) !== shownItem || Date.now() - itemAt < 450;
 function home() {
   const q = queue(), now = q[0], n = doneN(), tot = live().length, D = day(), ann = announcing();
   if (!said && itemKey(now) !== shownItem) { shownItem = itemKey(now); itemAt = Date.now(); }
+  if (!now && hadItem) barAt = Date.now(); hadItem = !!now;
   const wait = waiting(), left = wait ? `<b>${wait}</b>` : S.tapped ? `<b>${tot - n} left today</b>` : '<b>Tap the circle when it’s done</b>';
   let title, sub, l2 = '', acts = ASKBAR, miss, d1, alt = [], rev = false, bd = '';   // bd: tap the line to change the bad-day step
   const yn = (a, b, x = '') => `<div class="pick3 yn" data-act="${a[0]}"${x} role="button">${a[1]}</div><div class="pick3 yn" data-act="${b[0]}"${x} role="button">${b[1]}</div>`;
@@ -585,25 +607,25 @@ function home() {
       title = esc(REV.back); sub = n < tot ? left : ''; acts = `<div class="pri" data-act="rgo" role="button">Go</div>`;
       alt = [[REV.backShort, REV.backSub]];               // too long for one row near full size: the rest moves to the sub
     } else if (ASKS.includes(now.type) || ['proof', 'work', 'slip'].includes(now.type)) {   // the review (spec 6), shown once
-      const h = now.h, it = now.it, nm = shortName(h), two = (a, b) => `<div class="pri" data-act="${a[0]}" role="button">${a[1]}</div><div class="lt" data-act="${b[0]}" role="button">${b[1]}</div>`;
+      const h = now.h, it = now.it, nm = shortName(h), tip = ['fix', 'grow'].includes(now.type);
       let t = [], s = null;
-      // Week 1's line has no name: the sub names the habit ("Floss: just 2 minutes?"), so he knows what the fix changes.
-      if (now.type === 'fix') { const [x, btn] = rungView(h, rungOf(S, h, todayKey())); t = it.early === 'w1' ? [REV.week1] : REV.fix(nm); s = it.early === 'w1' ? named(nm, x) : x; acts = two(['rfix', esc(btn)], ['rkeep', 'Keep it']); }
-      else if (now.type === 'grow') { t = [h.shrunk ? REV.growTiny : REV.growMove(atText(atOf(h)), atShort(atOf(h) - 30))]; s = h.name; acts = two(['rgrow', 'Grow it'], ['rkeep', 'Keep it']); }
+      if (tip) { let yes, no; [t, s, yes, no] = now.type === 'fix' ? tipView(h, rungOf(S, h, todayKey())) : growView(h);
+        acts = `<div class="pri" data-act="${now.type === 'fix' ? 'rfix' : 'rgrow'}" role="button">${yes}</div><div class="lt" data-act="rkeep" role="button">${no}</div>`; }
       else if (now.type === 'auto') { t = REV.auto(nm); acts = yn(['rnot', 'Not yet'], ['rauto', 'Autopilot']); }
       else if (now.type === 'lock') { t = [REV.lock]; s = REV.lockSub(Math.floor(daysFrom(h.startedAt, todayKey()) / 7)); acts = `<div class="pri" data-act="rnice" role="button">Nice</div>`; }
       else if (now.type === 'proof') { t = REV.proof(nm, it.to); s = it.w ? REV.proofSub(it.w, it.a, it.b) : null; }
       else if (now.type === 'work') { t = REV.work(nm, it.a, it.n); s = it.sa != null ? REV.workSetup(it.sa, it.sn) : h.why ? REV.said(lc(String(h.why).trim())) : null; }
       else t = REV.slip(nm);
       // A shorter version that drops the name names the habit in its sub: the name alone, or in front of the sub.
-      title = esc(t[0]); alt = t.slice(1).map(a => (a.includes(nm) ? a : [a, s == null ? h.name : named(nm, s)])); sub = s != null ? esc(s) : n < tot ? left : ''; rev = true; revSeen(now);
+      // (A tip's small line has its own words. It waits, empty, while Marco's reply to the item before is in his big line.)
+      title = esc(t[0]); alt = t.slice(1).map(a => (tip || a.includes(nm) ? a : [a, s == null ? h.name : named(nm, s)])); sub = tip ? (said ? '&nbsp;' : s) : s != null ? esc(s) : n < tot ? left : ''; rev = true; revSeen(now);
     } else if (now.type === 'health') {                        // "I'm blind on your days." sub · fix button · Later (spec 5d)
       const [t, fix] = HEALTH[now.key], how = now.key === 'blocked' && howTo;
       title = esc(t); sub = esc(how ? HEALTH.howTo : now.sub); rev = true; alertSeen(now.key);
       acts = how ? `<div class="pri" data-act="allater" role="button">Got it</div>`
         : `<div class="pri" data-act="alfix" role="button">${esc(fix)}</div><div class="lt" data-act="allater" role="button">Later</div>`;
-    } else if (now.type === 'setup') {                         // "Make 8pm easy?" sub = the setup · Done ✓ · Later (spec 2A)
-      title = esc(`Make ${cueWord(now.h)} easy?`); sub = esc(now.h.setup); setupSeen(now.h);
+    } else if (now.type === 'setup') {                         // his plan's set-up, not done yet: the same page as a tip · Did it · Later (spec 2A)
+      title = esc(suggest(now.h.setup)); sub = said ? '&nbsp;' : REV.helps(bright(tipName(now.h))); rev = true; setupSeen(now.h);
       acts = `<div class="pri" data-act="sudone" data-id="${now.h.id}" role="button">Did it</div><div class="lt" data-act="sulater" data-id="${now.h.id}" role="button">Later</div>`;
     } else {
       if (now.type === 'gut') { const [e, w] = ASK.day.o[rated() - 1]; title = `${w} day. Gut part of it?`; sub = `<span class="chip">${e} ${w}, saved</span> · 1 more tap`; }
@@ -677,15 +699,18 @@ function sheet(html) {
   else if (titleOf(sh.innerHTML) !== titleOf(html)) { shBack.push(sh.innerHTML); history.pushState({ sheet: 1, pg: layers.length }, ''); }
   sh.innerHTML = html; o.hidden = false;
 }
+// Marco's reply ended while a sheet was up: home comes back whole as the sheet goes, never a tip's buttons under an old reply.
+const afterReply = () => { if (!said && app.querySelector('.V3 h2.said')) render(); };
 const closeSheet = () => {
   const o = document.getElementById('sheet'); if (o.hidden) return;
   o.hidden = true; const n = shBack.length + 1; shBack.length = 0;
   shSkip++; history.go(-n);   // take our steps back off (one popstate for the whole jump)
+  afterReply();
 };
 addEventListener('popstate', () => {
   if (shSkip) { shSkip--; return; }
   const o = document.getElementById('sheet'); if (o.hidden) return;
-  if (shBack.length) o.querySelector('.sh').innerHTML = shBack.pop(); else o.hidden = true;
+  if (shBack.length) o.querySelector('.sh').innerHTML = shBack.pop(); else { o.hidden = true; afterReply(); }
 });
 const picks = k => ASK[k].o.map(([e, w], i) =>
   `<div class="pick3" data-act="ans" data-k="${k}" data-v="${k === 'gut' ? (i === 0 ? 1 : 0) : i + 1}" role="button"><span>${e}</span>${w}</div>`).join('');
@@ -1029,9 +1054,10 @@ function setPing(t, p) {
   const chip = `⏰ ${whenTx(t)}: ${t.name}`; return !S.nudge.on ? [chip, 'Couldn’t ping: check-ins are off'] : window.Notification?.permission !== 'granted' ? [chip, 'Couldn’t ping: the phone blocks it'] : chip;
 }
 // A name with its time changed, am/pm included ("Laptop shut by 8" + 9pm), or null when there's no telling where it goes.
+// Only the time itself gets the am/pm, never a count before it ("Read 5 pages at 9").
 function nameAt(name, at) {
   const v = name.replace(/\bnoon\b/i, '12pm').replace(/\bmidnight\b/i, '12am'); let t = retime(v, at);
-  if (nameTime(t) !== at) t = retime(v.replace(/\b(\d{1,2}(?::[0-5]\d)?)\b(?!\s*[ap]\.?m)/i, '$1pm'), at);
+  if (nameTime(t) !== at) t = retime(v.replace(/\b((?:by|at|before|after|till|until)\s+\d{1,2}(?::[0-5]\d)?|\d{1,2}:[0-5]\d)\b(?!\s*[ap]\.?m)/i, '$1pm'), at);
   return nameTime(t) === at ? t : null;
 }
 // A plan changed from chat follows the Edit page's rules: an untouched setup follows it ("Alarm 8pm" → "Alarm 9pm"), and a
@@ -1056,7 +1082,8 @@ function schedOf(x) {
 function homeAsk() {
   const q = queue()[0]; if (!q || ['sleep', 'day', 'gut', 'health'].includes(q.type) || itemKey(q) !== shownItem) return null;
   const tx = e => e?.textContent.replace(/\s+/g, ' ').trim() || '', btns = [...app.querySelectorAll('.next .acts [data-act]')].filter(b => b.dataset.act !== 'chat');
-  return btns.length ? { key: itemKey(q), btns, q: [said ? '' : tx(app.querySelector('.V3 h2')), tx(app.querySelector('.V3 .l2'))].filter(Boolean).join(' ') } : null;
+  const text = [said ? '' : tx(app.querySelector('.V3 h2')), tx(app.querySelector('.V3 .l2'))].filter(Boolean).join(' ');      // empty: a reply covers a tip
+  return btns.length && text ? { key: itemKey(q), btns, q: text } : null;
 }
 // The lines of the chat's data only the app knows.
 function chatMore() {
@@ -1473,8 +1500,8 @@ function act(a, el) {
       const q = queue()[0], k = todayKey(), x = q?.h;
       if (!x || !q.it || !({ rfix: ['fix'], rkeep: ['fix', 'grow'], rgrow: ['grow'], rauto: ['auto'], rnot: ['auto'], rnice: ['lock'] })[a].includes(q.type)) return;
       q.it.done = 1;
-      if (a === 'rfix') { const r = rungOf(S, x, k); if (r) applyRung(x, r); joy(); toast(REV.fixed); }        // "Done. New plan, 2 fresh weeks."
-      else if (a === 'rkeep') { x.planAt = k; toast(REV.kept, true); }
+      if (a === 'rfix') { const r = rungOf(S, x, k); if (r) applyRung(x, r); joy(); toast(r?.step === 4 ? REV.paused : REV.fixed); }        // "Nice. Fresh start today."
+      else if (a === 'rkeep') { const r = q.type === 'fix' && rungOf(S, x, k), more = r && dropTip(x, r); x.planAt = k; toast(more ? REV.next : REV.kept, true); }
       else if (a === 'rgrow') { grow(x); x.planAt = k; joy(); toast(REV.fixed); }
       else if (a === 'rnice') joy();
       else {                                             // Autopilot adds 1, Not yet starts over; the lock rule may be met now
@@ -1521,7 +1548,7 @@ function act(a, el) {
       break;
     }
     case 'menu': settings(); return;
-    case 'chat': talk(); return;
+    case 'chat': if (Date.now() - barAt < 450) return; talk(); return;
     // Friends: the Buddy "Coming soon" slides from the Marco app (Ori 2026-12-17). "I want this" saves the interest.
     case 'friends': buddyAt = 0; page(buddyHtml(0), 'pg'); return;
     case 'bnext': buddyAt = Math.min(BUDDY_N - 1, buddyAt + 1); page(buddyHtml(buddyAt), 'pg', false); return;

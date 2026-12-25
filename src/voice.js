@@ -98,23 +98,25 @@ export const LOCK = {
 export const REV = {
   back: 'You’re back. New week starts now.',
   backShort: 'You’re back.', backSub: 'New week starts now.',
-  fix: n => [`${n}: too big, not you.`, `${n}: too big.`, 'Too big, not you.'],
-  week1: 'Week 1 too big? Not you.',
-  fixed: 'Done. New plan, 2 fresh weeks.',
-  kept: 'Kept. 2 fresh weeks.',
-  setupSub: s => `${s}?`,
-  shrinkSub: t => (t ? `Just ${t}?` : 'Just 2 minutes?'),
-  moveUsual: t => `You usually do it around ${t}.`,
-  moveLater: 'Try it an hour later?',
-  moveBy: (t, b) => `${t} for now. Back to ${b} later.`,
-  backupSub: t => `If late: just ${t}?`,
-  pauseSub: 'Too much at once? No guilt.',
+  // A tip for a habit that struggles, and its way back (Ori, 2026-12-24: "the way it's conveyed isn't clear"). The big line is the
+  // tip itself ([the line, a shorter version]), the small line names the habit and what the tip does for it, the white button says
+  // what happens. No slogan ("Week 1 too big? Not you."), and no "Done ✓": under the habits it read as ticking one.
+  tipSmall: t => (t ? [`Just ${t} for now?`, `Just ${t}?`, ['Go smaller for now?', `Just ${t}`]] : ['Just 2 minutes for now?', 'Just 2 minutes?']),   // [line, small line]: a long tip moves down
+  tipMove: t => [`Move it to ${t}?`],
+  tipSet: t => [`Set it for ${t}?`],                              // no time yet: nothing to move
+  tipMoveBy: t => [`Move it to ${t} for now?`, `Move it to ${t}?`],
+  tipLate: (t, n) => [`If late, just ${t}?`, [`Plan B for ${n}?`, `If late, just ${t}`]],
+  tipPause: ['Pause it for now?'],
+  tipFull: ['Back to the full version?', 'Back to full?'],
+  tipTime: t => [`Back to ${t}?`],
+  // n = the habit's name as HTML (bright)
+  helps: n => `Makes ${n} easier`, counts: n => `Counts as ${n}`, usual: n => `Your usual time for ${n}`, later: n => `A later time for ${n}`, rest: n => `${n} can wait. No guilt.`, easy: n => `${n} is easy now`,
+  // His answers. No thanks to a tip = that tip never comes back ("What if it doesn't apply?", Ori 2026-12-24): next = he has another one for later.
+  fixed: 'Nice. Fresh start today.', next: 'OK. Another idea next time.', kept: 'OK. It stays as it is.', paused: 'Paused. Back any time.',
   // Proof in counts he can check against his own taps (the ratings' 1-3 scale is never shown as numbers).
   proof: (n, to) => (to === 'sleep' ? [`${n} nights: you sleep better.`, `${n}: you sleep better.`, `${n}: better sleep.`]
     : [`${n} days: you feel better.`, `${n}: you feel better.`, `${n}: better days.`]),
   proofSub: (w, a, b) => `${w}: ${a} of 10 vs ${b} of 10.`,
-  growTiny: 'Easy now. Back to full?',
-  growMove: (t, b) => `${t} is easy now. Back to ${b}?`,
   auto: n => [`${n}: autopilot yet?`, `${n}: autopilot?`, 'Autopilot yet?'],
   lock: 'It’s yours now.',
   // The comparison only while it's a win (Lally: 18-254 days); later locks get no "slower than most".
@@ -125,10 +127,14 @@ export const REV = {
   slip: n => [`${n} slipped twice. Nudges back on.`, 'Slipped twice. Nudges back on.'],
 };
 export const shortName = h => bare(h?.name);
-// A sub that names the habit, for a big line that doesn't ("Week 1 too big? Not you." / "Floss: just 2 minutes?").
+// A sub that names the habit, for a big line that doesn't ("4 of 5. Changing nothing." / "Floss: since the setup, 3 of 4.").
 const lc0 = s => (/^[A-Z][a-z]/.test(s) ? s[0].toLowerCase() + s.slice(1) : s);
 // A name longer than the Add page allows (18, chat has no cap) is cut at a word, so the fix itself stays readable.
-const clip18 = n => { if (n.length <= 18) return n; let o = ''; for (const w of n.split(/\s+/)) { if ((o ? o + ' ' + w : w).length > 18) break; o = o ? o + ' ' + w : w; } return o || n.slice(0, 18); };
+const clip18 = (n, max = 18) => { if (n.length <= max) return n; let o = ''; for (const w of n.split(/\s+/)) { if ((o ? o + ' ' + w : w).length > max) break; o = o ? o + ' ' + w : w; }
+  return o.replace(/(\s+(a|an|and|at|by|for|in|my|no|of|on|or|the|to|with))+$/i, '') || n.slice(0, max); };                   // never ends on a loose "in my"
+// A tip's small line has room for the name as it is on the tile ("Makes Screen off by 11pm easier").
+export const tipName = h => { const n = String(h?.name ?? '').trim(); return n.length <= 28 ? n : clip18(shortName(h), 28); };
+export const clipName = h => clip18(shortName(h), 22);
 export const named = (n, s) => `${clip18(n)}: ${lc0(String(s)).replace(/^just: /, 'just ').replace(/^(if late|since the setup|you said): /, '$1, ')}`;
 // Laptop / work habits stop with a lid ("Lid at 8", "Lid down. Walk time."); the other stop habits get their own word.
 const LID = /\b(laptop|claude|computer|work)\b/i;

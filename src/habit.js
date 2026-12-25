@@ -114,14 +114,22 @@ export const shapeReady = () => SHAPE_READY || globalThis.SOLO_SHAPE === true;
 // Setup templates (5b, no AI; first match wins). Each is a one-time change to the world; the first one takes under a minute
 // on the phone. {at} prints like the cue. An entry that needs a time is left out when the habit has none. No match = none.
 const SETUPS = [
-  [/\b(laptop|claude|work(s|ing)?\b(?!\s*out)|computer|screen|e-?mail|slack)/i, ['Alarm {at}: Lid down', 'Laptop charger in hall', 'Laptop sleeps {at+5}']],
-  [/\b(phone|scroll|instagram|insta\b|tiktok|social|youtube)/i, ['Phone sleeps in the hall', 'App limit at {at}']],
+  [/\b(laptop|claude|work(s|ing)?\b(?!\s*out)|computer|e-?mail|slack)/i, ['Alarm {at}: Lid down', 'Laptop charger in hall', 'Laptop sleeps {at+5}']],
+  [/\b(phone|screen|scroll|instagram|insta\b|tiktok|social|youtube)/i, ['Phone sleeps in the hall', 'App limit at {at}']],
   [/\b(dairy|milk|cheese)/i, ['Oat milk on the list', 'No dairy in the house']],
   [/\b(sugar|sweet|snack|chocolate|alcohol|beer|wine|drink)/i, ['None in the house', 'Fruit on the counter'], /\bwater\b/i],
   [/\b(bed|sleep|lights?\b)/i, ['Alarm {at-30}: wind down', 'Phone sleeps in the hall']],
   [/\b(read|book)/i, ['Book on your pillow']],
-  [/\b(gym|run|walk|workout)/i, ['Shoes by the door']],
+  [/\bgym/i, ['Gym bag by the door']],                      // helps at any hour, also straight from work (shoes only help from home)
+  [/\b(run|walk|workout)/i, ['Shoes by the door']],
 ];
+// The same set-ups as Marco suggests them on home: with a verb, so it's a suggestion and never "is it there now?" (three of four
+// fresh readers read "Gym bag by the door?" that way, 2026-12-24). His own set-up (chat) keeps his words.
+const SUGGEST = [[/^Alarm (\d[\d:apm]*): (?:Lid|wind) down$/, 'Set an alarm for $1?'], [/^Laptop charger in hall$/, 'Keep your charger in the hall?'], [/^Laptop sleeps (\d[\d:apm]*)$/, 'Let the laptop sleep at $1?'],
+  [/^Phone sleeps in the hall$/, 'Leave your phone in the hall?'], [/^App limit at (\d[\d:apm]*)$/, 'Set an app limit at $1?'], [/^Oat milk on the list$/, 'Put oat milk on the list?'],
+  [/^No dairy in the house$/, 'Keep dairy out of the house?'], [/^None in the house$/, 'Keep it out of the house?'], [/^Fruit on the counter$/, 'Put fruit on the counter?'],
+  [/^Book on your pillow$/, 'Put a book on your pillow?'], [/^Gym bag by the door$/, 'Put your gym bag by the door?'], [/^Shoes by the door$/, 'Put your shoes by the door?']];
+export const suggest = s => { const t = String(s).replace(/[.?!\s]+$/, ''), x = SUGGEST.find(([re]) => re.test(t)); return x ? t.replace(...x) : `${t}?`; };
 export function setupFor(h) {
   const n = nrm(h?.name), row = SETUPS.find(([re, , not]) => re.test(n) && !(not && not.test(n)));
   if (!row) return [];
