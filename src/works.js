@@ -10,6 +10,18 @@ const BED = line('<path d="M3 19V6M3 15h18v4M21 15v-2.5A3.5 3.5 0 0 0 17.5 9H11v
 const SUN = line('<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/>');
 
 let el = null;
+// The line under the title stays one line, no "…", and each column's words fit their column (3 habits on a small phone): smaller
+// letters, one size for a whole row. Measured from the full size as the page opens, and again when the app's own letters have
+// arrived: on slow internet the page can be open before them, and they are wider than the ones shown meanwhile.
+function fitWorks() {
+  if (!el?.isConnected) return;
+  for (const [q, min] of [['.wk>.wk-sub', 12], ['.wk-n', 18], ['.wk-c>span', 11]]) {
+    const ns = [...document.querySelectorAll(q)]; if (!ns.length) continue; for (const n of ns) n.style.fontSize = '';
+    let f = parseFloat(getComputedStyle(ns[0]).fontSize);
+    while (ns.some(n => n.scrollWidth > n.clientWidth) && f > min) { f -= .5; for (const n of ns) n.style.fontSize = f + 'px'; }
+  }
+}
+document.fonts?.addEventListener?.('loadingdone', fitWorks);
 export function openWorks({ I, icon, onClose }) {
   if (el?.isConnected) return;
   const cols = I.habits.slice(0, 3), proven = I.habits.filter(h => h.good), testing = I.habits.filter(h => !h.proven);
@@ -44,14 +56,7 @@ export function openWorks({ I, icon, onClose }) {
     </div>
     <div class="wk-foot">${foot}</div>`;
   document.body.appendChild(el);
-  { const s = el.querySelector('.wk-sub'); let f = parseFloat(getComputedStyle(s).fontSize);   // one line, no "…": smaller letters
-    while (s.scrollWidth > s.clientWidth && f > 12) s.style.fontSize = (f -= .5) + 'px'; }
-  // Each column's words fit their column (3 habits on a small phone): the same shrink, one size for the whole row.
-  for (const [q, min] of [['.wk-n', 18], ['.wk-c>span', 11]]) {
-    const ns = [...el.querySelectorAll(q)]; if (!ns.length) continue;
-    let f = parseFloat(getComputedStyle(ns[0]).fontSize);
-    while (ns.some(n => n.scrollWidth > n.clientWidth) && f > min) { f -= .5; for (const n of ns) n.style.fontSize = f + 'px'; }
-  }
+  fitWorks(); document.fonts?.ready.then(fitWorks);
   requestAnimationFrame(() => el.classList.add('on'));
   history.pushState({ works: 1, pg: window.soloDepth?.() || 0 }, '');
   el.querySelector('.wk-bk').onclick = () => history.back();

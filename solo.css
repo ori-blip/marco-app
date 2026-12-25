@@ -165,7 +165,7 @@ body{max-width:430px;margin:0 auto}
 .wk-sub{color:rgba(246,238,243,.75);font-size:15.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .wk-mid{flex:1;display:flex;flex-direction:column;padding-bottom:56px;min-height:0}
 .wk-card{display:grid;column-gap:8px;text-align:center;border-radius:28px;padding:34px 12px 32px;background:linear-gradient(160deg,rgba(127,221,184,.12),rgba(246,238,243,.03) 55%);border:1px solid rgba(246,238,243,.07);box-shadow:0 20px 60px rgba(0,0,0,.35)}
-.wk-c b{display:block;margin-top:9px;font-size:14.5px;font-weight:650;color:rgba(246,238,243,.45);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 4px}
+.wk-c b{display:block;margin-top:9px;font-size:14.5px;font-weight:650;color:rgba(246,238,243,.45);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 4px .1em;margin-bottom:-.1em}
 .wk-c.on b{color:#F6EEF3}
 .wk-b{width:66px;height:66px;margin:0 auto;border-radius:50%;display:grid;place-items:center;box-shadow:0 0 0 1.5px rgba(246,238,243,.18);color:rgba(246,238,243,.4);border:1.5px dashed transparent}
 .wk-c:not(.on) .wk-b{box-shadow:none;border-color:rgba(246,238,243,.25)}
@@ -175,7 +175,7 @@ body{max-width:430px;margin:0 auto}
 .wk-l{display:block;width:2px;height:28px;margin:16px auto;border-radius:2px;background:repeating-linear-gradient(rgba(246,238,243,.25) 0 3px,transparent 3px 7px)}
 .wk-c.on .wk-l{background:linear-gradient(#7FDDB8,rgba(127,221,184,.15));box-shadow:0 0 8px rgba(127,221,184,.6)}
 .wk-c{min-width:0}
-.wk-n{font-size:32px;line-height:1;color:rgba(246,238,243,.45);white-space:nowrap;overflow:hidden;text-overflow:clip;padding:0 2px}
+.wk-n{font-size:32px;line-height:1;color:rgba(246,238,243,.45);white-space:nowrap;overflow:hidden;text-overflow:clip;padding:0 2px .2em;margin-bottom:-.2em}   /* room for the tail of "y" ("Daily"), nothing moves */
 .wk-c.on .wk-n{color:#7FDDB8}.wk-c.warm .wk-n{color:#F2BE3A}
 .wk-c>span{display:block;margin-top:6px;font-size:13.5px;color:rgba(246,238,243,.45);white-space:nowrap;overflow:hidden;text-overflow:clip}
 .wk-c.on>span{color:rgba(246,238,243,.75)}
