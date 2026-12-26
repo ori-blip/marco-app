@@ -326,3 +326,97 @@ html{min-height:100%;background:linear-gradient(180deg,#120B11 0,rgba(18,11,17,0
 .klink{color:#C3B1FF;font-weight:600;text-decoration:none}
 .btn2.no{opacity:1;color:rgba(246,238,243,.75);background:rgba(255,255,255,.05)}
 
+/* Marco's first pages (install.js, hello.js): the old Marco app's first-run look (.fr in base.css), sized to a browser's shorter screen */
+.fit{height:100dvh;min-height:0;padding-top:env(safe-area-inset-top)}.fit .mk{flex:none;width:clamp(84px,21dvh,190px);height:clamp(84px,21dvh,190px)}.fit .mk svg{width:100%;height:100%}
+.fr.fit h2{margin-top:clamp(8px,2.4dvh,28px);font-size:clamp(25px,4.8dvh,36px);line-height:1.18}.fr.fit p{margin-top:clamp(4px,1.2dvh,10px);font-size:clamp(14px,2.4dvh,16px);line-height:1.4;text-wrap:balance}
+.fr.fit .how{margin-top:clamp(10px,2.8dvh,24px);gap:clamp(6px,1.4dvh,12px)}.fr.fit .how small{display:block;font-size:13px;margin-top:1px}.fr .how .cd{margin-left:4px;font:700 18px/1.2 ui-monospace,Menlo,Consolas,monospace;letter-spacing:.5px;user-select:all;-webkit-user-select:all}.fr.fit .hint{margin:0 0 12px;min-height:18px}.fr.fit .hint svg{vertical-align:-4px}
+.fit .foot2 .go{background:var(--act);color:#1B1426}.fit .foot2 .go.wait{opacity:.5}.fit .foot2 .go.own{background:rgba(246,238,243,.08);color:#F6EEF3;box-shadow:inset 0 1px 0 rgba(255,255,255,.08)}.fit .foot2 .both{display:flex;gap:10px}.fit .foot2 .both .go{flex:1;min-width:0;padding:0 8px;white-space:nowrap}
+.ideas{width:100%;max-width:400px;margin-top:clamp(12px,3dvh,28px);display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(8px,1.4dvh,12px)}
+.idea{height:clamp(62px,13dvh,96px);border-radius:22px;background:linear-gradient(180deg,rgba(246,238,243,.10),rgba(246,238,243,.06));box-shadow:inset 0 1px 0 rgba(255,255,255,.10),0 8px 20px rgba(0,0,0,.22);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;transition:transform .12s}
+.idea:active{transform:scale(.96)}.idea b{max-width:100%;font-size:clamp(12.5px,3.7vw,15px);font-weight:600;white-space:nowrap;overflow:hidden}
+@media (max-height:500px){.fit .mk{width:50px;height:50px}.fr.fit .how{gap:4px}}
+
+/* ---- Friends (friends-ui.js): one friend, one habit, one score. On top of the Buddy slides' own look (.bd, .bc, .o-b in base.css) and
+   home's bottom row (.acts). One frame for every page (.du): bar 40, middle, a row of buttons 56, a quiet line 44, 16 to the edge, so the
+   button is at the same place everywhere, the slides included. The middle is spread over what's left; when a phone is too low for it, all
+   of it gets smaller evenly (--dz, app.js fitDu). Mint = mine, purple = the friend, lavender = can be tapped. ---- */
+.du .bd-top .ib{color:rgba(246,238,243,.85)}.du .bd-top .rt{position:absolute;right:0;top:0}.du .bd-top .rt .ib{position:relative}.du .bd-top .ttl{font-size:17px;font-weight:700}
+.du-m{position:absolute;inset:0;padding:calc(64px + env(safe-area-inset-top)) 24px calc(128px + env(safe-area-inset-bottom));display:flex;flex-direction:column;align-items:center;text-align:center}
+.du-m::before,.du-m::after{content:'';flex:1 1 0}.du-m>*{flex:none;zoom:var(--dz,1)}.du-m .gp3{flex:1.6 1 0;min-height:16px;max-height:52px}
+.du h2{width:100%;margin-top:0;white-space:nowrap;overflow:hidden;padding-bottom:3px}.du p{width:100%;margin-top:3px;white-space:nowrap;overflow:hidden}.du p.wr,.du .o-b .msg.wr,.du .bc .stake b.wr,.du .o-b .habit.st b.wr{white-space:normal;text-wrap:balance}.du .stake b.wr,.du .st b.wr{font-size:14px;line-height:17px}.bd .alt{color:rgba(246,238,243,.75)}.du .cap{margin-top:12px;font-size:14px}
+.du .acts{margin:0;padding:0}.du .bd-foot .go{flex:1;width:auto;min-width:0;padding:0 14px;white-space:nowrap;overflow:hidden;transition:transform .12s}.du .bd-foot .go.off{background:rgba(246,238,243,.08);color:rgba(246,238,243,.75);opacity:1}.go[data-busy]{opacity:.6}
+/* what can be tapped is lavender; mint only where the tap says "done" */
+.bd .bd-foot .go:not(.nx,.off),.shp .go{background:var(--act);color:#1B1426}.du .bd-foot .go[data-act=frtick],.du .bd-foot .go[data-act=frsunday]{background:#4CC99A;color:#120B11}
+.du .bd-foot .lt{width:auto;min-width:112px;height:56px;border-radius:28px;margin:0;padding:0 20px;white-space:nowrap}.du .bd-foot .lt.off{color:rgba(246,238,243,.75);opacity:1}
+.du .quiet{white-space:nowrap;font-size:15px}.bd .quiet .lnk,.fr .foot2 .quiet .lnk{height:44px}.bd .quiet .lnk{min-width:48px}.du .quiet .lnk{width:auto;padding:0 8px;font-size:inherit}.du .quiet span{color:rgba(246,238,243,.75)}.du .quiet i{font-style:normal;color:rgba(246,238,243,.4)}
+/* small on the screen, 44 px for a finger */
+.pen,.fc,.dy,.cnt{position:relative}.bd .bd-top .ib::after,.pen::after,.fc::after,.dy::after,.cnt::after,.got::after,.tb::after{content:'';position:absolute;inset:-4px}.pen::after{inset:-13px -8px}.fc::after{inset:-4px 0}.n7 .fc::after{inset:-4px -3px}.dy::after{inset:-10px 0 -2px}.tb::after{inset:-2px}.cnt::after{inset:-7px 0 -4px}
+.pen{display:inline;width:auto;margin:0;padding:0;background:none;color:#C3B1FF;font:inherit;font-weight:700;text-align:inherit;border-radius:4px}
+/* two Marcos, the score between them. A ring = this week's days, one part for each */
+.vs2{display:flex;align-items:center;justify-content:center;gap:4px;width:100%;margin-bottom:18px}
+.pal{position:relative;width:clamp(104px,30vw,118px);flex:none}.pal svg.msvg{width:100%;height:auto;aspect-ratio:1;display:block}
+.pal b{display:block;margin-top:2px;height:20px;font-size:15px;line-height:20px;font-weight:600;color:rgba(246,238,243,.85);white-space:nowrap;overflow:hidden;text-overflow:clip}
+.pal.him .mring [stroke="#3FB58C"],.headf .mring [stroke="#3FB58C"],.tabs .mring [stroke="#3FB58C"],.vis .mring [stroke="#3FB58C"]{stroke:#8E7CF0}
+.pal.zz .mb{filter:grayscale(.75) brightness(.72)}
+.nob{box-sizing:border-box;width:calc(100% - 14px);aspect-ratio:1;margin:7px;border-radius:50%;border:2.5px dashed rgba(246,238,243,.3)}
+.sc{flex:1;display:flex;align-items:center;justify-content:center;gap:9px;margin-top:-22px;font-variant-numeric:tabular-nums}.sc b{font-size:46px;line-height:1;font-weight:700;letter-spacing:-1px}.sc i,.fs i{width:12px;height:3px;border-radius:2px;background:rgba(246,238,243,.4)}
+/* the card: the habit, both weeks, what's at stake or owed */
+.du .bc{max-width:345px;padding:16px 18px}.du .bc-h div:last-child{min-width:0}.du .bc-h b{white-space:nowrap;overflow:hidden}
+.wkg{display:grid;grid-template-columns:auto 1fr;gap:12px 14px;align-items:center;margin-top:16px;font-size:13px;font-weight:700;color:rgba(246,238,243,.75)}.wkg>span{max-width:92px;white-space:nowrap;overflow:hidden}
+.wkg .d7,.du .wkg .days7{display:flex;justify-content:space-between;margin:0}.du .wkg .days7{margin-top:-5px;font-size:12px}.bd .days7{color:rgba(246,238,243,.6)}.wkg .days7 span{width:16px;text-align:center}.wkg .days7 .on{color:#F6EEF3;font-weight:800}
+.wkg .d7 i{position:relative;display:block;width:16px;height:16px;border-radius:50%;background:rgba(246,238,243,.1)}.wkg .d7 i.y{background:#4CC99A}.wkg .d7 i.s{background:#8E7CF0}
+.wkg .d7 i.td:not(.y,.s){box-shadow:inset 0 0 0 2px rgba(246,238,243,.4)}.wkg .d7 i.ask,.wkg .d7 .dy i.td:not(.y){box-shadow:inset 0 0 0 2px #C3B1FF}.wkg .d7 i.new{animation:dotIn .4s cubic-bezier(.2,1.6,.4,1)}@keyframes dotIn{from{transform:scale(.3)}}
+.wkg .d7 em{pointer-events:none;position:absolute;left:8px;top:-12px;font-style:normal;font-size:13px;line-height:1}
+.dy{width:32px;height:32px;margin:-8px;padding:8px;background:none;border-radius:50%}
+.du .bc .stake{margin-top:14px;min-height:48px;padding:6px 14px;background:rgba(246,238,243,.06)}.du .bc .stake .cup{font-size:20px}.du .bc .stake b{flex:1;min-width:0;font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden}
+.du .bc .owe{padding-right:6px}.du .bc .owe span:not(.cup){flex:1;min-width:0}.du .bc .owe small{display:block;font-size:13px;line-height:17px;color:rgba(246,238,243,.75)}.du .bc .owe b{line-height:19px}.du .bc .owe .by{flex:none;padding-right:8px}
+.owe .got{position:relative;flex:none;width:auto;height:36px;margin:0;padding:0 16px;border-radius:12px;background:rgba(195,177,255,.16);color:#C3B1FF;font-size:15px;font-weight:700}
+.cdr{display:grid;grid-template-columns:1fr auto;gap:2px 12px;align-items:center;margin-top:14px;font-size:14px;color:rgba(246,238,243,.75)}.cdr span{grid-column:1/-1}.cdr b{font:700 21px/28px ui-monospace,Menlo,Consolas,monospace;letter-spacing:1.5px;color:#F6EEF3;-webkit-user-select:text;user-select:text}.cdr .pen{padding:8px 4px;font-size:15px}
+/* friends as tabs, only with two or more; the same small face is home's top right */
+.tabs{display:flex;gap:10px}.tb{position:relative;width:40px;height:40px;margin:0;padding:0;border-radius:50%;background:none;opacity:.55}.tb.on{opacity:1;box-shadow:0 0 0 2px #F6EEF3}.tb svg.msvg,.headf svg.msvg{width:100%;height:100%;display:block}
+.tb .nob,.headf .nob{display:grid;place-items:center;width:32px;margin:4px;border-width:2px}.tabs .mring circle,.tabs .mring path,.headf .mring circle,.headf .mring path{stroke:#8E7CF0;stroke-width:9}
+.tb em,.headf em,.tile .wth{position:absolute;right:-3px;bottom:-2px;min-width:17px;height:17px;border-radius:9px;background:#8E7CF0;box-shadow:0 0 0 2px #120B11;font:800 10px/17px Inter,sans-serif;color:#1B1426;text-align:center}
+/* the invitation */
+.du .o-b{width:100%;max-width:345px}.du .o-b .card{width:100%;margin-top:0}.du .o-b .peek+.card{margin-top:22px}.bd .o-b .top{color:rgba(246,238,243,.75)}.du .o-b .top{padding:0}.du .o-b .msg{white-space:nowrap}.du .o-b .habit{min-height:50px;padding:7px 12px;line-height:20px}.du .o-b .habit>span:nth-child(2),.du .o-b .skip>span:first-child{flex:1;min-width:0}
+.du .o-b .habit b{display:block;font-size:16px;white-space:nowrap;overflow:hidden}.du .o-b .habit small{display:block;font-size:14px}.du .o-b .habit.st{margin-top:8px}.du .o-b .habit.st b{font-size:15px}.du .o-b .cup{width:30px;font-size:20px;text-align:center}.du .o-b .skip b,.du .bc .none b{color:rgba(246,238,243,.75);font-weight:500}
+.pk{width:100%;max-width:345px;text-align:left}.pk+.pk{margin-top:16px}.pk h3{display:flex;justify-content:space-between;margin:0 0 8px;font-size:15px;font-weight:600;color:rgba(246,238,243,.75)}.pk h3 small{font-size:14px;font-weight:500}.ch{display:flex;flex-wrap:wrap;gap:8px}
+.fc{width:auto;max-width:100%;margin:0;height:40px;padding:0 12px;border-radius:20px;background:rgba(246,238,243,.08);box-shadow:inset 0 1px 0 rgba(255,255,255,.08);color:#F6EEF3;font-size:15px;font-weight:600;white-space:nowrap;transition:transform .12s}.fc.on{background:#C3B1FF;box-shadow:none;color:#1B1426}
+.du .see{text-wrap:balance;margin-top:14px;font-size:15px;line-height:21px;color:rgba(246,238,243,.75)}.cnt{display:flex;align-items:center;gap:4px;width:auto;margin:12px 0 0;padding:8px 14px;border-radius:18px;background:rgba(195,177,255,.14);color:#C3B1FF;font-size:15px;font-weight:600}.cnt b{color:inherit}
+/* Monday: who won */
+.du .big{position:relative;width:min(196px,50vw)}.du .big svg.msvg{width:100%;height:auto;aspect-ratio:1;display:block}.big .mring,.ask .mk .mring{display:none}.du .big .cf{inset:-32px}.pg:not(.still) .cf i{animation:cfIn .5s cubic-bezier(.2,.8,.2,1) backwards}@keyframes cfIn{from{opacity:0;scale:.2}}
+.fs{display:grid;grid-template-columns:1fr auto auto auto 1fr;align-items:center;gap:12px;width:100%;margin:12px 0 10px;font-variant-numeric:tabular-nums}.fs b{font-size:46px;font-weight:700;line-height:1}.fs span{min-width:0;font-size:16px;font-weight:600;color:rgba(246,238,243,.75);white-space:nowrap;overflow:hidden}.fs span:first-child{text-align:right}.fs span:last-child{text-align:left}
+/* the slides: nothing but Marco for the winner, he isn't only on a desk */
+.bd .trk{touch-action:pan-y}.bd .dev2.off{background:none;box-shadow:none}.bd .dev2.off>svg{width:204px;height:204px}.bd .dev2.off .mring{display:none}.bd .art .vs2{max-width:330px;margin:0}.bd .art .pal{width:122px}.bd .o-b .habit small{display:block;font-size:14px;line-height:18px;color:rgba(246,238,243,.75)}
+/* one question on a page */
+.ask .mk{width:150px}.ask .mk svg.msvg{width:100%;height:auto;aspect-ratio:1;display:block}.ask h2{margin-top:18px}.ask .ping2+.gp3+h2{margin-top:0}
+.ping2{display:flex;align-items:center;gap:12px;width:100%;max-width:345px;padding:14px 16px;border-radius:22px;background:#221A22;box-shadow:inset 0 0 0 1px rgba(246,238,243,.08),0 18px 40px rgba(0,0,0,.45);text-align:left}.ping2 .av{width:38px;height:38px;flex:none}.ping2 .av svg{width:100%;height:100%}.ping2>span:last-child{flex:1;min-width:0}
+.ping2 small{display:flex;justify-content:space-between;font-size:13px;font-weight:600;color:rgba(246,238,243,.75)}.ping2 b{display:block;margin-top:2px;font-size:16px;font-weight:600;white-space:nowrap;overflow:hidden}
+.inp{-webkit-user-select:text;user-select:text;height:52px;margin:0;padding:0 16px;border-radius:16px;background:rgba(246,238,243,.07);box-shadow:inset 0 0 0 1.5px rgba(195,177,255,.45);font-size:17px;font-weight:600}.inp::placeholder{color:rgba(246,238,243,.5);font-weight:500}.inp:focus{outline:0;box-shadow:inset 0 0 0 2px #C3B1FF}
+.ask .inp{width:240px;margin-top:20px;text-align:center;letter-spacing:1px}
+.du .fine{margin-top:12px;font-size:14px;line-height:20px}.bd .cap,.fr .hint,.bd .days7{color:rgba(246,238,243,.75)}.bd .sl .cap{width:100%;white-space:nowrap;overflow:hidden}
+/* a button that has just become another one, or has just come up, takes no tap for a moment (friends.js, hush) */
+#app.hush .acts,.hush .bd-foot,.hush .sh .acts,.hush .sh .set,.hush .sh .ch,.hush .sh .n7,.hush .sh>.lnk{pointer-events:none}
+/* sheets: a layer of their own over the page they belong to, up from the bottom */
+.pg.shp{padding:0 0 var(--kb,0px);background:none;display:flex;align-items:flex-end}.pg.shp + .pg.shp .shb{background:none}.pg.shp:has(+ .pg.shp:not(.out)) .sh{visibility:hidden}.pg.shp.in,.pg.shp.out{animation:none}.shb,.du .bc-h[data-act],.du .stake[data-act]{cursor:pointer}.shb{position:absolute;inset:0;background:rgba(0,0,0,.55)}.shx{position:absolute;right:8px;top:8px;width:44px;height:44px;margin:0;padding:0;display:grid;place-items:center;background:none;color:rgba(246,238,243,.75);border-radius:22px}.sh:has(.shx) h3{padding-right:40px}.pg.shp .sh{position:relative;gap:10px}
+.pg.shp.in:not(.still) .shb{animation:shbIn .2s}.pg.shp.in:not(.still) .sh{animation:shIn .24s cubic-bezier(.2,.8,.2,1)}.pg.shp.out .shb{animation:shbIn .2s reverse forwards}.pg.shp.out .sh{animation:shOut .2s ease-in forwards}
+@keyframes shbIn{from{opacity:0}}@keyframes shIn{from{transform:translateY(60%);opacity:0}}@keyframes shOut{to{transform:translateY(60%);opacity:0}}
+.shp h3{white-space:nowrap;overflow:hidden}.shp .lnk{width:100%;min-height:44px;margin:0;padding:10px;background:none;font-size:15px}.shp .lnk.red{color:#FF6B5E}.shp .acts{margin-top:4px}.shp .go{flex:1;width:auto;min-width:0;height:56px;white-space:nowrap;overflow:hidden;margin:0;border-radius:28px;font-size:17px}.shp .lt{width:auto;min-width:112px;height:56px;border-radius:28px;margin:0;padding:0 20px;white-space:nowrap}
+.shp .set{width:100%;min-height:52px;margin:0;padding:4px;border-radius:12px;background:none;color:#F6EEF3;text-align:left;text-decoration:none;font-weight:400}.shp .set>span:first-child{min-width:0}.shp .set b{display:block;font-size:16px;line-height:21px;font-weight:600}.shp .set small{display:block;margin-top:1px;font-size:13px;line-height:17px;color:rgba(246,238,243,.75)}.shp .set>svg,.shp .set>.tg{flex:none;margin:0}.shp .set .no{font-size:15px;letter-spacing:.5px;-webkit-user-select:text;user-select:text}
+.shp .two{display:flex}.shp .two .lnk{flex:1;width:auto;white-space:nowrap}.shp .sp,.shp .ok18{margin:0 4px;font-size:15px;line-height:21px;color:rgba(246,238,243,.75)}.shp .fst{margin:0 4px;font-size:15px;line-height:21px;font-weight:600;text-wrap:balance;color:#F6EEF3}
+.lns{display:flex;flex-direction:column;gap:12px;margin:4px 4px 6px}.ln{display:flex;align-items:center;gap:12px;font-size:16px;color:rgba(246,238,243,.75)}.ln svg{flex:none}.ln.ok{color:#F6EEF3}
+.n7{display:flex;gap:6px}.n7 .fc{flex:1;height:48px;padding:0;border-radius:16px;font-size:17px;text-align:center}
+/* on home: his Marco top right, his letter on the tile you share, and he drops by with news */
+.top .headf{position:relative;background:none;box-shadow:none}.top .headf.dot::after{top:-2px;right:-3px;width:10px;height:10px;box-shadow:0 0 0 2px #120B11}.top .headf svg.msvg{width:42px;height:42px;margin:-1px}
+.tile{position:relative}.tile .wth{right:11px;top:11px;bottom:auto;min-width:20px;height:20px;border-radius:10px;box-shadow:none;font:800 11px/20px Inter,sans-serif}
+.mw .vis{position:absolute;right:-20%;bottom:-3%;width:40%;aspect-ratio:1;z-index:2;border-radius:50%;background:radial-gradient(circle,#120B11 62%,transparent 63%)}.vis svg.msvg{width:100%;height:100%}.vis .mring circle,.vis .mring path{stroke:#8E7CF0;stroke-width:8}
+@media (max-height:640px){.du .bc .owe{margin-top:9px;padding-block:4px}.du .bc .owe small{line-height:15px}.du .bc .owe b{font-size:14px;line-height:16px}.du .o-b .top{font-size:14px}.fc{height:36px}.ch{gap:7px}.pk h3{margin-bottom:6px}.pk+.pk{margin-top:12px}.du .o-b .habit{min-height:44px;padding:4px 12px;margin-top:10px}.du .o-b .msg{margin-top:8px}}
+/* a very low window (the smallest phones, an iPhone's Safari with its bars): less air first, the letters stay */
+@media (max-height:600px){.du-m{padding-top:calc(56px + env(safe-area-inset-top));padding-bottom:calc(122px + env(safe-area-inset-bottom))}.du-m .gp3{min-height:10px}.vs2{margin-bottom:8px}.pal{width:92px}.sc{margin-top:-20px}.du h2{font-size:28px;line-height:33px;padding-bottom:1px}.du p{margin-top:0;font-size:15px;line-height:20px}
+  .du .bc{padding:12px 16px}.du .bc-h .ic{width:38px;height:38px}.wkg{gap:8px 12px;margin-top:10px}.du .wkg .days7{margin-top:-3px}.du .bc .stake{margin-top:10px;min-height:42px;padding-top:4px;padding-bottom:4px}.du .bc .owe{margin-top:3px;padding:3px 8px 3px 12px;gap:8px}.du .bc .owe .got{padding-inline:10px}.cdr{margin-top:8px}.du .o-b .peek{display:none}.du .o-b .peek+.card{margin-top:0}.du .see{margin-top:8px;font-size:14px;line-height:19px}.cnt{margin-top:8px;padding:6px 14px}.du .big{width:132px}.ask .mk{width:104px}}
+@media (max-height:600px){.bd .sl .art{height:246px}.bd .sl .art>*{zoom:.9}.bd .sl .bc{padding:12px 16px}.bd .sl .row2{margin-top:10px}.bd .sl .bc .stake{margin-top:10px;padding:8px 14px}.bd .sl .days7{font-size:12.5px}.bd .sl .o-b .top{font-size:13px}.bd .sl .stake span{font-size:12.5px}}
+@media (max-height:520px){.bd .sl .art{height:168px}.bd .sl .art>*{zoom:.68}.bd .sl .cap{display:none}}
+/* the steps to an iPhone's home screen, with a friend's code in it: more on one page, so a smaller Marco */
+.fit:has(.bk-code) .mk{width:clamp(50px,calc(30dvh - 80px),150px);height:clamp(50px,calc(30dvh - 80px),150px)}
+@media (max-width:359px){.du .see br{display:none}.fr.fit:has(.cd,.bk-code) .how{font-size:14px;white-space:nowrap}.fr .how .cd{font-size:16px}}
+@media (max-width:339px){.sc b{font-size:38px}.sc{gap:6px}.du .bd-foot .lt,.shp .lt{min-width:96px;padding:0 14px}.wkg{gap:12px 10px}}
+@media (prefers-reduced-motion:reduce){.pg.shp.in *,.pg.shp.out *,.cf i,.wkg .d7 i.new{animation:none}.bd .trk{transition:none}}

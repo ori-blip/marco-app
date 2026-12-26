@@ -1,9 +1,10 @@
 // sw.js - Solo Marco installs, opens instantly offline, and takes nudge answers right on the lock screen.
 // The app's files are kept as one whole version per publish (never single newer files in an older version), under a name
 // with this address in it: the icon at /marco-app/ and the page at /marco-solo/ share one storage and must not clear each other.
-const HERE = '@' + new URL('./', self.location.href).pathname, CACHE = 'solo-20261225175918' + HERE;
+const HERE = '@' + new URL('./', self.location.href).pathname, CACHE = 'solo-20261226092056' + HERE;
 const SHELL = ['./', 'index.html', 'base.css', 'solo.css', 'manifest.webmanifest', 'src/app.js', 'src/face.js', 'src/voice.js', 'src/chat.js', 'src/brain.js', 'src/backup.js', 'src/works.js', 'src/habit.js',
-  'src/nudge.js', 'src/config.js', 'src/link.js', 'src/marco.js', 'src/tz.js', 'src/supabase.js', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/badge-96.png'];
+  'src/nudge.js', 'src/config.js', 'src/link.js', 'src/marco.js', 'src/tz.js', 'src/supabase.js', 'src/install.js', 'src/hello.js',
+  'src/friends.js', 'src/friends-ui.js', 'src/friends-face.js', 'src/friends-words.js', 'src/friends-rules.js', 'privacy.html', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/badge-96.png'];
 
 const fill = c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' })));
 self.addEventListener('install', e => {
@@ -57,12 +58,14 @@ self.addEventListener('notificationclick', e => {
   n.close();
   if (!e.action) {
     e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => {
-      const open = list.find(c => c.url.startsWith(self.registration.scope));
-      return open ? open.focus() : self.clients.openWindow(self.registration.scope + (m.open || ''));
+      const open = list.find(c => c.url.startsWith(self.registration.scope)), friends = /friends$/.test(m.open || '');
+      if (open && friends) open.postMessage({ open: 'friends' });      // before focus(): it may never answer
+      return open ? open.focus() : self.clients.openWindow(self.registration.scope + (friends ? '#open=friends' : m.open || ''));
     }));
     return;
   }
   const [k, raw] = e.action.split(':'), v = k !== 'todo' && /^\d+$/.test(raw) ? +raw : raw;
+  if (k === 'done') e.waitUntil(tellFriends(raw, m.day));
   e.waitUntil((async () => {
     const ans = { day: m.day, k, v, at: Date.now() };
     await (await caches.open('solo-inbox')).put(`a/${ans.at}`, new Response(JSON.stringify(ans)));
@@ -81,6 +84,14 @@ self.addEventListener('notificationclick', e => {
     if (reply) return show({ title: reply, body: m.after || '', tag: m.tag || 'marco', day: m.day });
   })());
 });
+
+// Friends (src/friends.js keeps `fr`): a Done here counts in a race too, as a letter, never the habit's name. On its own: neither call waits for the other.
+async function tellFriends(habit, day) {
+  try {
+    const fr = await (await (await caches.open('solo-cfg')).match('fr'))?.json(), slot = fr?.slots?.[habit]; if (!fr?.fn || !slot) return;
+    await fetch(fr.fn, { method: 'POST', headers: { apikey: fr.key, 'Content-Type': 'application/json' }, body: JSON.stringify({ me: fr.me, dev: fr.dev, v: 1, tick: { day, slot } }) });
+  } catch {}
+}
 
 // The browser renewed this phone's push address: sign up again and tell the cloud, so nudges keep coming.
 self.addEventListener('pushsubscriptionchange', e => {

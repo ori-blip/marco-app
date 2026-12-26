@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<!-- Privacy and rules of Friends, linked from the rules (friends-ui.js). Works without the app and without scripts.
+     The numbers of days and hours (data-keep) are the ones in KEEP, solo/supabase/functions/solo-friends/rules.ts.
+     Who to write to is CONTACT in src/config.js; put the same here, twice (data-contact), before Friends opens for everybody. -->
+<head>
+  <meta charset="utf-8">
+  <title>Marco: privacy and rules</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#120B11">
+  <meta name="robots" content="noindex">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="base.css">
+  <style>
+    body { max-width: 560px; padding: calc(28px + env(safe-area-inset-top)) 24px calc(56px + env(safe-area-inset-bottom)); font-size: 16px; line-height: 1.5; -webkit-user-select: text; user-select: text }
+    h1, h2 { font-family: Fraunces, Georgia, serif; font-weight: 600; letter-spacing: -.3px; line-height: 1.2 }
+    h1 { margin: 0; font-size: 32px } h2 { margin: 40px 0 10px; font-size: 23px }
+    p, li, td { color: rgba(246,238,243,.85) } p { margin: 10px 0 0 } b, th { color: #F6EEF3; font-weight: 600 }
+    ul { margin: 0; padding: 0; list-style: none } li { position: relative; margin-top: 10px; padding-left: 20px }
+    li::before { content: ''; position: absolute; left: 2px; top: .58em; width: 7px; height: 7px; border-radius: 50%; background: #8E7CF0 }
+    table { width: 100%; border-collapse: collapse } th, td { padding: 11px 0; border-top: 1px solid rgba(246,238,243,.1); text-align: left; vertical-align: top; font-size: 15px } tr:first-child > * { border-top: 0 } td { width: 46%; padding-left: 14px }
+    .box { margin-top: 20px; padding: 16px 20px; border-radius: 22px; background: rgba(246,238,243,.06) } .box p { margin: 0 } .box p + p { margin-top: 8px }
+    .small { font-size: 14px; color: rgba(246,238,243,.75) }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Privacy and rules</h1>
+    <p class="small">For Friends in Marco. December 2026.</p>
+    <div class="box"><p><b>Short:</b> your friend sees your name, the habit you share, when you do it or pause it, your Marco about it, and roughly your time zone. Nothing else.</p><p>Stop any time: the days go at once (on a Monday, once last week is decided), the habit and the score within a month. “Delete me from Friends” also takes your name, your friends and your codes, right away.</p></div>
+
+    <h2>Who sees what</h2>
+    <ul>
+      <li><b>The friend you share a habit with:</b> your name, that habit, how often, the days you did it (as you tick them), when you pause it, how your Marco feels about it, what you play for and who owes what. After two days without you your Marco sleeps there. From the hours your friend can guess roughly where you are.</li>
+      <li><b>Your other friends:</b> your name, and only the habit you share with them.</li>
+      <li><b>Whoever has your invite:</b> your name, the habit and what you play for. It works for one friend, for 7 days.</li>
+      <li><b>The two people who run Marco</b> can technically read names, shared habits, the days and the score. For phones with reminders on, also habit names and times.</li>
+      <li><b>Nobody else.</b> No ads. Nothing is sold.</li>
+    </ul>
+
+    <h2>What Friends keeps</h2>
+    <p>Your name and time zone, the names you had in the last 14 days, who you share a habit with, its name and how often, the days you did it, who won which week, what is at stake and what is owed, claps and pokes, who you blocked, and when you were last here. If you want news, also where to send it.</p>
+    <p>With a desk Marco, Friends also reads from him on which days you ticked something. The habit you share counts. The others only show that you’re around.</p>
+    <p>You tell us that you’re 18 or older. We never ask when you were born.</p>
+    <p>The names of your other habits, your sleep, moods, food, to-dos and chats never go to Friends.</p>
+
+    <h2>How long</h2>
+    <table>
+      <tr><th scope="row">The days you did it</th><td data-keep="days">21 days, or until you stop (on a Monday: until last week is decided)</td></tr>
+      <tr><th scope="row">A shared habit, its weeks and what is owed</th><td data-keep="races">30 days after it ends</td></tr>
+      <tr><th scope="row">Invite codes</th><td data-keep="codes">1 day after they run out</td></tr>
+      <tr><th scope="row">Pokes, claps and other news</th><td data-keep="news">14 days</td></tr>
+      <tr><th scope="row">Reports</th><td data-keep="reports">1 year after we closed them</td></tr>
+      <tr><th scope="row">Reports about someone in danger</th><td data-keep="danger">1 year after we passed them on</td></tr>
+      <tr><th scope="row">Who you blocked</th><td>Until you delete yourself</td></tr>
+      <tr><th scope="row">You, if you stay away</th><td data-keep="people">12 months, then everything goes</td></tr>
+    </table>
+    <p class="small">While we still look at a report, what it is about stays until we’re done. A report keeps the number of the person it is about and the names they had in the last 14 days, the habit, what you play for, the day, and the number of whoever sent it. All of that stays in it, also when one of the two leaves. If we take somebody out, we keep their number and a scrambled key, so that number stays out.</p>
+    <p class="small">To stop misuse we count calls per internet address. We keep a scrambled number for it, never the address, and forget it after about a week.</p>
+
+    <h2>Delete everything</h2>
+    <ul>
+      <li><b>In the app:</b> the gear, Friends, “Delete me from Friends”. Your name, days, friends and codes are deleted right away. Your friends see that you stopped.</li>
+      <li><b>Lost your phone?</b> Put your backup code into Marco on another phone. Tap the Friends sign and “Use it here”, then do the same there.</li>
+      <li><b>No backup either:</b> <span data-contact>ask your friend to pass it on to us.</span> Tell us your Support number, if you kept it. Else your name in Friends, your friend’s name and the habit, so nobody else can delete you. If nobody does anything, it all goes by itself after 12 months.</li>
+    </ul>
+
+    <h2>The rules</h2>
+    <ul>
+      <li>Be 18 or older.</li>
+      <li>Nothing cruel, nothing sexual, also not in a name or a stake.</li>
+      <li>Never for money. Marco doesn’t pay, hold or send anything. What the loser owes is between the two of you.</li>
+      <li>Report what’s wrong: the three dots, then “Stop or report”. We look at it and can take people out. Without the app: <span data-contact>ask your friend to pass it on to us.</span></li>
+      <li>Marco is no doctor. He comes as he is, and Friends can change or end.</li>
+    </ul>
+
+    <h2>The rest of Marco</h2>
+    <ul>
+      <li><b>Your habits</b> live on your phone.</li>
+      <li><b>The backup</b> is locked on your phone before it leaves. Without your code nobody can open it, not even we.</li>
+      <li><b>Reminders</b> need the names and times of your habits in our cloud, so they know what to say.</li>
+      <li><b>The chat</b> sends what you write and what Marco knows about your days to Claude, made by Anthropic, for the answer. We keep no chats.</li>
+      <li><b>Where it runs:</b> the app comes from GitHub, its cloud is Supabase, its lettering is Google Fonts. Like every website, they see your internet address.</li>
+    </ul>
+  </main>
+</body>
+</html>

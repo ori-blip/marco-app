@@ -168,6 +168,12 @@ export function cueLine(h, { kind, t, when }) {
   return first([`${name} ${when}. Two minutes counts.`, `${name} ${when}.`]);
 }
 // The data health alert (spec 5d; build plan step 7): Marco's line + the one fix button. Fixed words, the waiting face.
+// The very first open (hello.js), and the one question after the first tick (home).
+export const HELLO = {
+  hi: 'Hi, I’m Marco', moved: 'I’m in. Your turn', stay: 'Fine. We start here', pick: 'Pick one thing. Just one.',
+  bug: 'Want me to bug you?', bugSub: '<b>Max 3 a day</b> · Stop me in Settings', deal: 'Deal. You asked for it.',
+  blocked: 'Blocked in your phone’s settings', lost: 'Couldn’t reach the cloud',
+};
 export const HEALTH = {
   blind: ['I’m blind on your days.', 'Check in'],
   backup: ['Backup’s stuck.', 'Back up now'],

@@ -403,7 +403,7 @@ export function rungOf(S, h, today) {
         if (at != null) return { step: 2, at: (at + 60) % 1440, from: at };
       }
     } else if (s === 3) { if (!h.ifThen && h.tiny) return { step: 3 };
-    } else return { step: 4 };
+    } else return Object.values(S.fr?.one ?? {}).includes(h.id) ? null : { step: 4 };                      // a habit somebody does with a friend is never paused by a tip
   }
   return null;
 }
@@ -542,5 +542,14 @@ export function tidy(x) {
     for (const f of ['t', 'late', 'no', 'bf', 'po', 'gm']) if (D[f] != null && (typeof D[f] !== 'object' || Array.isArray(D[f]))) delete D[f];   // tap minute, late done, explicit No, logged later
     days[k] = D;
   }
-  x.days = days; tidyLink(x); return x;
+  x.days = days; tidyLink(x); tidyFriends(x); return x;
 }
+// Friends (friends.js): who I am for the server, the letters of the habits I share, which one counts where, which has a break. Broken
+// parts go; without a key nothing stays.
+function tidyFriends(x) {
+  if (x.fr === undefined) return; const fr = x.fr && typeof x.fr === 'object' ? x.fr : {}, pairs = (o, ok) => Object.fromEntries(Object.entries(o && typeof o === 'object' && !Array.isArray(o) ? o : {}).filter(([, v]) => typeof v === 'string' && ok(v)));
+  if (!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(fr.key)) { delete x.fr; return; }
+  const used = new Set(), slots = pairs(fr.slots, v => /^[a-z]$/.test(v) && !used.has(v) && !!used.add(v));
+  x.fr = { key: fr.key, name: typeof fr.name === 'string' ? cutTo(fr.name, 14) : '', ...(fr.ok ? { ok: 1 } : {}), slots, one: pairs(fr.one, v => !!v), ...(fr.rest && typeof fr.rest === 'object' && !Array.isArray(fr.rest) && Object.keys(fr.rest).length ? { rest: Object.fromEntries(Object.keys(fr.rest).slice(0, 20).map(id => [id, 1])) } : {}) };
+}
+const cutTo = (t, n) => t.slice(0, n).replace(/[\uD800-\uDBFF]$/, '');      // never through the middle of an emoji

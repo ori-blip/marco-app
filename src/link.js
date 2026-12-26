@@ -54,13 +54,13 @@ export function stage(S, h, m, today) {
 // The gadget's face (habit_hero): the most overdue habit still open today decides, finished ones don't soften it. All done = 5.
 // A linked phone always shows exactly this one (Ori, 2026-12-23): also after a rough day, after 10 PM and the day after a miss.
 export function face(S, m, today) {
-  const done = h => ticked(S, h, today), due = S.habits.filter(h => { if (!linkedHabit(h)) return false; const why = blocked(S, h, today, today); return !why || (why === 'goal' && done(h)); }), open = due.filter(h => !done(h));
+  const done = h => his(S, h, today), due = S.habits.filter(h => { if (!linkedHabit(h)) return false; const why = blocked(S, h, today, today); return !why || (why === 'goal' && done(h)); }), open = due.filter(h => !done(h));
   return !due.length ? 0 : !open.length ? 5 : Math.max(...open.map(h => stage(S, h, m, today)));
 }
 
 // ---------- the limits of Marco v5 (what Solo offers on a linked habit) ----------
-const ticked = (S, h, d) => !!S.days[keyOf(d)]?.done?.[h.id];
-export const weekBefore = (S, h, d) => { let n = 0; for (let x = monday(d); x < d; x++) n += ticked(S, h, x); return n; };
+const ticked = (S, h, d) => !!S.days[keyOf(d)]?.done?.[h.id], his = (S, h, d) => ticked(S, h, d) && !S.days[keyOf(d)].po?.[h.id];      // his: ticked, and Marco has it too
+export const weekBefore = (S, h, d) => { let n = 0; for (let x = monday(d); x < d; x++) n += his(S, h, x); return n; };
 // Why a tick for day d can't be made: null = fine, else 'paused' | 'rest' | 'goal' | 'week' (weekly goal: only today) | 'old'.
 export function blocked(S, h, d, today) {
   if (!linkedHabit(h)) return null;
@@ -89,7 +89,8 @@ export function drop(S, o) {
   L.out = L.out.filter((x, i) => x.cid !== o.cid && !(h && o.kind === 'put' && i > n && x.uid === o.uid)); if (!h) return;
   if (o.kind === 'done') keepTick(S, h, o.args.day); else if (o.kind === 'put') { h.solo = 1; delete h.mid; delete L.base[o.uid]; L.ord = null; }
 }
-const keepTick = (S, h, k) => { const D = S.days[k]; if (D?.done?.[h.id]) (D.po ??= {})[h.id] = 1; };
+// Phone only: 1 = he refused it, 2 = never sent, more than his plan allows.
+const keepTick = (S, h, k, why = 1) => { const D = S.days[k]; if (D?.done?.[h.id]) (D.po ??= {})[h.id] = why; }, free = (D, id) => { if (!D?.po) return; delete D.po[id]; if (!Object.keys(D.po).length) delete D.po; };
 const busy = (L, uid, f) => L.out.some(o => o.uid === uid && (o.f === f || o.f === 'list'));
 const listBusy = L => L.out.some(o => o.f === 'list' || o.f === 'order');
 const freshUid = S => { for (;;) { const u = Math.floor(Math.random() * 4294967294) + 1; if (!S.habits.some(h => h.mid === u) && !S.link.base[u] && !(S.gone || []).some(g => g.mid === u)) return u; } };
@@ -116,9 +117,10 @@ export function push(S, today) {
     if (!same(w, B.s)) { queue(S, 'edit', { uid: h.mid, ...w }, 'edit'); Object.assign(B.s, w); Object.assign(B.m, w); }
     if (!!h.paused !== B.s.paused) { queue(S, 'pause', { uid: h.mid, on: !!h.paused }, 'pause'); B.s.paused = B.m.paused = !!h.paused; }
     for (const d of [today - 1, today]) {
-      const on = ticked(S, h, d); if (on === !!B.d[d]) continue;
-      const D = S.days[keyOf(d)]; if (!on && D?.po) { delete D.po[h.id]; if (!Object.keys(D.po).length) delete D.po; }
-      queue(S, on ? 'done' : 'undo', { uid: h.mid, day: keyOf(d) }, 'd' + d); B.d[d] = on;
+      const on = ticked(S, h, d), D = S.days[keyOf(d)], why = on ? blocked(S, h, d, today) : null; if (D?.po?.[h.id] === 2 && on && !why) { free(D, h.id); B.d[d] = false; }      // his plan has room for it by now
+      if (on === !!B.d[d]) continue; if (!on) free(D, h.id);
+      B.d[d] = on; if (['goal', 'week', 'rest'].includes(why)) { keepTick(S, h, keyOf(d), 2); continue; }      // it counts for a friend, he would refuse it: it stays on the phone
+      queue(S, on ? 'done' : 'undo', { uid: h.mid, day: keyOf(d) }, 'd' + d);
     }
     for (const d of Object.keys(B.d)) if (+d < today - 1) delete B.d[d];
   }
@@ -202,9 +204,10 @@ export function merge(S, snap, today, onPause) {
     }
     if (!busy(L, r.uid, 'pause') && !busy(L, r.uid, 'all') && !L.out.some(o => o.f === 'all') && !!r.paused !== B.m.paused) { h.paused = !!r.paused; if (!h.paused) delete h.paused; onPause?.(h); B.m.paused = B.s.paused = !!r.paused; touch(); }
     for (const d of [today - 1, today]) {
-      const on = doneOn(r, d); if (busy(L, r.uid, 'd' + d) || on === !!B.d[d]) continue;
-      const k = keyOf(d), D = (S.days[k] ??= { done: {}, skip: [] });
-      if (on) { if (!D.done[h.id]) { D.done[h.id] = 1; (D.gm ??= {})[h.id] = 1; } if (D.no) { delete D.no[h.id]; if (!Object.keys(D.no).length) delete D.no; } if (D.po) { delete D.po[h.id]; if (!Object.keys(D.po).length) delete D.po; } h.startedAt ??= k; }
+      const on = doneOn(r, d), k = keyOf(d); if (on && S.days[k]?.po?.[h.id]) { free(S.days[k], h.id); touch(); }      // ticked on him as well: his, too
+      if (busy(L, r.uid, 'd' + d) || on === !!B.d[d]) continue;
+      const D = (S.days[k] ??= { done: {}, skip: [] });
+      if (on) { if (!D.done[h.id]) { D.done[h.id] = 1; (D.gm ??= {})[h.id] = 1; } if (D.no) { delete D.no[h.id]; if (!Object.keys(D.no).length) delete D.no; } h.startedAt ??= k; }
       else if (D.po?.[h.id]) continue;                     // he tapped it, Marco couldn't take it: it stays
       else { delete D.done[h.id]; for (const f of ['t', 'late', 'bf', 'gm']) if (D[f]) { delete D[f][h.id]; if (!Object.keys(D[f]).length) delete D[f]; } }
       B.d[d] = on; touch();

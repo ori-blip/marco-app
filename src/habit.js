@@ -3,6 +3,7 @@
 // Solo habits: days = bitmask, bit 0 = Sunday (0x7F = every day), goal = N a week (flexible), paused.
 // Left out on purpose: per-habit reminders (Marco's check-ins remind). A deadline comes only from the name ("by 8pm"), see kindOf.
 import { marco, ICONS, ICON_WORDS } from './face.js';
+import { pairFace } from './friends-face.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const pad = n => String(n).padStart(2, '0');
@@ -315,13 +316,14 @@ export function formHtml(h, { chat = false } = {}) {
   </form>`;
 }
 
-// Friends: the Buddy "Coming soon" slides (buddy), unchanged.
+// Friends: Ori's five Buddy slides. Before Friends is on they end in "I want this"; after that they are how it starts and "How it works"
+// (friends-ui.js gives its own buttons in foot). Everything on them is true of the app: qa/ui/solo/friends-look.mjs compares the words.
 const B_GYM = `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#120B11" stroke-width="2.2" stroke-linecap="round"><path d="M6.5 6.5l11 11M21 21l-1-1M3 3l1 1M18 22l4-4M2 6l4-4M3 10l7-7M14 21l7-7"/></svg>`;
 const B_X = `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="rgba(246,238,243,.85)" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>`;
-const bDots = (days, cls, proof = -1) => `<div class="d7">${[0, 1, 2, 3, 4, 5, 6].map(k => `<i class="${days.includes(k) ? cls : ''}">${k === proof ? '<em>📸</em>' : ''}</i>`).join('')}</div>`;
-const bCard = (extra, proof = false) => `<div class="bc"><div class="bc-h"><div class="ic">${B_GYM}</div><div><b>Gym</b><span>3× a week with Sam</span></div></div>
+const bDots = (days, cls) => `<div class="d7">${[0, 1, 2, 3, 4, 5, 6].map(k => `<i class="${days.includes(k) ? cls : ''}"></i>`).join('')}</div>`;
+const bCard = extra => `<div class="bc"><div class="bc-h"><div class="ic">${B_GYM}</div><div><b>Gym</b><span>3 days a week with Sam</span></div></div>
   <div class="row2"><span class="who">You</span>${bDots([0, 2], 'y')}<span class="n">2</span></div>
-  <div class="row2"><span class="who">Sam</span>${bDots([1], 's', proof ? 1 : -1)}<span class="n">1</span></div>
+  <div class="row2"><span class="who">Sam</span>${bDots([1], 's')}<span class="n">1</span></div>
   <div class="days7"><span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span><span>S</span></div>${extra}</div>`;
 const B_CONF = ['#4CC99A', '#F2BE3A', '#C3B1FF', '#F7A04F', '#5AB8F0', '#E064A8'];
 const bConfetti = () => `<div class="cf">${[...Array(24).keys()].map(k => k / 24 * 360).filter(d => !(d > 55 && d < 125) && !(d > 240 && d < 300)).map((d, k) => { const a = d * Math.PI / 180, r = 132 + (k % 3) * 12;
@@ -331,24 +333,24 @@ const slides = () => [
   [`<div class="o-b"><div class="peek">${marco(5, 0, 0)}</div><div class="card">
     <div class="top"><span class="av">${marco(5, 0, 0)}</span>Marco<time>now</time></div>
     <div class="msg"><b>Sam</b> wants to do Gym with you.</div>
-    <div class="habit"><span class="ic">${B_GYM}</span><span><b>Gym</b> · 3× a week</span><span class="join">Join</span></div></div></div>`,
-   'Do it together', 'Invite a friend. <b>No Marco needed.</b>', ''],
-  [bCard(`<div class="chips"><span class="lead">You're ahead · 2–1</span><span class="pf">Sam · 📸 proof</span></div>`, true), 'Side by side', 'One habit, both your weeks.', ''],
-  [`<div class="dev2">${marco(1, 0, 0)}<div class="buddy-dot">S</div><div class="ping"><i></i>Sam checked in</div><div class="vs">You <em>2</em> – 1 Sam</div></div>`,
-   'Marco keeps score', 'Ahead, he\'s smug. Behind, <b>worried</b>.', 'On both your phones'],
-  [bCard(`<div class="stake"><span class="cup">☕</span><div><b>Loser buys coffee</b><span>Agreed by you and Sam</span></div></div><div class="alt">or <b>50 push-ups</b></div>`), 'Play for something', 'Pick a stake. Settle it on Sunday.', ''],
-  [`<div class="dev2">${bConfetti()}${marco(5, 0, 0)}<div class="win">YOU WIN</div><div class="vs">You <em>3</em> – 2 Sam</div></div>`, 'Sunday, a winner', 'Marco calls it. Sam owes you a coffee.', ''],
+    <div class="habit"><span class="ic">${B_GYM}</span><span><b>Gym</b><small>3 days a week</small></span><span class="join">Join</span></div></div></div>`,
+   'Do it together', 'Invite a friend. <b>No gadget needed.</b>', 'No app store, no account. Any phone.'],
+  [bCard(`<div class="chips"><span class="lead">You’re ahead · 2–1</span></div>`), 'Side by side', 'One habit, both your weeks.', 'Just you two. You take each other’s word.'],
+  [`<div class="vs2"><div class="pal me">${pairFace('smug', 3, 2)}<b>You</b></div><div class="sc"><b>2</b><i></i><b>1</b></div><div class="pal him">${pairFace('worried', 3, 1)}<b>Sam</b></div></div>`,
+   'Marco keeps score', 'Ahead, he’s smug. Behind, <b>worried</b>.', 'You see Sam’s Marco. Sam sees yours.'],
+  [bCard(`<div class="stake"><span class="cup">☕</span><div><b>Loser buys coffee</b><span>Agreed by you and Sam</span></div></div><div class="alt">or <b>50 push-ups</b></div>`), 'Play for something', 'Pick a stake. Settle it on Monday.', 'Marco takes no money.'],
+  [`<div class="dev2 off">${bConfetti()}${marco(5, 0, 0)}<div class="win">YOU WIN</div><div class="vs">You <em>3</em> – 2 Sam</div></div>`, 'Monday, a winner', 'Marco calls it. Sam owes you a coffee.', 'More days wins, up to 3. Even? Nobody pays.'],
 ];
 const bSlide = ([art, h, p, cap]) => `<section class="sl"><div class="art">${art}</div><i class="gp2"></i><h2>${h}</h2><p>${p}</p><div class="cap">${cap || '&nbsp;'}</div></section>`;
 export const buddyFoot = at => at < BUDDY_N - 1
   ? `<button type="button" class="go nx" data-act="bnext">Next</button><div class="quiet">&nbsp;</div>`
   : `<button type="button" class="go" data-act="bwant">I want this</button><div class="quiet"><button type="button" class="lnk" data-act="pgback">Maybe later</button></div>`;
-export function buddyHtml(at = 0, got = false) {
+export function buddyHtml(at = 0, got = false, foot = buddyFoot(at)) {
   const head = `<div class="wash" style="--mood:${got ? '#2E6B57' : '#3A3340'};--top:${got ? '#1C2A23' : '#1B1419'}"></div>`;
   if (got) return `${head}<div class="bd"><div class="bd-top"><button type="button" class="ib" data-act="pgback" aria-label="Close">${B_X}</button></div>
     <div class="trk"><section class="sl got"><div class="art"><div class="dev2">${marco(5, 0, 0)}</div></div><i class="gp2"></i><h2>Got it!</h2><p>Marco will tell you when it's ready.</p><div class="cap">&nbsp;</div></section></div>
     <div class="bd-foot"><button type="button" class="go" data-act="pgback">Done</button><div class="quiet">&nbsp;</div></div></div>`;
   return `${head}<div class="bd"><div class="bd-top"><button type="button" class="ib" data-act="pgback" aria-label="Close">${B_X}</button><div class="prog">${slides().map((_, j) => `<i class="${j === at ? 'on' : ''}"></i>`).join('')}</div></div>
     <div class="trk" style="transform:translateX(${-at * 100}%)">${slides().map(bSlide).join('')}</div>
-    <div class="bd-foot">${buddyFoot(at)}</div></div>`;
+    <div class="bd-foot">${foot}</div></div>`;
 }

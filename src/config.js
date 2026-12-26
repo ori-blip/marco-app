@@ -8,8 +8,13 @@ export const CLOUD = {
 export const FN = CLOUD.url ? `${CLOUD.url}/functions/v1/solo-nudges` : '';
 export const FN_BACKUP = CLOUD.url ? `${CLOUD.url}/functions/v1/solo-backup` : '';
 export const FN_CHAT = CLOUD.url ? `${CLOUD.url}/functions/v1/solo-chat` : '';
+export const FN_FRIENDS = CLOUD.url ? `${CLOUD.url}/functions/v1/solo-friends` : '';
+// Friends (src/friends.js). 'off' = nobody sees any of it. 'invite' = it opens on a phone once a friend's code, or the word RACE, is
+// used there. 'all' = everybody; for that CONTACT must be filled in: where people write to about privacy and photos (privacy.html).
+export const FRIENDS = 'invite';
+export const CONTACT = '';
 // Linking a real Marco (solo/PLAN-marco-mode.md). Off = nobody sees any of it and none of it runs. On at the switch (step 5).
 export const LINK = true;
 // This version's number, the same as in sw.js (solo/tools/build.mjs fills both in). A phone with reminders on tells the cloud,
 // so after a publish it can be checked that every phone really has it.
-export const VERSION = '20261225175918';
+export const VERSION = '20261226092056';

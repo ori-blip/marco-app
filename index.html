@@ -3,6 +3,11 @@
 <head>
   <meta charset="utf-8">
   <title>Marco</title>
+  <meta name="description" content="Your habits, with a little pet.">
+  <meta property="og:title" content="Marco">
+  <meta property="og:description" content="Your habits, with a little pet.">
+  <meta property="og:image" content="https://ori-blip.github.io/marco-solo/icons/icon-512.png">
+  <meta property="og:type" content="website">
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
   <meta name="theme-color" content="#120B11">
   <meta name="mobile-web-app-capable" content="yes">
@@ -19,6 +24,10 @@
 </head>
 <body>
   <div id="app"></div><div id="sheet" hidden><div class="sh"></div></div>
+  <script>
+    // A phone from before 2022 without updates can't read the app at all: it says so, instead of a dark screen. (In words it can read.)
+    if (!window.structuredClone || ![].findLastIndex) document.getElementById('app').innerHTML = '<p style="position:fixed;top:0;left:0;right:0;bottom:0;margin:0;padding:40% 32px 0;background:#120B11;color:rgba(255,255,255,.75);font:500 17px/26px sans-serif;text-align:center"><b style="color:#F6EEF3">This phone is too old for Marco.</b><br>Update it, then open me again.</p>';
+  </script>
   <script>
     // Phones that installed Solo before 2026-12-24 (or the old Marco app) swap single files on an update. Cut short, two versions
     // are mixed and home (.V3) never comes: throw those old files away and start whole, or say what's missing. Without such old
