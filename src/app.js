@@ -71,6 +71,8 @@ function newHabit(name, plan = {}) {
   return h;
 }
 let lastRaw = null; try { lastRaw = localStorage.getItem(KEY); } catch {}
+// Asks the phone to keep Marco's storage when it runs low on space (2026-12-27: Ori's phone opened him empty). Only from the home screen, where no browser asks a question.
+if (S.habits.length > 1 && matchMedia('(display-mode: standalone)').matches) navigator.storage?.persist?.().catch(() => {});
 const persist = () => { try { const t = JSON.stringify(S); localStorage.setItem(KEY, t); lastRaw = t; } catch {} };
 // Another open copy of Solo (the icon and a browser tab share one storage) saved since: take its data before touching ours,
 // so an old copy never overwrites newer ticks or to-dos. Into the same object: the chat keeps a pointer to it.
@@ -690,8 +692,8 @@ function home() {
   // Layout (Ori, 2026-12-17): Marco and his line on top, the habits right under them (room for 6),
   // then the next to-do (a small gap below the habits), free space, and the buttons for what Marco asks at the bottom.
   return `<div class="V3 lay-d${S.habits.length > 3 ? ' six' : ''}"><div class="wash" style="--mood:${ORB_DARK[mood()]};--top:#120B11"></div>
-    <div class="top"><h1 class="serif">Marco</h1><a class="ib frd${S.ann && !S.ann.seen ? ' dot' : ''}" data-act="ww" role="button" aria-label="What’s working">${SPARK}</a><a class="ib${F.head() ? ' headf' : ''}${F.dot() ? ' dot' : ''}" data-act="friends" role="button" aria-label="Friends">${F.head() || DUO}</a><a class="ib" data-act="menu" role="button" aria-label="Settings">${GEAR}</a></div>
-    <i class="g0"></i>${face(now?.type === 'friend' && !said ? F.visitorOf(now.f) : '')}
+    <div class="top"><h1 class="serif">Marco</h1><a class="ib frd${S.ann && !S.ann.seen ? ' dot' : ''}" data-act="ww" role="button" aria-label="What’s working">${SPARK}</a><a class="ib${F.head() ? ' headf' : ''}${F.count() ? ' cts' : F.dot() ? ' dot' : ''}" data-act="friends" role="button" aria-label="Friends${F.count() ? `, ${F.count()} new` : ''}">${F.head() || DUO + F.counted()}</a><a class="ib" data-act="menu" role="button" aria-label="Settings">${GEAR}</a></div>
+    <i class="g0"></i>${face((now?.type === 'friend' && !said && F.visitorOf(now.f)) || F.guest(!!now))}
     ${said ? `<h2 class="serif said${saidKind ? ' kind' : ''}">${esc(said)}</h2>` : `<h2 class="serif"${alt.length ? ` data-alt="${esc(JSON.stringify(alt))}"` : ''}${rev ? ' data-rev="1"' : ''}${bd ? ` data-act="bday" data-id="${bd}" role="button" aria-label="Change the bad-day step"` : ''}>${title}</h2>`}<div class="l2${l2}">${sub}${now || l2 || !S.tapped ? '' : checkPill()}</div>
     <div class="lbl"><h3>Habits</h3><a class="ib s" data-act="log" role="button" aria-label="Log anything">${PLUS}</a></div>
     <div class="hab">${tiles}</div><div class="tz n${shown.length}" data-open="${open.length}">${todo}${shown.length < 3 && !ann ? worksCard() : ''}</div>
@@ -1710,7 +1712,17 @@ function fitVis() {
     if (wide() > room) { f = 14; b.style.cssText = `width:${room + 4}px;white-space:normal;margin-left:-4px`; smaller(11, () => b.scrollWidth > b.clientWidth); b.style.width = Math.min(room + 4, wide() + 1) + 'px'; }      // -4: closer to him
     x = Math.min(most, Math.max(x, name + wide() - half));
   }
-  m.style.translate = `${-x}px`; return x;
+  sayVis(m, v, half + x); m.style.translate = `${-x}px`; return x;
+}
+// What he says stands over him: 118 px at most, ends where the cards end, never lies on my ring. No room for it: how many, on his ring.
+function sayVis(m, v, end) {
+  const w = v.querySelector('.wrd'); if (!w) return; v.classList.remove('few'); w.style.cssText = ''; const R = m.offsetWidth * .486, mid = m.offsetWidth / 2, up = v.offsetTop - 7;      // up = where it ends, from my top
+  const free = h => { const far = Math.max(0, mid - up, up - h - mid); return end - (far < R ? Math.sqrt(R * R - far * far) : 0) - 9; };
+  // A word that is too long makes it smaller, then all of it is one row that ends in "…": never a word in two.
+  const t = w.querySelector('i'), wide = () => t.scrollWidth > t.clientWidth, put = () => { for (let i = 0; i < 2; i++) w.style.maxWidth = Math.min(118, free(w.offsetHeight)) + 'px'; }; w.classList.remove('cutl'); put(); for (let f = 14; wide() && f >= 12.5; f -= .5) { w.style.fontSize = f + 'px'; put(); } if (wide()) { w.classList.add('cutl'); put(); } const room = parseFloat(w.style.maxWidth); if (room < 62) return v.classList.add('few');
+  const r = document.createRange(); r.selectNodeContents(w.matches('.pic') ? w : w.firstChild); const z = m.getBoundingClientRect().width / m.offsetWidth || 1, s = getComputedStyle(w); w.style.width = Math.min(room, Math.ceil(r.getBoundingClientRect().width / z) + 1 + parseFloat(s.paddingLeft) + parseFloat(s.paddingRight)) + 'px';      // two rows: no wider than the longer one
+  const W = w.offsetWidth, at = v.offsetLeft + v.offsetWidth / 2 + 14, left = Math.max(mid + end - free(w.offsetHeight), Math.min(mid + end - W, at - W / 2));      // a short word stands over him, not over his name
+  w.style.left = left - v.offsetLeft + 'px'; w.style.setProperty('--at', Math.max(14, Math.min(W - 26, at - left)) + 'px');
 }
 // He comes and goes calmly: from wherever the two stand right now, so another redraw on the way is no jump. The first picture of an open stands at once.
 const VIS = { duration: 420, easing: 'cubic-bezier(.3,.7,.2,1)' }, visNow = () => { const m = app.querySelector('.mw'), v = m?.querySelector('.vis'); return m && { x: -parseFloat(getComputedStyle(m).translate) || 0, v, o: v ? +getComputedStyle(v).opacity : 0 }; };
@@ -1776,14 +1788,16 @@ function fitDu(p, max = 3) {
     const all = [...box.children], more = all.pop(), rows = () => new Set(all.concat(more).filter(b => !b.hidden).map(b => b.offsetTop)).size; all.forEach(b => { b.hidden = false; }); more.hidden = true; if (rows() <= max) return;
     more.hidden = false; for (const b of [...all].reverse()) { if (rows() <= max) break; if (!b.classList.contains('on')) b.hidden = true; }
   });
-  const m = p.querySelector('.du-m'); if (!m) return; m.style.setProperty('--dz', 1); const names = () => { p.querySelectorAll('.du h2').forEach(h => shrink(h, 18)); p.querySelectorAll('.pal b,.wkg > span,.fs span,.du .bc-h b,.du .o-b .habit b,.ping2 b,.du .quiet').forEach(b => shrink(b, 11, -.5)); p.querySelectorAll('.bd-top .ttl').forEach(b => shrink(b, 13));
-    p.querySelectorAll('.fcd small,.hcd small').forEach(b => { b.classList.remove('wr'); shrink(b, 12, -.5); if (over(b, -.5)) { b.style.fontSize = ''; b.classList.add('wr'); } });
+  const m = p.querySelector('.du-m'); if (!m) return; m.style.setProperty('--dz', 1); const names = () => { p.querySelectorAll('.du h2').forEach(h => shrink(h, 18)); p.querySelectorAll('.pal b,.wkg > span,.fs span,.du .bc-h b,.du .o-b .habit b,.ping2 b,.du .quiet').forEach(b => shrink(b, 11, -.5)); p.querySelectorAll('.bd-top .ttl').forEach(b => shrink(b, 13, -.5));
+    p.querySelectorAll('.fcd small:not(.msg),.hcd small').forEach(b => { b.classList.remove('wr'); shrink(b, 12, -.5); if (over(b, -.5)) { b.style.fontSize = ''; b.classList.add('wr'); } });
     p.querySelectorAll('.du p,.du .stake b,.du .o-b .st b,.du .o-b .msg').forEach(b => { b.classList.remove('wr'); shrink(b, b.matches('.msg') ? 15 : 13, -.5); if (over(b, -.5)) { b.style.fontSize = ''; b.classList.add('wr'); } }); }; names();      // the longest name with the longest stake: two rows, never tiny
   const css = getComputedStyle(m), have = m.clientHeight - parseFloat(css.paddingTop) - parseFloat(css.paddingBottom), t = document.createElement('i'); let z = 1;
   t.style.cssText = 'position:absolute;height:100px;zoom:.5'; m.append(t); const own = t.getBoundingClientRect().height > 60; t.remove();      // Apple's engine tells the size of a shrunk box as if it weren't
   for (let i = 0; i < 5; i++) { const all = [...m.children], need = (all.at(-1).getBoundingClientRect().bottom - all[0].getBoundingClientRect().top) * (own ? z : 1); if (need <= have + .5) break; if (max > 2 && p.querySelector('.ch.two')) return fitDu(p, 2); z = Math.max(.6, z * have / need - .004); m.style.setProperty('--dz', z.toFixed(3)); names(); }
 }
-const fitPage = (p = pg) => { if (!p) return; const nm = p.querySelector('.cy h4'); if (nm && nm.scrollWidth > nm.clientWidth) nm.classList.add('l2'); if (p.querySelector('.du')) fitDu(p); if (p.matches('.shp')) { p.querySelectorAll('.sh h3').forEach(h => shrink(h, 14)); p.querySelectorAll('.sh .go,.sh .lt').forEach(b => shrink(b, 12, 28)); p.querySelectorAll('.set b:not(.no)').forEach(b => shrink(b, 13, -.5)); } p.querySelectorAll('.open2 h4').forEach(h => shrink(h, 14)); const n = p.querySelector('#n'); if (n) shrink(n, 18); };
+// A photo fills its box when that costs a fifth of it at most, else it stands there whole.
+const fitShot = e => { const r = +e.style.getPropertyValue('--r'), q = e.offsetWidth / (e.offsetHeight || 1); e.classList.toggle('all', Math.min(r, q) / Math.max(r, q) < .8); };
+const fitPage = (p = pg) => { if (!p) return; const nm = p.querySelector('.cy h4'); if (nm && nm.scrollWidth > nm.clientWidth) nm.classList.add('l2'); if (p.querySelector('.du')) fitDu(p); p.querySelectorAll('.snp').forEach(fitShot); if (p.matches('.shp')) { p.querySelectorAll('.sh h3').forEach(h => shrink(h, 14)); p.querySelectorAll('.sh .go,.sh .lt').forEach(b => shrink(b, 12, 28)); p.querySelectorAll('.set b:not(.no)').forEach(b => shrink(b, 13, -.5)); } p.querySelectorAll('.open2 h4').forEach(h => shrink(h, 14)); const n = p.querySelector('#n'); if (n) shrink(n, 18); };
 // Marco's big line always stays one row: shrink the letters until it fits (never below 18px).
 // The review's lines carry shorter versions in data-alt (a line, or [line, sub] when the shorter line drops the habit's
 // name, so the sub names it). A shorter line near full size beats a long one shrunk hard: first the first version that
@@ -1855,7 +1869,7 @@ setInterval(() => { if (document.hidden) return; upAgain(); if (todayKey() !== r
 // ---------- friends (friends.js): the hands it works with ----------
 F.init({
   get S() { return S; }, update: HANDS.update, save, render, page, top: () => pg, closePage, clear: () => !closing && clear(),
-  today: () => todayKey(), session: () => SES, tz: () => (linked() && S.link.tz) || Intl.DateTimeFormat().resolvedOptions().timeZone, mid: () => !!marcoClock(),
+  today: () => todayKey(), mins: () => mins(), session: () => SES, tz: () => (linked() && S.link.tz) || Intl.DateTimeFormat().resolvedOptions().timeZone, mid: () => !!marcoClock(),
   asked: () => { const q = queue()[0]; return q?.type === 'friend' && !itemUnseen() ? q.f : null; },
   spicy: () => spicy(), cant: (h, k) => !!cant(h, k), mark: (k, h, yes) => { if (yes) markDone(k, h, k !== todayKey()); else unDone(day(k), h.id); }, done: h => { doneHabit(h); S.tapped = true; }, remove: gone, wake: h => { h.paused = false; resumed(h); },
   deskNow: () => (linked() && S.nudge.on ? S.secret : null),                   // what's ticked on his desk Marco counts too: the cloud finds it by this phone's reminders
@@ -1864,7 +1878,7 @@ F.init({
   pushOn: () => !!S.nudge.on, pushOk: N.pushOk, askPush: () => (S.nudge.on ? Promise.resolve(true) : nudge(true, 'ask')), blocked: HELLO.blocked,
 });
 // A tapped push, while the app was open. It comes before the app is in front again: then Friends opens as soon as it is.
-navigator.serviceWorker?.addEventListener?.('message', e => { if (e.data?.open !== 'friends' || !F.on()) return; const go = () => { if (clear()) F.show(); }; if (document.hidden) document.addEventListener('visibilitychange', go, { once: true }); else go(); });
+navigator.serviceWorker?.addEventListener?.('message', e => { if (e.data?.open !== 'friends' || !F.on()) return; const go = () => F.pushed(e.data.pair); if (document.hidden) document.addEventListener('visibilitychange', go, { once: true }); else go(); });
 
 const PAIR = () => LINK && /pair=(\d{6})/.exec(location.hash + location.search)?.[1];
 (async () => {

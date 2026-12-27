@@ -2,15 +2,17 @@
 // it looks like in friends-ui.js, what it says in friends-words.js. app.js gives it its hands in init() and calls the exports.
 //   S.fr (in the saved state, so in the backup): who I am for the server, the letters of the habits I share, which habit counts in
 //     which challenge (one), and which of them has a break (rest).
-//   C (localStorage solo-friends-1, on this phone only): the last answer, what counts per day, what I've already seen.
+//   C (localStorage solo-friends-1, on this phone only): the last answer, what counts per day, what I've already seen, the last messages (friends-chat.js).
 // Only a habit that is shared leaves the phone: its name as it stands in the question to the friend, and as a letter which days it was done.
 // Nothing about the others, not even that they exist. The key (S.fr.key) is never in a link, a log line or an answer.
 // Nothing here may stop the habits: no answer, a wrong answer or a full phone only means "no news".
 import { CLOUD, CONTACT, FN_FRIENDS, FRIENDS } from './config.js';
 import { cut, hkind } from './habit.js';
 import { address, place } from './install.js';
-import { ui, SHEETS, headFace, visitor } from './friends-ui.js';
-import { stop, codeText, pair, week, friend as says, cardLine, starts, perWeek, news as words, stopping, removing, and, invitation, share, sees, err, ERR, offline, UNHEARD, dayName, hour } from './friends-words.js';
+import { ui, SHEETS, headFace, visitor, guest as guestHtml, badge } from './friends-ui.js';
+import * as chat from './friends-chat.js';
+import * as photo from './friends-photo.js';
+import { stop, codeText, pair, week, friend as says, talk as talkTop, dayLine, clock, cardLine, starts, perWeek, news as words, stopping, removing, and, invitation, share, sees, err, ERR, offline, UNHEARD, dayName, startDay, hour } from './friends-words.js';
 import { slotsFor, planOf, marksOf, keepOf, prevOf, scoreOf, weekPlan, countsFor, alike, cleanCode } from './friends-rules.js';
 
 const BOX = 'solo-friends-1', MIN = 60_000, HOUR = 60 * MIN, NO_ANSWER = 15_000, SOON = 8000, LONG = 30_000, MOST = 3, ALL = 9;       // MOST = friends, and habits with one of them; ALL = habits with all of them. SOON = an invite says "No connection" after that, and its call goes on till LONG
@@ -35,14 +37,14 @@ const box = v => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
 function load() {
   let t = null; try { t = localStorage.getItem(BOX); } catch {}
   if (t === raw) return; raw = t; const it = parse(t);
-  C = { ...it, st: isState(it.st) ? readable(it.st) : null, marks: box(it.marks), asked: box(it.asked), cid: box(it.cid), inv: box(it.inv), ans: box(it.ans), read: Array.isArray(it.read) ? it.read : [], bye: box(it.bye), sends: Array.isArray(it.sends) ? it.sends : [] };      // ans = the Sunday I've answered for, per challenge; bye = stopped here, the server hears it later: { challenge: the week its sheet gave away, or 0 }. sends = my invites to be friends: { cid, code, tag, until, nth, sent (not there: nobody has seen it yet, 0: it never left, 1) }
+  C = { ...it, st: isState(it.st) ? readable(it.st) : null, marks: box(it.marks), asked: box(it.asked), cid: box(it.cid), inv: box(it.inv), ans: box(it.ans), read: Array.isArray(it.read) ? it.read : [], bye: box(it.bye), chat: box(it.chat), sends: Array.isArray(it.sends) ? it.sends : [] };      // ans = the Sunday I've answered for, per challenge; bye = stopped here, the server hears it later: { challenge: the week its sheet gave away, or 0 }. sends = my invites to be friends: { cid, code, tag, until, nth, sent (not there: nobody has seen it yet, 0: it never left, 1) }
 }
 // undefined takes a field out. A full phone: it stays in memory, and the next start asks the server again.
 function put(patch) { load(); C = { ...C, ...patch }; try { const t = JSON.stringify(C); localStorage.setItem(BOX, t); raw = t; } catch {} }
 const later = (key, v) => put({ asked: { ...C.asked, [key]: v } }), without = (o, key) => { const { [key]: _, ...rest } = o; return rest; };
 // Everything that belongs to the person on this phone, thrown away. dev = the phone itself.
 function wipe() {
-  const { dev, on, code, nth } = C; C = {}; put({ dev, on, code, nth, st: null, marks: {}, asked: {}, cid: {}, inv: {}, ans: {}, read: [], bye: {}, sends: [], who: ctx.S.fr?.key }); return lockScreen();
+  const { dev, on, code, nth } = C; C = {}; put({ dev, on, code, nth, st: null, marks: {}, asked: {}, cid: {}, inv: {}, ans: {}, read: [], bye: {}, chat: {}, sends: [], who: ctx.S.fr?.key }); return lockScreen();
 }
 function person() { load(); const key = mine().key; if (C.who === key) return; if (C.who == null && !C.st) put({ who: key }); else wipe().catch(oops); }
 // app.js, right before a backup replaces everything on this phone: the old person's things go.
@@ -176,7 +178,7 @@ async function post(body, { keepalive = false, said, wait = NO_ANSWER } = {}) {
   person(); const key = mine().key, nth = Math.max((C.nth || 0) + 1, Date.now()), stop = new AbortController(), t = setTimeout(() => stop.abort(), wait); let a = null;
   put({ nth, dev: C.dev ?? uuid() });
   try { a = await (await fetch(FN_FRIENDS, { method: 'POST', keepalive, signal: stop.signal, headers: { apikey: CLOUD.key, 'Content-Type': 'application/json' }, body: JSON.stringify({ ...(key ? { me: key } : {}), dev: C.dev, v: 1, nth, ...body }) })).json(); } catch {} finally { clearTimeout(t); }
-  const was = lost; lost = !a || typeof a !== 'object'; if (was !== lost && (was || ['pair', 'stop'].includes(cur()?.name))) setTimeout(refresh, 0);      // the page for two says so
+  const was = lost; lost = !a || typeof a !== 'object' || (!a.ok && a.error === undefined); if (was !== lost && (was || ['pair', 'stop', 'talk'].includes(cur()?.name))) setTimeout(refresh, 0); if (was && !lost) setTimeout(chat.retry, 0);      // the page for two says so, and what wasn't sent goes out
   if (lost || mine().key !== key) return { a: {}, word: 'net' };                           // no net, not a real answer, or another person by now
   const word = a.error === undefined ? null : WORDS.has(a.error) ? a.error : 'net', state = !word && isState(a.state);
   try { if (word) refused(word); else if (state) accept(readable(a.state), nth, said); } catch (e) { oops(e); return { a: {}, word: 'net' }; }      // a page must never stay dimmed
@@ -188,8 +190,8 @@ const call = (body, need = 'state', o) => inLine(async () => { const r = await p
 const OUT = { out: 1, head: 'Friends is off.', line: 'You can’t use it any more.', main: ['frdone', 'OK'] };      // taken out of Friends after a report
 function refused(word) {
   if (word === 'moved') { put({ moved: 1 }); lockScreen(); const c = cur(); if (c?.going) return; if (c) swap(c, 'moved'); else refresh(); }      // going = on his way out of Friends: from this phone too
-  if (word === 'who') { ctx.update(state => { const fr = state.fr; if (fr) { delete fr.ok; delete fr.one; delete fr.rest; } }); put({ st: null, sent: undefined, marks: {}, sure: undefined, inv: {}, sends: [], on: 1, out: undefined, moved: undefined }); lockScreen(); const c = cur(); if (c) swap(c, 'lost', { d: { head: 'Friends starts fresh.', line: 'Your habits are all here.', main: ['frdone', 'OK'] } }); else refresh(); }      // the key stays; a new start only by hand. Also for whoever was let back in, or left Friends on his other phone
-  if (word === 'out') { put({ out: 1, st: null, sent: undefined, marks: {}, sure: undefined, ans: {}, inv: {}, sends: [], code: undefined }); lockScreen(); const c = cur(); if (c) swap(c, 'lost', { d: OUT }); else refresh(); }
+  if (word === 'who') { ctx.update(state => { const fr = state.fr; if (fr) { delete fr.ok; delete fr.one; delete fr.rest; } }); put({ st: null, sent: undefined, marks: {}, sure: undefined, inv: {}, chat: {}, sends: [], on: 1, out: undefined, moved: undefined }); lockScreen(); const c = cur(); if (c) swap(c, 'lost', { d: { head: 'Friends starts fresh.', line: 'Your habits are all here.', main: ['frdone', 'OK'] } }); else refresh(); }      // the key stays; a new start only by hand. Also for whoever was let back in, or left Friends on his other phone
+  if (word === 'out') { put({ out: 1, st: null, sent: undefined, marks: {}, sure: undefined, ans: {}, inv: {}, chat: {}, sends: [], code: undefined }); lockScreen(); const c = cur(); if (c) swap(c, 'lost', { d: OUT }); else refresh(); }
   if (word === 'stop') { const was = resting(); put({ rest: Date.now() + HOUR }); if (!was) setTimeout(refresh, 0); }
 }
 // The first answer on this phone (a new one, or Friends comes back to it): days that counted meanwhile come into my own history too. Only
@@ -205,7 +207,7 @@ function accept(st, nth, said) {
   const anew = !C.st || !!C.moved, before = JSON.stringify(C.st), has = new Set(st.news.map(n => n.id)), ids = new Set(st.races.map(r => r.id)), own = o => Object.fromEntries(Object.entries(o).filter(([k]) => ids.has(k)));
   const tags = st.codes && new Set(st.codes.map(it => it.tag)), out = e => (tags && nth > e.nth && !tags.has(e.tag)) || Date.parse(e.until) <= Date.now(), sends = C.sends.filter(e => !out(e));
   const nobody = C.st?.races.some(r => r.state === 'open' && r.people.length < 2 && !ids.has(r.id) && Date.parse(C.inv[r.id]?.until ?? r.until) <= Date.now()) || C.sends.some(e => e.sent && Date.parse(e.until) <= Date.now());      // seven days, and nobody took it
-  put({ st, used: nth, at: Date.now(), day: today(), rest: undefined, moved: undefined, out: undefined, ...(nobody ? { nobody: 1 } : {}), ...(said ? { sent: said, sure: [parse(said).sure, C.sure].filter(Boolean).sort().at(-1) } : {}), read: C.read.filter(id => has.has(id)), sends, inv: own(C.inv), ans: own(C.ans), bye: own(C.bye),
+  put({ st, used: nth, at: Date.now(), day: today(), rest: undefined, moved: undefined, out: undefined, ...(nobody ? { nobody: 1 } : {}), ...(said ? { sent: said, sure: [parse(said).sure, C.sure].filter(Boolean).sort().at(-1) } : {}), read: C.read.filter(id => has.has(id)), sends, chat: Object.fromEntries(Object.entries(C.chat ?? {}).filter(([id]) => st.friends.some(f => f.id === id))), inv: own(C.inv), ans: own(C.ans), bye: own(C.bye),
     asked: Object.fromEntries(Object.entries(C.asked).filter(([k]) => !k.includes(':') || ids.has(k.split(':')[1]))) });
   ctx.update(state => { const fr = state.fr; if (!fr) return; fr.ok = 1; if (st.me.name) fr.name = st.me.name; if (anew) learn(st.races); keep(); });
   if (st.can.invites !== false && shutDay !== utc()) shutCode = '';                         // it answers again: the invitation comes first again
@@ -265,14 +267,14 @@ export function sync() {
 function leave() { clearTimeout(timer); timer = 0; if (!auto() || !plays() || !unsent()) return; const [body, o] = telling(); post(body, { ...o, keepalive: true }).then(told).catch(oops); }
 // Ask what's new: on start, on return, when a page opens. now = a tap needs it.
 export function pull(now = false) {
-  if (!ctx || document.hidden) return; stale(); if (!(now ? may() : auto())) return; const ago = t => Math.abs(Date.now() - (t || 0));
+  if (!ctx || document.hidden) return; stale(); chat.retry(); chat.back(); if (!(now ? may() : auto())) return; const ago = t => Math.abs(Date.now() - (t || 0));
   if (!now && ago(C.at) < MIN) return void sync(); if (!now && ago(tried) < MIN / 3) return;
-  send().catch(oops);
+  const first = chat.heard(); if (first) first.then(send).catch(oops); else send().catch(oops);
 }
 // While a Friends page is open: every minute for 5 minutes after a tap, then every 5 minutes for an hour.
 let tapped = 0, beat = 0;
 function watch() {
-  clearInterval(beat); beat = setInterval(() => { if (!cur()) { clearInterval(beat); return; } if (!document.hidden) stale(); const idle = Date.now() - tapped, ago = Date.now() - Math.max(C.at || 0, tried) + 5e3; if (!document.hidden && auto() && ago > (idle < 5 * MIN + 5e3 ? MIN : 5 * MIN) && idle < HOUR + 5 * MIN) send().catch(oops); }, MIN);
+  clearInterval(beat); beat = setInterval(() => { if (!cur()) { clearInterval(beat); return; } if (!document.hidden) stale(); const idle = Date.now() - tapped, ago = Date.now() - Math.max(C.at || 0, tried) + 5e3; if (!document.hidden && auto() && ago > (idle < 5 * MIN + 5e3 && cur().name !== 'talk' ? MIN : 5 * MIN) && idle < HOUR + 5 * MIN) send().catch(oops); }, MIN);
 }
 
 // Somebody waits for an answer in front of the open page: a light question every 5 seconds for 2 minutes, then every 30 for 20. Only when
@@ -280,6 +282,7 @@ function watch() {
 let ears = 0, since = 0, glanced;
 const hopes = c => !!c && (c.name === 'friends' ? !!c.d.id : c.name === 'list' ? invites().length > 0 : c.name === 'friend' && !!person1(c.f)?.races.some(r => r.state === 'open' && !r.declined));
 function hear(anew) {
+  if (cur()?.name === 'talk') return chat.listen(anew);
   if (anew) { since = Date.now(); glanced = undefined; clearTimeout(ears); ears = 0; } if (ears || document.hidden || !auto() || !hopes(cur())) return; const run = Date.now() - since; if (run > 20 * MIN) return;
   ears = setTimeout(async () => { try { if (!document.hidden && hopes(cur()) && auto()) { const { a, word } = await post({ glance: 1 }); if (word === 'limit') return; if (!word && a.v !== glanced) { glanced = a.v; await send(); } } } catch (e) { oops(e); } finally { ears = 0; } hear(); }, anew ? 400 : run < 2 * MIN ? 5000 : 30_000);
 }
@@ -304,30 +307,33 @@ function html(c) { c.day = today(); try { const v = view(c); c.said = price(v); 
 // bottom row takes no taps. The same on a page or a sheet that has just come up, and on what a closed one leaves behind, home too.
 const doing = c => c.el.querySelector('.bd-foot .go')?.dataset.act ?? '';
 function hush(c, ms) { const el = c.el; clearTimeout(el.hushed); el.classList.add('hush'); el.hushed = setTimeout(() => el.classList.remove('hush'), ms); }
-const QUICK = new Set(['invite', 'friends', 'asked']), headline = c => c.el.querySelector('.du h2')?.textContent;      // on these the buttons say something new because of the tap itself: 300 ms is enough
+const QUICK = new Set(['invite', 'friends', 'asked', 'talk', 'check', 'photo']), headline = c => c.el.querySelector('.du h2')?.textContent;      // on these the buttons say something new because of the tap itself: 300 ms is enough
 function draw(c) {
-  if (!c || c !== cur()) return; const was = doing(c), t = headline(c), glow = c.el.querySelector('.wash'); ctx.page(html(c), '', false); c.fresh = null; if (doing(c) !== was) hush(c, QUICK.has(c.name) ? 300 : 900);
+  if (!c || c !== cur()) return; if (c.name === 'talk' && c.el.querySelector('.tk')) { let v; try { v = view(c); } catch (e) { return oops(e); } if (!v.gone) { c.day = today(); return chat.paint(c, v); } }
+  const was = doing(c), t = headline(c), glow = c.el.querySelector('.wash'); ctx.page(html(c), '', false); c.fresh = null; if (doing(c) !== was) hush(c, QUICK.has(c.name) ? 300 : 900);
   if (t != null && headline(c) !== t) { c.el.classList.add('chg'); setTimeout(() => c.el?.classList.remove('chg'), 200); }      // new words fade in, and so does the glow behind them
   const now = c.el.querySelector('.wash'); if (glow && now && glow.getAttribute('style') !== now.getAttribute('style')) { now.before(glow); now.classList.add('glow'); setTimeout(() => glow.remove(), 400); }
-  hear();
+  if (c.name === 'talk' && c.el.querySelector('.tk')) { chat.dress(c); return draw(c); } hear();
 }
 // A page left open over midnight still shows yesterday. Answers whether it did.
 function stale() { const c = cur(); if (!c?.day || c.day === today() || typing(c)) return false; c.undo = c.fresh = null; refresh(); return true; }
 function open(name, o = {}) {
-  const c = { ...o, name, d: o.d ?? {} }, was = document.activeElement; was?.blur?.(); ctx.page(html(c), SHEETS.has(name) ? 'pg shp' : o.now ? 'pg now' : 'pg'); c.el = ctx.top(); c.el.classList.add('up'); setTimeout(() => c.el.classList.remove('up'), 300); pages.push(c); hush(c, QUICK.has(name) ? 300 : 450); watch(); hear(true); if (['name', 'own', 'paste'].includes(name)) c.el.querySelector('input')?.focus(); return c;
+  const c = { ...o, name, d: o.d ?? {} }, was = document.activeElement; was?.blur?.(); ctx.page(html(c), SHEETS.has(name) ? 'pg shp' : name === 'talk' ? 'pg now tkp' : o.now ? 'pg now' : 'pg'); c.el = ctx.top(); c.el.classList.add('up'); setTimeout(() => c.el.classList.remove('up'), 300); pages.push(c); hush(c, QUICK.has(name) ? 300 : 450); watch(); hear(true); if (['name', 'own', 'paste'].includes(name)) c.el.querySelector('input')?.focus(); if (name === 'talk' && c.el.querySelector('.tk')) { chat.dress(c); draw(c); } return c;
 }
 // The same layer shows another page.
-function swap(c, name, o = {}) { const i = pages.indexOf(c); if (i < 0) return null; const it = { ...o, name, d: o.d ?? {}, el: c.el }; pages[i] = it; it.el.classList.toggle('shp', SHEETS.has(name)); if (it === cur()) draw(it); else it.el.innerHTML = html(it); return it; }
+function swap(c, name, o = {}) { const i = pages.indexOf(c); if (i < 0) return null; const it = { ...o, name, d: o.d ?? {}, el: c.el }; pages[i] = it; it.el.classList.toggle('shp', SHEETS.has(name)); it.el.classList.toggle('tkp', name === 'talk'); if (it === cur()) draw(it); else it.el.innerHTML = html(it); return it; }
 // Something new came in: the page on top, or home. Not under somebody's fingers (typing), nor while a finger is down: what it is on
 // would be gone before it counts as a tap.
-let finger = 0, waits = false;
+let finger = 0, waits = false, touched = 0;                // touched = the last time a finger was on the screen
 const pressed = () => finger > 0 && Math.abs(Date.now() - finger) < 1e4;
-const lifted = () => setTimeout(() => { finger = 0; if (waits) refresh(); }, 80);            // the tap itself comes right after the finger
+const lifted = () => setTimeout(() => { finger = 0; touched = Date.now(); if (waits) refresh(); }, 80);            // the tap itself comes right after the finger
 const fingerUp = async () => { while (pressed()) await new Promise(ok => setTimeout(ok, 40)); };      // the same for the answer to a tap: he may be closing that sheet right now
-function refresh() { if (pressed()) { waits = true; return; } waits = false; const c = cur(); if (c) { if (typing(c)) return; if (c.name === 'pair' && called(c.race)) return void showWeek(c); if (c.name === 'friends' && arrived(c)) return; if (c.name === 'habit' && wasSent(c)) return; readHere(c); draw(c); } else if (ctx.clear()) ctx.render(); }
+// The week of a friend with whom nothing is left (just stopped, or taken back): the messages under it say the same, so it goes.
+function bare(c) { const p = c.name === 'friend' && !c.status && chatOn() && under(c)?.name === 'talk' && person1(c.f); if (!p || p.ex || shown(p).length) return false; if (!c.bare) { c.bare = true; ctx.closePage(); } return true; }
+function refresh() { if (pressed()) { waits = true; return; } waits = false; const c = cur(); if (c) { if (typing(c)) return; if (c.name === 'talk' && C.st && !chatOn()) return void swap(c, 'friend', { f: c.f }); if (c.name === 'pair' && called(c.race)) return void showWeek(c); if (bare(c)) return; if (c.name === 'friends' && arrived(c)) return; if (c.name === 'habit' && wasSent(c)) return; readHere(c); draw(c); } else if (ctx.clear()) ctx.render(); }
 // What comes in while their page is open is read right there, so home needn't say it again.
 function readHere(c) {
-  if (document.hidden || !['friend', 'pair'].includes(c.name)) return; const ids = c.race ? [c.race] : person1(c.f)?.races.map(r => r.id) ?? [], fresh = unread().filter(n => ids.includes(n.race) && ['joined', 'did', 'cheer'].includes(n.kind));
+  if (document.hidden || !['friend', 'pair', 'talk'].includes(c.name)) return; const ids = c.race ? [c.race] : person1(c.f)?.races.map(r => r.id) ?? [], fresh = unread().filter(n => ids.includes(n.race) && ['joined', 'did', 'cheer'].includes(n.kind));
   if (!fresh.length) return; c.joined = fresh.find(n => n.kind === 'joined')?.race ?? c.joined; seen(n => fresh.includes(n));
 }
 // One step back, then go: a sheet is gone before the next one comes.
@@ -342,8 +348,8 @@ function after(go) {
 // After a step back what lies on top now shows the newest, and home as well.
 let resume = null;                                         // Add a habit was opened while asking a friend: saving it closes everything, then those two pages stand there again, with it chosen
 function settled() {
-  if (leaving) return; const had = pages.length > 0, c = cur(); if (c) { resume = null; hush(c, 900); return void refresh(); } if (!had || !ctx.clear()) return;
-  const r = resume; resume = null; if (r && habits().length > r.had) { const f = habits().at(-1), fits = fitting(person1(r.f)).includes(f), d = fits ? { ...r.d, habit: f.id, goal: weekPlan(f) } : r.d; if (r.f) open('friend', { f: r.f, now: 1 }); return void open('habit', { f: r.f, now: 1, d, status: fits ? '' : plain(f) ? ERR.twice : 'Only habits you do can be shared.' }); } hush({ el: document.getElementById('app') }, 700); ctx.render(); if (ctx.isNew()) ctx.hello();
+  if (leaving) return; const had = pages.length > 0, c = cur(); if (c) { resume = null; hush(c, c.name === 'talk' ? 300 : 900); return void refresh(); } if (!had || !ctx.clear()) return;
+  const r = resume; resume = null; if (r && habits().length > r.had) { const f = habits().at(-1), fits = fitting(person1(r.f)).includes(f), d = fits ? { ...r.d, habit: f.id, goal: weekPlan(f) } : r.d; if (r.f) open(chatOn() ? 'talk' : 'friend', { f: r.f, now: 1 }); return void open('habit', { f: r.f, now: 1, d, status: fits ? '' : plain(f) ? ERR.twice : 'Only habits you do can be shared.' }); } hush({ el: document.getElementById('app') }, 700); ctx.render(); if (ctx.isNew()) ctx.hello();
 }
 
 // A week without a page of its own (away, a break) is no news: somebody who comes back after three weeks reads how it stands, not an old result.
@@ -368,9 +374,16 @@ function view(c) {
     }
     case 'invite': return { ...v, name: d.by ?? '', ...INVITE[d.at]?.(d) };
     case 'list': {
-      const all = people().map(it => { const ms = shown(it).map(rich), w = says(it.name, ms, { ask: it.asks[0], joined: joinedIn(it, ms) }); return { id: it.id, name: it.name, f: faces(ms).him, say: it.ex ? cardLine(ms[0], it.name)?.[0] ?? '' : w.say, fresh: w.fresh, ask: !!it.asks.length, ...board(ms, it.name) }; });
-      return { ...v, list: [...all.sort((a, b) => b.ask - a.ask || b.fresh - a.fresh), ...invites().map(it => ({ id: it.id, name: it.sent ? 'Invite sent' : 'Invite ready', say: works(it.till).replace(/^Works (.)|\.$/g, (_, l) => l?.toUpperCase() ?? ''), wait: it.sent ? 'Resend' : 'Send' }))], main: inviting() && roomToInvite() ? ['frinvite', 'Invite a friend'] : null, links: full() ? [['', ERR.friends]] : [['frpaste', 'Paste invite']] };
+      const all = people().map(it => { const ms = shown(it).map(rich), w = says(it.name, ms, { ask: it.asks[0], joined: joinedIn(it, ms) }); return { id: it.id, name: it.name, f: faces(ms).him, say: it.ex ? cardLine(ms[0], it.name)?.[0] ?? '' : w.say, fresh: w.fresh, ask: !!it.asks.length, ...board(ms, it.name), ...wrote(it.id) }; });
+      return { ...v, list: [...all.sort((a, b) => b.ask - a.ask || !!b.n - !!a.n || b.fresh - a.fresh), ...invites().map(it => ({ id: it.id, name: it.sent ? 'Invite sent' : 'Invite ready', say: works(it.till).replace(/^Works (.)|\.$/g, (_, l) => l?.toUpperCase() ?? ''), wait: it.sent ? 'Resend' : 'Send' }))], main: inviting() && roomToInvite() ? ['frinvite', 'Invite a friend'] : null, links: full() ? [['', ERR.friends]] : [['frpaste', 'Paste invite']] };
     }
+    case 'talk': {
+      const ms = shown(p).map(rich), ids = new Set(p.races.map(q => q.id)), fresh = k => unread().find(n => n.kind === k && ids.has(n.race)), off = fresh('off'), b = board(ms, p.name);
+      return { ...v, status: v.status || (lost ? 'No connection.' : chat.stuck(p.id)), name: p.name, photos: photosOn(), f: faces(ms), board: b.board, ...talkTop(p.name, ms, b.board, b.d, { ask: p.asks[0], poke: !!fresh('poke'), off: off && raceOf(off.race)?.habit.name }) };
+    }
+    case 'msg': { const it = chat.find(c.f, d.id), at = it && new Date(it.at); return { ...v, name: p.name, me: d.me, out: it?.out, text: it?.text, pic: !!it && it.text == null, ...(it ? { when: `${dayLine(at.toLocaleDateString('en-CA'), new Date().toLocaleDateString('en-CA'))}, ${clock(it.at)}` } : { when: ERR.gone, none: true }) }; }
+    case 'photo': { const it = chat.large(c.f, d.id); return it ? { ...v, ...it, name: p.name, status: v.status || (it.no === 'net' ? 'No connection.' : it.no ? err(it.no) : '') } : { gone: true, head: 'This photo is gone.', line: 'Photos stay 7 days.', main: ['frback', 'OK'] }; }
+    case 'check': { const all = shotFor(p), on = all.some(q => q.id === d.at) ? d.at : ''; return { ...v, ...d.pic, name: p.name, from: d.from, for: [...all.map(q => ({ id: q.id, name: q.habit.name, on: q.id === on })), { id: '', name: 'Just a photo', on: !on }] }; }
     case 'friend': {
       const ms = shown(p).map(rich), w = says(p.name, ms, { ask: p.asks[0], joined: ms.find(q => q.id === c.joined) }), cards = ms.map(q => { const l = cardLine(q, p.name), s = score(q); return { id: q.id, name: q.habit, act: q.kind === 'open' ? 'fraskit' : 'frhabit', done: q.done, k: q.k, me: q.me.n, him: q.him.n, score: s, rows: s ? [q.me.days, q.him.days] : null, line: l?.[0] ?? '', fresh: !!l?.[1] }; });
       return { ...v, status: v.status || (lost ? 'No connection.' : ''), ...w, name: p.name, f: w.glad ? { me: 'proud', him: 'proud' } : faces(ms), cards, plus: cards.length > 0 && roomWith(p), main: !cards.length && !p.asks.length ? ['fradd', 'Pick a habit'] : null };
@@ -387,6 +400,7 @@ function view(c) {
     case 'waits': { const it = invites().find(w => w.id === d.id); return { ...v, till: it?.e && invites().filter(w => w.e).length > 1 ? 'Cancel ends your other one too.' : works(it?.till) }; }
     case 'askit': return { ...v, pal: name, habit: m.habit, no: m.declined };
     case 'counts': return { pal: d.pal, some: others(), habit: d.habit, list: d.all.map(it => ({ ...it, at: it.key, on: it.key === d.at })) };
+    case 'starts': { const all = mondays(d.it); return { list: all.map(day => ({ day, name: mondayName(day), on: day === (all.includes(d.start) ? d.start : all[0]) })) }; }
     case 'pair': {
       const A = r.people.find(p => p.me), B = r.people.find(p => !p.me), f = habitOf(r), y = addDays(today(), -1), at = (p, o) => (p?.cheers ?? []).filter(it => it.n === o?.n).map(it => gap(m.from, it.day));
       const fix = m.kind === 'off' || !f || m.me.out ? [] : [y, today()].filter(day => day >= m.from && gap(m.from, day) < 7 && (m.kind !== 'warm' || day === today()) && (ctx.S.days[day]?.done?.[f.id] || !ctx.cant(f, day))).map(day => gap(m.from, day));
@@ -406,9 +420,25 @@ function view(c) {
   }
   return v;
 }
+// What a photo can be for: what the two of us have running. Chosen at first: what I ticked within the last hour, else the only one still open today.
+const shotFor = p => p.races.filter(r => r.state === 'on' && !r.asked && them(r)?.state !== 'left' && habitOf(r) && !habitOf(r).paused);
+function firstFor(p) {
+  const D = ctx.S.days[today()], all = shotFor(p).map(r => ({ id: r.id, f: habitOf(r) })), ago = it => ctx.mins() - (D?.t?.[it.f.id] ?? -1e4), now = all.filter(it => D?.done?.[it.f.id] && ago(it) >= 0 && ago(it) <= 60).sort((a, b) => ago(a) - ago(b))[0];
+  const open = all.filter(it => !D?.done?.[it.f.id] && !ctx.cant(it.f, today())); return now?.id ?? (open.length === 1 ? open[0].id : '');
+}
+const photosOn = () => chatOn() && C.st?.can.photos === true;
+// From the camera or my photos: the sheet becomes the page to check it, and that page shows another one.
+async function shoot(from) {
+  const was = cur(); if (!was || !['snap', 'check'].includes(was.name)) return;
+  photo.pick(from, async file => {
+    const c = pages.includes(was) ? was : null; if (!c?.el.isConnected || c !== pages.at(-1)) return; c.busy = true; c.status = ''; draw(c); let it = null; try { it = await photo.small(file); } catch (e) { oops(e); }
+    c.busy = false; if (!pages.includes(c) || !c.el.isConnected) return; if (!it) { c.status = 'That photo didn’t work.'; return draw(c); }
+    if (c.name === 'check') { URL.revokeObjectURL(c.d.pic.src); Object.assign(c.d, { pic: it, from }); return draw(c); } const p = person1(c.f); swap(c, 'check', { f: c.f, d: { pic: it, from, re: c.d.re, at: !p ? '' : c.d.re ? c.d.at : firstFor(p) } });
+  });
+}
 // A friend's card: what stands between us, habit by habit, and who leads (in more habits). Before the first Monday there is no score yet.
-const board = (ms, name) => { const on = ms.filter(q => ['on', 'warm', 'wait'].includes(q.kind)), list = on.map(q => { const s = score(q); return { name: q.habit, me: q.me.n, him: q.him.n, score: s, line: s ? '' : cardLine(q, name)?.[0] ?? '', warm: q.kind === 'warm' }; }), up = list.filter(h => h.score), d = up.reduce((n, h) => n + Math.sign(h.me - h.him), 0);
-  return { board: list, lead: !up.length || name.length > 10 ? '' : d > 0 ? 'You lead' : d < 0 ? (name.length > 8 ? 'They lead' : `${name} leads`) : 'Tied' }; };
+const board = (ms, name) => { const on = ms.filter(q => ['on', 'warm', 'wait'].includes(q.kind)), list = on.map(q => { const s = score(q); return { name: q.habit, me: q.me.n, him: q.him.n, score: s, line: s ? '' : cardLine(q, name)?.[0] ?? '', warm: q.kind === 'warm', on: q.on, won: !!q.week || q.kind === 'wait', no: q.kind === 'warm' ? q.on : q.week || q.kind === 'wait' ? 'Who won?' : q.paused || q.rest ? 'Break' : 'No score' }; }), up = list.filter(h => h.score), d = up.reduce((n, h) => n + Math.sign(h.me - h.him), 0);
+  return { board: list, d, lead: !up.length || name.length > 10 ? '' : d > 0 ? 'You lead' : d < 0 ? (name.length > 8 ? 'They lead' : `${name} leads`) : 'Tied' }; };
 const score = m => (m.kind === 'on' && m.counts && !m.week ? `${m.me.n} – ${m.him.n}` : ''), playing = p => p.races.filter(r => r.state === 'on'), mineIn = p => [...new Set(playing(p).map(habitOf).filter(Boolean))], joinedIn = (p, ms) => ms.find(m => unread().some(n => n.kind === 'joined' && n.race === m.id));
 const givesIn = ms => and([...new Set(ms.map(m => m.gives).filter(Boolean))]);           // what blocking them gives up, all habits together
 const newsOn = id => !!C.st?.me.push && !!C.st.can.push && ctx.pushOn() && !friends().find(f => f.id === id)?.muted;
@@ -428,9 +458,15 @@ const INVITE = {
 function askedView(c, v, r) {
   const d = c.d; if (r && !r.asked && runs(r)) d.in ??= r.id; if (d.in) { const it = raceOf(d.in); return { ...v, in: true, name: d.by, title: 'You’re in.', line: it ? starts(look(it)) : '', main: ['frin', 'Done'] }; }
   const it = r ?? d.peek?.race; if (!it || d.over) return { ...v, over: true, title: d.peek ? 'This invite is over.' : `${d.by} took it back.`, line: d.peek ? 'Ask for a new one.' : 'Your habits stay as they are.', main: ['frback', 'OK'] };
-  const anew = ctx.isNew(), all = choices(it.habit, r && person1(them(r)?.friend)), pick = all.find(it => it.key === d.at) ?? null, none = !anew && !all.length, now = d.peek ? it.start <= today() : dayName(today()) === 'Monday'; if (r) d.by = nameIn(r); d.all = all;
-  return { ...v, name: d.by, prize: it.prize, skip: d.skip, title: `${it.habit.name} with ${d.by}?`, none, line: none ? 'Your list is full. Take one off first.' : `${d.by} asked you.`, goal: it.habit.goal, start: now ? 'Today' : 'Monday', counts: anew || none ? null : pick ? { name: pick.name, add: pick.add } : { full: true }, main: none ? ['frback', 'OK'] : ['frjoin', anew || pick ? 'I’m in' : 'Choose a habit'], links: [['frno', d.peek ? 'No thanks' : 'Not now']] };
+  const anew = ctx.isNew(), all = choices(it.habit, r && person1(them(r)?.friend)), pick = all.find(it => it.key === d.at) ?? null, none = !anew && !all.length; if (r) d.by = nameIn(r); d.all = all;
+  return { ...v, name: d.by, prize: it.prize, skip: d.skip, title: `${it.habit.name} with ${d.by}?`, none, line: none ? 'Your list is full. Take one off first.' : `${d.by} asked you.`, goal: it.habit.goal, start: mondayName(mondays(it).includes(d.start) ? d.start : mondays(it)[0]), counts: anew || none ? null : pick ? { name: pick.name, add: pick.add } : { full: true }, main: none ? ['frback', 'OK'] : ['frjoin', anew || pick ? 'I’m in' : 'Choose a habit'], links: [['frno', d.peek ? 'No thanks' : 'Not now']] };
 }
+
+// The Mondays I can pick with my yes: the first one possible (today, when it is one) and the four after it. The first is what happens without picking, so it is never sent.
+// The clock of whoever asked counts (it.first; it.start of an invite says the same), and never one that is over here. The first one is only sent when it isn't
+// today: where the other one lives last Monday may not be over yet, and I'd get that one.
+function mondays(it) { const first = it.asked ? it.first ?? today() : it.start; let day = first > today() ? first : today(); while (dayName(day) !== 'Monday') day = addDays(day, 1); return [0, 7, 14, 21, 28].map(n => addDays(day, n)); }
+const mondayName = day => (day <= today() ? 'Today' : startDay(day, today())), chosen = (d, it) => { const all = mondays(it), day = all.includes(d.start) ? d.start : all[0]; return day > today() ? { start: day } : {}; };
 
 // ---------- asking the server for something, from a page ----------
 // The page's button is dimmed while it is on its way; the answer stands in its quiet line. Answers null when it didn't work.
@@ -449,6 +485,15 @@ const nameSheet = (go, button) => open('name', { d: { name: mine().name ?? '', b
 // A poke that home hadn't said yet stands here: whoever opens the page has heard of it.
 function goPair(id, status = '') { const r = raceOf(id), poke = r?.state === 'on' && unread().some(n => n.kind === 'poke' && n.race === id); status ||= poke ? `${nameIn(r)} poked you.` : ''; put({ last: id }); seen(n => n.race === id && ['joined', 'poke', 'did', 'cheer', ...(called(id) ? [] : ['off'])].includes(n.kind)); const c = open('pair', { race: id, status }); if (called(id)) return showWeek(c); seen(n => n.kind === 'off' && kin(id).includes(n.race)); readOver(id); return c; }
 // A friend's page. What is new there stands on it, so it has been told; who won waits on its card. c = the page that becomes it.
+// What they wrote last and I haven't read, for their card: instead of who leads.
+const wrote = id => { const f = chatOn() && friends().find(it => it.id === id), n = f ? chat.unread(f) : 0; return n ? { n, say: textOf(f.last) || 'New message' } : {}; }, textOf = m => (!m || m.me ? '' : m.text ?? (m.photo ? `Photo${m.habit ? `: ${m.habit}` : ''}` : ''));
+// Messages can be switched off on the server, and one from before them knows none: then a friend's page is the week, as it was.
+const chatOn = () => C.st?.can.chat === true;
+// Where a friend opens: the messages with the scores. The week (goFriend) is one tap on their name away.
+function goTalk(id, c, status = '') {
+  const p = person1(id); if (!p || p.ex || !chatOn()) return goFriend(id, c, status);
+  seen(n => (befriended(n) && n.friend === id)); return c ? swap(c, 'talk', { f: id, status }) : open('talk', { f: id, status });
+}
 function goFriend(id, c, status = '') {
   const p = person1(id); if (!p) return null; if (p.ex) return goPair(p.ex.id, status); const ids = new Set(p.races.map(r => r.id)), poke = unread().find(n => n.kind === 'poke' && ids.has(n.race)), joined = unread().find(n => n.kind === 'joined' && ids.has(n.race))?.race;
   status ||= poke ? `${p.name} poked you: ${raceOf(poke.race).habit.name}.` : ''; seen(n => (befriended(n) && n.friend === id) || (ids.has(n.race) && ['joined', 'poke', 'did', 'cheer', 'off'].includes(n.kind))); return c ? swap(c, 'friend', { f: id, joined, status }) : open('friend', { f: id, joined, status });
@@ -466,27 +511,30 @@ function wasSent(c) {
 const NOBODY = 'Nobody took your invite.';
 function showWeek(c) { const id = c.race; seen(n => n.kind === 'week' && n.race === id); return swap(c, 'week', { race: id }); }
 // The sign on home, or a tapped push.
-export function show() {
+export function show(pair) {
   if (!ctx) return; if (!codes()) return void open('friends');      // switched off for everybody: the page says so, nothing is sent
-  tapped = Date.now(); person(); if (C.moved) return void open('moved'); if (C.out) { open('lost', { d: OUT }); return pull(true); } if (C.code && !full() && !((lost || shutCode === C.code || !inviting()) && people().length)) return void visit();
+  tapped = Date.now(); person(); if (C.moved) return void open('moved'); if (C.out) { open('lost', { d: OUT }); return pull(true); } if (pair && chatOn() && friends().some(f => f.id === pair)) { goTalk(pair); return void pull(); } if (C.code && !full() && !((lost || shutCode === C.code || !inviting()) && people().length)) return void visit();
   const all = people(), out = invites(), status = C.nobody ? NOBODY : ''; if (status) put({ nobody: undefined });
-  if (!all.length) open('friends', { d: { id: out[0]?.id }, status }); else if (all.length === 1 && !out.length) goFriend(all[0].id, null, status); else open('list', { status });
+  if (!all.length) open('friends', { d: { id: out[0]?.id }, status }); else if (all.length === 1 && !out.length) goTalk(all[0].id, null, status); else open('list', { status });
   spare().catch(oops); pull();
 }
+// A tapped push while the app is open: their chat, also over another page of ours. What somebody is filling in elsewhere in the app stays.
+export function pushed(pair) { const c = cur(); if (c?.name === 'talk' && (c.f === pair || !pair)) return pull(true); if (c || leaving) after(() => show(pair)); else if (ctx.clear()) show(pair); }
 
 // ---------- getting in ----------
 let badLink = false, shutCode = '', shutDay = '';          // shutCode = a code the server won't take right now (all of shutDay: too many tries): what runs comes first
 export const waiting = () => (codes() && ctx && C.code ? C.code : '');                  // for "Open me in Safari": the copied link takes it along
 // A link was opened (…#friend=ABCDEFGH), or a tapped push (#open=friends): out of the address, kept on this phone. Answers which.
+let tappedPair = '';
 export function link() {
-  if (!codes()) return ''; const m = /[#&](friend|open)=([^&]*)/.exec(location.hash); if (!m) return ''; history.replaceState(history.state, '', location.pathname + location.search);
-  if (m[1] === 'open') return on() && m[2] === 'friends' ? 'open' : ''; let t = m[2]; try { t = decodeURIComponent(t); } catch {}
+  if (!codes()) return ''; const m = /[#&](friend|open)=([^&]*)/.exec(location.hash), at = location.hash; if (!m) return ''; history.replaceState(history.state, '', location.pathname + location.search);
+  if (m[1] === 'open') tappedPair = /[#&]pair=([\w-]+)/.exec(at)?.[1] ?? ''; if (m[1] === 'open') return on() && m[2] === 'friends' ? 'open' : ''; let t = m[2]; try { t = decodeURIComponent(t); } catch {}
   const code = cleanCode(t); badLink = !code; if (code) put({ code }); return 'friend';
 }
 const peekOk = a => text(a.by) && (a.race == null || (a.race.what === 'one' && a.race.how === 'two' && text(a.race.habit?.name) && a.race.habit.goal > 0 && isDay(a.race.start)));
 // app.js, once home stands. fresh = the link was opened just now. Answers whether the screen is taken.
 export function start(fresh = false) {
-  if (!ctx || !codes()) return false; person(); if (fresh === 'open') { show(); return true; }
+  if (!ctx || !codes()) return false; person(); if (fresh === 'open') { show(tappedPair); return true; }
   if (fresh || (C.code && ctx.isNew())) return visit();
   if (C.code && C.shown !== C.code) call({ peek: C.code }, 'by').then(({ a, word }) => { if (word) return void (['gone', 'mine'].includes(word) && put({ code: undefined })); if (peekOk(a) && ctx.clear() && !pressed() && !full()) { put({ shown: C.code }); found(open('invite', { d: { code: C.code, at: 'look' } }), a).catch(oops); } }).catch(oops);      // by itself only once: after that the dot on Friends says so
   return false;
@@ -571,7 +619,7 @@ async function join(c) {
   const pick = choices(r.habit, person1(them(d.peek ? null : r)?.friend)).find(it => it.key === d.at);
   if (!pick) return void open('counts', { d: { all: d.all, at: d.at, pal: d.by, habit: r.habit.name } });
   if (!mine().ok) return void nameSheet(join, 'I’m in');
-  const b = bring(r.habit, pick); if (!b) return; const own = { plan: b.plan, slot: b.slot, ...(r.prize && d.skip ? { noprize: true } : {}) }; let id = null;
+  const b = bring(r.habit, pick); if (!b) return; const own = { plan: b.plan, slot: b.slot, ...(r.prize && d.skip ? { noprize: true } : {}), ...chosen(d, r) }; let id = null;
   later(...(d.peek ? ['with', { by: d.by, habit: r.habit.name, id: b.f.id }] : ['with:' + r.id, b.f.id]));      // if the answer gets lost, mend() knows which one I meant
   const a = await holding(b, async () => { const it = await ask(c, d.peek ? { join: { code: d.code, ...own } } : { answer: { race: r.id, yes: true, ...own } }, { need: 'race' }); id = it && C.st.races.some(x => x.id === it.race) ? it.race : null; if (id) took(id, b); return it; }); if (c.word !== 'net') put({ asked: without(C.asked, 'with') });
   if (id) { if (d.peek) put({ code: undefined }); put({ last: id }); seen(n => n.race === id); d.in = id; d.anew = anew; p.race = undefined; if (c !== p) { if (here(c)) ctx.closePage(); } else if (here(p)) draw(p); else refresh(); return; }
@@ -642,7 +690,18 @@ const DO = {
   fryes: c => (mine().ok ? add(c) : nameSheet(add, `Add ${c.d.by}`)),
   async frno(c) { if (c.name !== 'asked' || c.d.peek) { put({ code: undefined }); return ctx.closePage(true); } if (await ask(c, { answer: { race: c.race, yes: false } }) && here(c)) ctx.closePage(); },
   frfirst(c) { if (goFriend(c.d.friend, c)) open('habit', { f: c.d.friend, d: { prize: '' } }); else ctx.closePage(true); },
-  frto: (c, d) => goFriend(d.id, c.name === 'invite' ? c : null),
+  frto: (c, d) => goTalk(d.id, c.name === 'invite' ? c : null),
+  // the messages (friends-chat.js): the week behind their name, the pill, one that didn't get through, and what a held one can do
+  frwk: c => goFriend(c.f), frnewest: c => chat.newest(c), fragainst: c => chat.retry(c.f, true),
+  async frcopy(c) { const it = under(c), t = chat.find(c.f, c.d.id)?.text ?? ''; let ok = true; try { await navigator.clipboard.writeText(t); } catch { ok = false; } if (!ok) { c.status = 'That didn’t work.'; return draw(c); } if (it) chat.copied(it); if (here(c)) ctx.closePage(); },
+  async frunsay(c) { const { id } = c.d; if (!chat.find(c.f, id)?.out && !await ask(c, { unsay: id }, { need: 'ok' }) && c.word !== 'gone') return; const n = under(c)?.name === 'photo' ? 2 : 1; chat.drop(c.f, id); if (here(c)) ctx.closePage(n); },
+  frtell: c => { const p = person1(c.f), { id } = c.d; back(() => open('report', { d: { f: p.id, pal: p.name, who: { msg: id } } })); },
+  // a photo: where from, what for, off it goes. With a habit it ticks that one for today, like the tap on home; one that is done stays done.
+  // One that was lost with the app (re): for the same habit again, and it stays until the new one goes.
+  frcam(c, d) { open('snap', { f: c.f, d: d.id ? { re: d.id, at: chat.find(c.f, d.id)?.race ?? '' } : {} }); }, frseeagain(c) { chat.seeAgain(c.f, c.d.id); draw(c); }, frshot: (c, d) => shoot(d.v), frfor(c, d) { c.d.at = d.id; draw(c); },
+  frsend(c) { const p = person1(c.f), r = p && shotFor(p).find(q => q.id === c.d.at); if (!p || c.gone) return; if (!photosOn()) { c.status = 'Photos are off right now.'; return draw(c); } c.gone = 1; if (r) tick(r); if (c.d.re) chat.drop(c.f, c.d.re); chat.sendPhoto(c.f, c.d.pic, r, under(c)); ctx.closePage(); },
+  async frclapmsg(c) { const { id } = c.d; if (await ask(c, { clapmsg: { id, on: true } }, { need: 'ok' })) { chat.clapped(c.f, id); good(c, sees(person1(c.f)?.name ?? 'Your friend')); } else if (c.word === 'gone') { chat.hide(c.f, id); c.status = ''; draw(c); } },
+  frguest: (c, d) => { if (Date.now() - guestAt > 500) goTalk(d.id); },
   // a friend's page
   frhabit: (c, d) => goPair(d.id), fraskit: (c, d) => open('askit', { race: d.id }), frsee: (c, d) => goAsked(d.id), fradd: c => open('habit', { f: c.f, d: { prize: '' } }),
   async frclapall(c) { for (const m of person1(c.f).races.map(rich).filter(it => it.clap)) if (!await ask(c, { cheer: { ...whom(raceOf(m.id)), day: m.clap, r: 'clap' } })) return; good(c, sees(person1(c.f)?.name ?? 'Your friend')); },
@@ -667,6 +726,7 @@ const DO = {
   // being asked
   frjoin: c => join(c), frskip: c => { c.d.skip = !c.d.skip; draw(c); },
   frcounts: c => open('counts', { d: { all: c.d.all, at: c.d.at, pal: c.d.by, habit: (c.d.peek?.race ?? raceOf(c.race)).habit.name } }), frcount(c, d) { const it = under(c); if (it) it.d.at = d.v; ctx.closePage(); },
+  frstart: c => open('starts', { d: { it: c.d.peek?.race ?? raceOf(c.race), start: c.d.start } }), frmonday(c, d) { const it = under(c); if (it) it.d.start = d.v; ctx.closePage(); },
   frin(c) { const id = them(raceOf(c.d.in))?.friend, by = c.d.by, news = () => bell(by); if (!id) return ctx.closePage(true); if (under(c)?.f === id) back(news); else { goFriend(id, c); if (!(c.d.anew && ctx.home(null, news))) news(); } },
   // the page for two
   frtick(c) { const r = raceOf(c.race), m = look(r); if (tick(r)) ticked(c, m.k); },
@@ -684,7 +744,7 @@ const DO = {
   async frgot(c) { if (!twice(c, 'frgot') || !await ask(c, { got: { race: c.race, week: raceOf(c.race)?.past.at(-1)?.week ?? 0 } }) || !here(c)) return; if (raceOf(c.race)) { good(c, 'All square.'); if (raceOf(c.race).state === 'off') setTimeout(() => { if (here(c) && c.status === 'All square.') good(c); }, 3000); return; } swap(c, 'lost', { d: { head: 'All square.', line: 'Your habit stays yours.', main: ['frdone', 'OK'] } }); },      // I had stopped: with this the last of it is gone
   frweek(c) { seen(n => n.kind === 'off' && n.race === c.race); readOver(c.race); swap(c, 'pair', { race: c.race }); },      // he may have stopped since: the page says so
   // the three dots
-  frdots(c) { if (c.name === 'friends') return open('waits', { d: { id: c.d.id } }); if (c.name === 'friend') return open('more', { f: c.f }); open('stop', { race: c.race }); pull(true); }, frsees: c => open('sees', { f: c.f }),      // the newest score, for what the sheet says
+  frdots(c) { if (c.name === 'friends') return open('waits', { d: { id: c.d.id } }); if (c.name === 'photo') return open('msg', { f: c.f, d: { id: c.d.id, me: !!chat.find(c.f, c.d.id)?.me } }); if (['friend', 'talk'].includes(c.name)) return open('more', { f: c.f }); open('stop', { race: c.race }); pull(true); }, frsees: c => open('sees', { f: c.f }),      // the newest score, for what the sheet says
   async frnews(c, d) {
     const pal = c.f, on = d.v === '1'; if (on && !(C.st.me.push && ctx.pushOn()) && !await pushes(c, true)) return;
     if ((!on || friends().find(f => f.id === pal)?.muted) && !await ask(c, { mute: { friend: pal, on: !on } })) return; good(c);
@@ -712,7 +772,7 @@ const DO = {
     if (!c.f) { const r = raceOf(c.race); return open('report', { race: r.id, d: { pal: palIn(r), who: whom(r) } }); }
     const p = person1(c.f), r = playing(p)[0] ?? p.races.find(it => them(it)?.n); return from(c, () => open('report', { d: { f: p.id, pal: p.name, who: r ? whom(r) : { friend: p.id }, lose: c.cost } }));
   },
-  async frwhy(c, d) { const a = await ask(c, { report: { ...c.d.who, why: d.v } }, { need: 'ref' }); if (a && here(c)) swap(c, 'thanks', { d: { ...c.d, ref: String(a.ref), danger: d.v === 'danger' } }); },
+  async frwhy(c, d) { const a = await ask(c, { report: { ...c.d.who, why: d.v } }, { need: 'ref' }); if (a && c.d.who.msg) chat.hide(c.d.f, c.d.who.msg); if (a && here(c)) swap(c, 'thanks', { d: { ...c.d, ref: String(a.ref), danger: d.v === 'danger' } }); },
   // Whoever comes here from "Stop" has read there what it costs, and pays no more than that.
   async frblock(c) { if (!twice(c, 'frblock')) return; const no = await first(c); if ((halts(no) && (no !== 'new' || here(c))) || !await ask(c, { block: { ...(c.d.f ? { friend: c.d.f } : c.d.who), lose: c.d.lose } })) return; if (here(c)) ctx.closePage(true); },
   // me
@@ -737,6 +797,7 @@ const clean = t => String(t ?? '').replace(/\s+/g, ' ').trim();
 export function submit(form) {
   const c = cur(), name = form.dataset.form; if (!ctx || !c || c.busy || !c.el.contains(form)) return; tapped = Date.now(); c.status = ''; for (const f of form.elements) if (f.name) c.d[f.name === 'code' ? 'text' : f.name] = f.value;
   try {
+    if (name === 'frsay') return chat.say(c);
     if (name === 'frcode') code(c.d.text).catch(oops); if (name === 'frname') named(c)?.catch(oops);
     if (name === 'frown') { const t = clean(c.d.own), it = under(c); if (!t) return void askFor(c, 'Your idea first.'); if (it) { it.d.prize = 'own:' + t; it.status = ''; } ctx.closePage(); }
   } catch (e) { oops(e); }
@@ -789,13 +850,26 @@ async function answer(it, yes) {
 }
 const guard = (job, no) => { try { return on() && !C.moved && C.st ? job() : no; } catch (e) { oops(e); return no; } };
 // Home's top right: the Marco of my only friend. '' = nobody yet, or several: the two people.
-export const head = () => guard(() => { const all = people(); return all.length === 1 ? headFace({ f: faces(all[0].races.map(look)).him, name: all[0].name }) : ''; }, '');
+export const head = () => guard(() => { const all = people(); return all.length === 1 ? headFace({ f: faces(all[0].races.map(look)).him, name: all[0].name, n: count() }) : ''; }, '');
+// New messages from all of them, on the sign.
+export const count = () => guard(() => (chatOn() ? Math.min(99, friends().reduce((n, f) => n + chat.unread(f), 0)) : 0), 0), counted = () => (head() ? '' : badge(count()));
+// Whoever wrote stands beside my Marco until the chat was opened: of several the newest. He is there when home opens; later he only comes in when nobody has
+// touched the screen for 2 seconds, so he never stands under a finger. asks = Marco asks something himself: then only how many.
+let inside = null, guestAt = 0, soonIn = 0;
+export const guest = asks => guard(() => {
+  const all = chatOn() ? friends().filter(f => chat.unread(f)).sort((a, b) => (b.last?.n ?? 0) - (a.last?.n ?? 0)) : []; let f = all[0]; const wait = 2000 - (Date.now() - touched);
+  if (f && inside !== null && f.id !== inside && (pressed() || wait > 0)) { clearTimeout(soonIn); soonIn = setTimeout(() => { if (ctx.clear()) ctx.render(); }, Math.max(wait, 200) + 50); f = all.find(it => it.id === inside); }
+  if ((f?.id ?? '') !== inside) { inside = f?.id ?? ''; guestAt = Date.now(); } if (!f) return '';
+  return guestHtml({ id: f.id, f: faces(races().filter(r => them(r)?.friend === f.id).map(look)).him, name: f.name || 'Your friend', n: chat.unread(f), ...said(f.last, asks), asks });
+}, '');
+// The words over him, or a small picture and what it is for.
+function said(m, asks) { if (!m || m.me || !m.photo) return { text: textOf(m).replace(/\b(https?:\/\/|www\.)\S+/gi, 'Link') }; if (!asks) photo.want(m.photo); return photo.isGone(m.photo) ? { text: '' } : { photo: true, src: photo.pic(m.photo)?.src, text: m.habit || 'Photo' }; }
 // A tile on home: whose letter it carries (of several friends: the one with the newest news) and what stands under its name ('' = its own line stays).
 export const tile = f => guard(() => { const ids = racesOf(f).filter(id => raceOf(id)?.state === 'on'), n = unread().filter(it => ids.includes(it.race)).sort((a, b) => (a.at < b.at ? 1 : -1))[0], id = n?.race ?? (ids.includes(C.last) ? C.last : ids[0]), m = id ? look(raceOf(id)) : null; return m ? { letter: m.letter, line: m.tile } : null; }, null);
 // Who does this habit with me? { name, days } or null. A question nobody answered yet counts too.
 export const sharedWith = f => guard(() => { const id = racesOf(f)[0], r = id && raceOf(id); return r ? { name: palIn(r), days: r.habit.goal } : null; }, null);
 export const visitorOf = it => guard(() => {
-  if (!it || ['sure', 'off', 'moved'].includes(it.kind)) return ''; const p = person1(it.friend ?? them(raceOf(it.race?.id) ?? it.race)?.friend), f = ['cheer', 'friends', 'joined'].includes(it.kind) ? 'proud' : p ? faces(p.races.map(look)).him : 'calm'; return visitor({ f, name: p?.name ?? nameIn(it.race) });
+  if (!it || ['sure', 'off', 'moved'].includes(it.kind)) return ''; const p = person1(it.friend ?? them(raceOf(it.race?.id) ?? it.race)?.friend), f = ['cheer', 'friends', 'joined'].includes(it.kind) ? 'proud' : p ? faces(p.races.map(look)).him : 'calm'; return visitor({ f, name: p?.name ?? nameIn(it.race), n: wrote(p?.id).n });
 }, '');
 export const myName = () => guard(() => (mine().ok ? C.st.me.name : ''), '');
 export function dot() { try { return on() && (!!C.moved || (!!C.code && inviting() && !full() && !(shutCode === C.code && people().length)) || asksMe().length > 0 || unread().some(n => ['week', 'off', 'joined', 'poke', 'did', 'cheer'].includes(n.kind)) || races().some(asks)); } catch (e) { oops(e); return false; } }
@@ -804,12 +878,13 @@ export function dot() { try { return on() && (!!C.moved || (!!C.code && inviting
 // hands: { S, update(fn), save, render, page, top, closePage, clear, today, session, mins, tz, mid, cant, mark, done, remove, wake, newHabit,
 //   addHabit, home(friend, then), isNew, hi, hello, afterSheet, asked, backup { ok, own, find, ask }, desk, deskNow, pushOn, pushOk, askPush, blocked }
 export function init(hands) {
+  chat.init({ get C() { return C; }, get tried() { return tried; }, get lost() { return lost; }, photos: () => photosOn(), runs: id => raceOf(id)?.state === 'on', came: () => { const c = cur(); if (!c || ['talk', 'photo'].includes(c.name)) refresh(); }, large: (c, id) => open('photo', { f: c.f, d: { id } }), load, put, post, send, pull, cur, draw, may, auto, resting, today, uuid, oops, friend: id => friends().find(f => f.id === id), menu: (c, id) => open('msg', { f: c.f, d: { id, me: !!chat.find(c.f, id)?.me } }) });
   ctx = hands; load(); person(); lockScreen(); if (!codes()) return;
-  addEventListener('pointerdown', () => { finger = Date.now(); }, true); for (const it of ['pointerup', 'pointercancel']) addEventListener(it, lifted, true);
+  addEventListener('pointerdown', () => { finger = touched = Date.now(); }, true); for (const it of ['pointerup', 'pointercancel']) addEventListener(it, lifted, true);
   addEventListener('popstate', () => { if (resume && !leaving && !ctx.top()) settled(); else setTimeout(settled, 30); });      // a new habit for a friend: back there at once, home isn't seen in between
   addEventListener('storage', e => { if (e.key === BOX) { load(); refresh(); } });
-  addEventListener('online', () => { if (!on() || document.hidden) return; if (plays() && unsent()) { if (auto()) send().catch(oops); } else pull(); });
-  document.addEventListener('visibilitychange', () => { if (document.hidden && on()) leave(); if (!document.hidden) hear(true); });
+  addEventListener('online', () => { if (!on() || document.hidden) return; chat.retry(); if (plays() && unsent()) { if (auto()) send().catch(oops); } else pull(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden && on()) leave(); if (!document.hidden) { inside = null; hear(true); } });
   document.addEventListener('input', typed);
   const vv = window.visualViewport, lift = () => document.documentElement.style.setProperty('--kb', Math.max(0, Math.round(innerHeight - vv.height - vv.offsetTop)) + 'px'); if (vv) for (const it of ['resize', 'scroll']) vv.addEventListener(it, lift);      // a sheet stands on the keyboard
 }

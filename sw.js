@@ -1,10 +1,10 @@
 // sw.js - Solo Marco installs, opens instantly offline, and takes nudge answers right on the lock screen.
 // The app's files are kept as one whole version per publish (never single newer files in an older version), under a name
 // with this address in it: the icon at /marco-app/ and the page at /marco-solo/ share one storage and must not clear each other.
-const HERE = '@' + new URL('./', self.location.href).pathname, CACHE = 'solo-20261227103048' + HERE;
+const HERE = '@' + new URL('./', self.location.href).pathname, CACHE = 'solo-20261227111514' + HERE;
 const SHELL = ['./', 'index.html', 'base.css', 'solo.css', 'manifest.webmanifest', 'src/app.js', 'src/face.js', 'src/voice.js', 'src/chat.js', 'src/brain.js', 'src/backup.js', 'src/works.js', 'src/habit.js',
   'src/nudge.js', 'src/config.js', 'src/link.js', 'src/marco.js', 'src/tz.js', 'src/supabase.js', 'src/install.js', 'src/hello.js',
-  'src/friends.js', 'src/friends-ui.js', 'src/friends-face.js', 'src/friends-words.js', 'src/friends-rules.js', 'privacy.html', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/badge-96.png'];
+  'src/friends.js', 'src/friends-ui.js', 'src/friends-chat.js', 'src/friends-photo.js', 'src/friends-face.js', 'src/friends-words.js', 'src/friends-rules.js', 'privacy.html', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/badge-96.png'];
 
 const fill = c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' })));
 self.addEventListener('install', e => {
@@ -58,9 +58,9 @@ self.addEventListener('notificationclick', e => {
   n.close();
   if (!e.action) {
     e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => {
-      const open = list.find(c => c.url.startsWith(self.registration.scope)), friends = /friends$/.test(m.open || '');
-      if (open && friends) open.postMessage({ open: 'friends' });      // before focus(): it may never answer
-      return open ? open.focus() : self.clients.openWindow(self.registration.scope + (friends ? '#open=friends' : m.open || ''));
+      const open = list.find(c => c.url.startsWith(self.registration.scope)), friends = /(?:^|open=)friends(?:&pair=([\w-]+))?$/.exec(m.open || '');
+      if (open && friends) open.postMessage({ open: 'friends', pair: friends[1] });      // before focus(): it may never answer
+      return open ? open.focus() : self.clients.openWindow(self.registration.scope + (friends && m.open[0] !== '#' ? '#open=' : '') + (m.open || ''));
     }));
     return;
   }
