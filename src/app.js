@@ -775,7 +775,7 @@ window.soloDepth = () => layers.length;
 // Restored by Android at an old depth with nothing open: start clean, so the first Back isn't a dead press.
 if (history.state && (history.state.pg || history.state.sheet || history.state.chat || history.state.works)) history.replaceState(null, '');
 const cantTx = h => { const w = cant(h); return w && !(day().done[h.id]) ? { rest: 'Rest day', paused: 'Paused', goal: `${weekCount(h)}/${h.goal} this week` }[w] || '' : ''; };
-const openCard = (h, pick, again, late) => page(cardHtml(h, S, dayNow(), { pick, late, can: k => !cant(h, k), no: cantTx(h) }), 'ov', !again);
+const openCard = (h, pick, again, late, month) => page(cardHtml(h, S, dayNow(), { pick, late, month, can: k => !cant(h, k), no: cantTx(h) }), 'ov', !again);
 const afterSheet = go => { if (!document.getElementById('sheet').hidden) { addEventListener('popstate', () => setTimeout(go, 30), { once: true }); closeSheet(); } else go(); };
 // What's working: proven links from brain.js, worked out once per day (or when habits change).
 let I = null, Ik = '';
@@ -1522,9 +1522,10 @@ function act(a, el) {
       break;
     case 'cdone': if (h && !D.done[h.id] && !cant(h)) { if (lateNow(h)) { openCard(h, null, true, true); return; } doneHabit(h); S.tapped = true; save(); closePage(); } return;
     case 'cby': case 'clate': if (h && !D.done[h.id]) { doneHabit(h, a === 'clate'); S.tapped = true; save(); closePage(); } return;
-    case 'cyday': if (h) openCard(h, el.classList.contains('sel') ? null : el.dataset.k, true); return;   // select / unselect a past day
-    case 'cydone': if (h && !cant(h, el.dataset.k)) { markDone(el.dataset.k, h, true); save(); toast(spicy() ? 'Logged. I believe you.' : 'Logged'); openCard(h, null, true); } return;
-    case 'cyundo': if (h) { unDone(day(el.dataset.k), h.id); save(); toast('Undone'); openCard(h, null, true); } return;
+    case 'cyday': if (h) openCard(h, el.classList.contains('sel') ? null : el.dataset.k, true, false, el.dataset.k.slice(0, 7)); return;   // select / unselect a past day, also "Forgot Thu?" and Cancel
+    case 'cymon': if (h) openCard(h, null, true, false, el.dataset.m); return;     // another month; none = this one
+    case 'cydone': if (h && !cant(h, el.dataset.k)) { markDone(el.dataset.k, h, true); save(); toast(spicy() ? 'Logged. I believe you.' : 'Logged'); openCard(h, null, true, false, el.dataset.k.slice(0, 7)); } return;
+    case 'cyundo': if (h) { unDone(day(el.dataset.k), h.id); save(); toast('Undone'); openCard(h, null, true, false, el.dataset.k.slice(0, 7)); } return;
     case 'cclose': case 'pgback': closePage(); return;
     case 'hedit': if (h) page(formHtml(h)); return;
     case 'hflex': { const f = el.closest('form'), on = !f.classList.contains('weekly'); f.classList.toggle('weekly', on); el.setAttribute('aria-checked', on);
@@ -1782,7 +1783,7 @@ function fitDu(p, max = 3) {
   t.style.cssText = 'position:absolute;height:100px;zoom:.5'; m.append(t); const own = t.getBoundingClientRect().height > 60; t.remove();      // Apple's engine tells the size of a shrunk box as if it weren't
   for (let i = 0; i < 5; i++) { const all = [...m.children], need = (all.at(-1).getBoundingClientRect().bottom - all[0].getBoundingClientRect().top) * (own ? z : 1); if (need <= have + .5) break; if (max > 2 && p.querySelector('.ch.two')) return fitDu(p, 2); z = Math.max(.6, z * have / need - .004); m.style.setProperty('--dz', z.toFixed(3)); names(); }
 }
-const fitPage = (p = pg) => { if (!p) return; if (p.querySelector('.du')) fitDu(p); if (p.matches('.shp')) { p.querySelectorAll('.sh h3').forEach(h => shrink(h, 14)); p.querySelectorAll('.sh .go,.sh .lt').forEach(b => shrink(b, 12, 28)); p.querySelectorAll('.set b:not(.no)').forEach(b => shrink(b, 13, -.5)); } p.querySelectorAll('.open2 h4').forEach(h => shrink(h, 14)); const n = p.querySelector('#n'); if (n) shrink(n, 18); };
+const fitPage = (p = pg) => { if (!p) return; const nm = p.querySelector('.cy h4'); if (nm && nm.scrollWidth > nm.clientWidth) nm.classList.add('l2'); if (p.querySelector('.du')) fitDu(p); if (p.matches('.shp')) { p.querySelectorAll('.sh h3').forEach(h => shrink(h, 14)); p.querySelectorAll('.sh .go,.sh .lt').forEach(b => shrink(b, 12, 28)); p.querySelectorAll('.set b:not(.no)').forEach(b => shrink(b, 13, -.5)); } p.querySelectorAll('.open2 h4').forEach(h => shrink(h, 14)); const n = p.querySelector('#n'); if (n) shrink(n, 18); };
 // Marco's big line always stays one row: shrink the letters until it fits (never below 18px).
 // The review's lines carry shorter versions in data-alt (a line, or [line, sub] when the shorter line drops the habit's
 // name, so the sub names it). A shorter line near full size beats a long one shrunk hard: first the first version that

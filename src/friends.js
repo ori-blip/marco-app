@@ -368,8 +368,8 @@ function view(c) {
     }
     case 'invite': return { ...v, name: d.by ?? '', ...INVITE[d.at]?.(d) };
     case 'list': {
-      const all = people().map(it => { const ms = shown(it).map(rich), w = says(it.name, ms, { ask: it.asks[0], joined: joinedIn(it, ms) }); return { id: it.id, name: it.name, f: faces(ms).him, say: it.ex ? cardLine(ms[0], it.name)?.[0] ?? '' : w.say, fresh: w.fresh, ask: !!it.asks.length, chips: ms.filter(q => ['on', 'warm', 'wait'].includes(q.kind)).map(q => ({ name: q.habit, did: q.did, score: score(q) })) }; });
-      return { ...v, list: [...all.sort((a, b) => b.ask - a.ask || b.fresh - a.fresh), ...invites().map(it => ({ id: it.id, name: 'Your friend', say: it.sent ? 'Waiting for a yes' : 'Your invite is ready', wait: it.sent ? 'Send again' : 'Send invite' }))], main: inviting() && roomToInvite() ? ['frinvite', 'Invite a friend'] : null, links: full() ? [['', ERR.friends]] : [['frpaste', 'Paste invite']] };
+      const all = people().map(it => { const ms = shown(it).map(rich), w = says(it.name, ms, { ask: it.asks[0], joined: joinedIn(it, ms) }); return { id: it.id, name: it.name, f: faces(ms).him, say: it.ex ? cardLine(ms[0], it.name)?.[0] ?? '' : w.say, fresh: w.fresh, ask: !!it.asks.length, ...board(ms, it.name) }; });
+      return { ...v, list: [...all.sort((a, b) => b.ask - a.ask || b.fresh - a.fresh), ...invites().map(it => ({ id: it.id, name: it.sent ? 'Invite sent' : 'Invite ready', say: works(it.till).replace(/^Works (.)|\.$/g, (_, l) => l?.toUpperCase() ?? ''), wait: it.sent ? 'Resend' : 'Send' }))], main: inviting() && roomToInvite() ? ['frinvite', 'Invite a friend'] : null, links: full() ? [['', ERR.friends]] : [['frpaste', 'Paste invite']] };
     }
     case 'friend': {
       const ms = shown(p).map(rich), w = says(p.name, ms, { ask: p.asks[0], joined: ms.find(q => q.id === c.joined) }), cards = ms.map(q => { const l = cardLine(q, p.name), s = score(q); return { id: q.id, name: q.habit, act: q.kind === 'open' ? 'fraskit' : 'frhabit', done: q.done, k: q.k, me: q.me.n, him: q.him.n, score: s, rows: s ? [q.me.days, q.him.days] : null, line: l?.[0] ?? '', fresh: !!l?.[1] }; });
@@ -406,6 +406,9 @@ function view(c) {
   }
   return v;
 }
+// A friend's card: what stands between us, habit by habit, and who leads (in more habits). Before the first Monday there is no score yet.
+const board = (ms, name) => { const on = ms.filter(q => ['on', 'warm', 'wait'].includes(q.kind)), list = on.map(q => { const s = score(q); return { name: q.habit, me: q.me.n, him: q.him.n, score: s, line: s ? '' : cardLine(q, name)?.[0] ?? '', warm: q.kind === 'warm' }; }), up = list.filter(h => h.score), d = up.reduce((n, h) => n + Math.sign(h.me - h.him), 0);
+  return { board: list, lead: !up.length || name.length > 10 ? '' : d > 0 ? 'You lead' : d < 0 ? (name.length > 8 ? 'They lead' : `${name} leads`) : 'Tied' }; };
 const score = m => (m.kind === 'on' && m.counts && !m.week ? `${m.me.n} – ${m.him.n}` : ''), playing = p => p.races.filter(r => r.state === 'on'), mineIn = p => [...new Set(playing(p).map(habitOf).filter(Boolean))], joinedIn = (p, ms) => ms.find(m => unread().some(n => n.kind === 'joined' && n.race === m.id));
 const givesIn = ms => and([...new Set(ms.map(m => m.gives).filter(Boolean))]);           // what blocking them gives up, all habits together
 const newsOn = id => !!C.st?.me.push && !!C.st.can.push && ctx.pushOn() && !friends().find(f => f.id === id)?.muted;

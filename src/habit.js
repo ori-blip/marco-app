@@ -169,19 +169,21 @@ export function planLine(h) {
 
 // Day states for the card (same words as the Marco app): done, missed, off, pending (today, not yet), future.
 // An explicit "No" is a miss. For by / no habits an unlogged day is unknown, so it shows as off, never missed.
+// From his first day with this habit (10 years at most) till today, and always the last 8 days.
 function states(h, S, today) {
-  const out = [], loose = unsure(h);
-  let first = null;
-  for (const [k, D] of Object.entries(S.days)) if (D?.done?.[h.id] && (!first || k < first)) first = k;
-  for (let i = 400; i >= 0; i--) {
+  const out = [], loose = unsure(h), tk = dk(today);
+  let first = null, from = null;
+  for (const [k, D] of Object.entries(S.days)) if (k <= tk && (D?.done?.[h.id] || D?.no?.[h.id])) { if (!from || k < from) from = k; if (D.done?.[h.id] && (!first || k < first)) first = k; }
+  const n = from ? Math.round((new Date(tk + 'T12:00') - new Date(from + 'T12:00')) / 864e5) : 0;
+  for (let i = Math.min(3660, Math.max(n, 7)); i >= 0; i--) {
     const d = new Date(today); d.setDate(today.getDate() - i); const k = dk(d), D = S.days[k], done = !!D?.done?.[h.id];
     const st = done ? 'done' : i === 0 ? (onDay(h, d.getDay()) ? 'pending' : 'off') : D?.no?.[h.id] ? 'missed'
       : (loose || !first || k < first || h.goal || !onDay(h, d.getDay())) ? 'off' : 'missed';
-    out.push({ date: k, d, state: st });
+    out.push({ date: k, d, state: st, no: !!D?.no?.[h.id] });
   }
   return out;
 }
-// Never a 0 on the card (spec 2D): Total, Best week (Mon-Sun) and This month, with a dash until there's something.
+// Never a 0 on the card (spec 2D): Total and Best week (Mon-Sun), with a dash until there's something.
 const dash = n => (n ? n : '–');
 function bestWeek(list) {
   const wk = {};
@@ -189,40 +191,52 @@ function bestWeek(list) {
   return Math.max(0, ...Object.values(wk));
 }
 
-// The habit card (openCard): name, schedule, Total / Best week / This month, the month, one main action + Edit.
+// The habit card (openCard): name, plan, one month with its score, Total and Best week, one main action + Edit (Ori, 2026-12-26).
+// month = "2026-11": an earlier one, only to look at; the last 7 days can be corrected in any month.
 // late = a `by` habit tapped 30+ min after its deadline: the action row asks "By 8" · "Late" (honest logging, spec 2C).
 // can(date) = this day can still be ticked (a linked Marco takes today and yesterday); no = why today can't ("3/3 this week").
-export function cardHtml(h, S, today, { icon, pick, late, can = () => true, no = '' }) {
-  const list = states(h, S, today), last = list[list.length - 1], tk = dk(today);
+const ARROW = l => `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${l ? 'M15 5l-7 7 7 7' : 'M9 5l7 7-7 7'}"/></svg>`;
+export function cardHtml(h, S, today, { icon, pick, late, can = () => true, no = '', month } = {}) {
+  const list = states(h, S, today), last = list[list.length - 1], tk = dk(today), cur = tk.slice(0, 7);
   const total = Object.entries(S.days).filter(([k, D]) => k <= tk && D?.done?.[h.id]).length;
   // Forgot a day (Ori, 2026-12-18): tap one of the last 7 days, then confirm with the main button ("Mark Tue").
   const past = h.paused ? [] : list.slice(-8, -1).filter(x => can(x.date)), sel = past.find(x => x.date === pick), selOn = sel?.state === 'done';
-  const dname = x => x === list[list.length - 2] ? 'yesterday' : x.d.toLocaleDateString('en-US', { weekday: 'short' });
-  const month = list.filter(x => x.d.getMonth() === today.getMonth() && x.d.getFullYear() === today.getFullYear());
-  const counted = month.filter(x => x.state === 'done' || x.state === 'missed');
-  const doneM = month.filter(x => x.state === 'done').length;
-  // by / no: unlogged nights are unknown, so a % needs enough answers (4+, and half the planned days so far); else the count.
-  const plan = month.filter(x => x !== last && (h.goal || onDay(h, x.d.getDay())) && !(h.startedAt && x.date < h.startedAt)).length;
-  const sure = !unsure(h) || (counted.length >= 4 && counted.length >= plan / 2);
-  const pct = counted.length ? Math.round(100 * doneM / counted.length) : 0, mStat = sure ? (pct ? pct + '%' : '–') : dash(doneM);
-  const lead = (month[0].d.getDay() + 6) % 7, dim = new Date(today.getFullYear(), today.getMonth() + 1, 0).getDate();
-  let cal = 'MTWTFSS'.split('').map(L => `<b>${L}</b>`).join('') + '<i class="e"></i>'.repeat(lead + month[0].d.getDate() - 1);
-  for (const x of month) cal += past.includes(x)
-    ? `<i class="${x.state === 'done' ? 'done' : 'missed'} yd${x === sel ? ' sel' : ''}" data-act="cyday" data-id="${h.id}" data-k="${x.date}" role="button" aria-label="${dname(x)}: ${x.state === 'done' ? 'done' : 'not done'}"></i>`
-    : `<i class="${x.state}"></i>`;
-  for (let k = today.getDate() + 1; k <= dim; k++) cal += '<i class="future"></i>';
-  const mName = today.toLocaleDateString('en-US', { month: 'long' });
-  const by = atOf(h), action = late && !sel && last.state !== 'done' && by != null
-    ? `<button class="btn2" data-act="cby" data-id="${h.id}">By ${atShort(by)}</button><button class="btn2" data-act="clate" data-id="${h.id}">Late</button>`
-    : sel ? `<button class="btn2${selOn ? '' : ' main'}" data-act="${selOn ? 'cyundo' : 'cydone'}" data-id="${h.id}" data-k="${sel.date}">${selOn ? 'Undo' : 'Mark'} ${dname(sel)}</button>`
-    : last.state === 'done' ? `<button class="btn2" data-act="undo" data-id="${h.id}">Undo today</button>`
-    : no ? `<button class="btn2 no" disabled>${esc(no)}</button>`
-    : `<button class="btn2 main" data-act="cdone" data-id="${h.id}">Mark done</button>`;
-  return `<div class="dim" data-act="cclose"></div><div class="open2" role="dialog">
+  const lost = past.filter(x => x.state !== 'done' && !x.no && onDay(h, x.d.getDay()) && !(h.startedAt && x.date < h.startedAt));
+  const wd = x => x.d.toLocaleDateString('en-US', { weekday: 'short' }), dname = x => (x === list[list.length - 2] ? 'yesterday' : wd(x));
+  // From the first month with something in it (or with a day he can still correct) till this one.
+  const low = [cur, list.find(x => x.state === 'done' || x.no)?.date, lost[0]?.date, sel?.date].filter(Boolean).map(k => k.slice(0, 7)).sort()[0];
+  const M = sel ? sel.date.slice(0, 7) : /^\d{4}-\d\d$/.test(month ?? '') && month >= low && month < cur ? month : cur, now = M === cur;
+  const [y, m] = M.split('-').map(Number), step = n => dk(new Date(y, m - 1 + n, 1)).slice(0, 7), mName = k => new Date(k + '-01T12:00').toLocaleDateString('en-US', { month: 'long', ...(k.slice(0, 4) === cur.slice(0, 4) ? {} : { year: 'numeric' }) });
+  const days = new Map(list.filter(x => x.date.startsWith(M)).map(x => [x.date, x])), all = [...days.values()], lead = (new Date(y, m - 1, 1).getDay() + 6) % 7, dim = new Date(y, m, 0).getDate();
+  // The score: "21 of 25 days", only days that are over (or done). by / no: unlogged nights are unknown, so "of" needs enough answers (4+, and
+  // half the planned days so far). With a weekly goal or on a break nobody knows the days that were meant: just how many.
+  const counted = all.filter(x => x.state === 'done' || x.state === 'missed').length, doneM = all.filter(x => x.state === 'done').length;
+  const plan = all.filter(x => x !== last && onDay(h, x.d.getDay()) && !(h.startedAt && x.date < h.startedAt)).length;
+  const of = !h.goal && !h.paused && (!unsure(h) || (counted >= 4 && counted >= plan / 2)), many = n => (n === 1 ? 'day' : 'days');
+  const score = doneM ? `<b>${doneM}</b><span>${of ? `of ${counted} ${many(counted)}` : many(doneM)}</span>` : `<span>${now ? 'No days yet' : 'No days'}</span>`;
+  let cal = '<i></i>'.repeat(lead);
+  for (let n = 1; n <= dim; n++) {
+    const k = `${M}-${pad(n)}`, x = days.get(k), st = k > tk ? 'future' : x?.state ?? 'off', cls = [st, k === tk ? 'today' : ''];
+    if (past.includes(x)) cls.push('yd', x === sel ? 'sel' : !h.goal && lost.includes(x) ? 'lost' : '');
+    cal += `<i class="${cls.filter(Boolean).join(' ')}"${past.includes(x) ? ` data-act="cyday" data-id="${h.id}" data-k="${k}" role="button" aria-label="${dname(x)}: ${st === 'done' ? 'done' : 'not done'}"` : ''}><u>${n}</u></i>`;
+  }
+  const miss = sel || late ? [] : now ? lost : lost.filter(x => x.date.startsWith(M)), ask = sel ?? miss[miss.length - 1];
+  const link = ask ? `<button type="button" class="cy-f${sel ? ' sel' : ''}" data-act="cyday" data-id="${h.id}" data-k="${ask.date}">${sel ? 'Cancel' : miss.length > 1 ? 'Forgot a day?' : `Forgot ${wd(ask)}?`}</button>` : '';
+  const arrow = (l, k, on) => `<button type="button" class="cy-a"${on ? ` data-act="cymon" data-id="${h.id}" data-m="${k}" aria-label="${mName(k)}"` : ` disabled aria-label="${l ? 'Earlier' : 'Later'}"`}>${ARROW(l)}</button>`;
+  const by = atOf(h), edit = `<button class="btn2" data-act="hedit" data-id="${h.id}">Edit habit</button>`;
+  const acts = sel ? `<button class="btn2${selOn ? '' : ' main'}" data-act="${selOn ? 'cyundo' : 'cydone'}" data-id="${h.id}" data-k="${sel.date}">${selOn ? 'Undo' : 'Mark'} ${dname(sel)}</button>${edit}`
+    : !now ? `<button class="btn2" data-act="cymon" data-id="${h.id}" data-m="">Back to today</button>`
+    : late && last.state !== 'done' && by != null ? `<button class="btn2" data-act="cby" data-id="${h.id}">By ${atShort(by)}</button><button class="btn2" data-act="clate" data-id="${h.id}">Late</button>`
+    : last.state === 'done' ? `<button class="btn2" data-act="undo" data-id="${h.id}">Undo today</button>${edit}`
+    : no ? `<button class="btn2 no" disabled>${esc(no)}</button>${edit}`
+    : `<button class="btn2 main" data-act="cdone" data-id="${h.id}">Mark done</button>${edit}`;
+  return `<div class="dim" data-act="cclose"></div><div class="open2 cy" role="dialog">
     <div class="hd"><div><h4>${esc(h.name)}</h4><div class="soft sub2 plan" data-act="hedit" data-id="${h.id}" role="button" aria-label="Change the plan"><span>${esc(planLine(h))}</span><i>›</i></div></div><button class="x" data-act="cclose" aria-label="Close">&#x2715;</button></div>
-    <div class="stats2"><div><b>${dash(total)}</b><span>Total</span></div><div><b>${dash(bestWeek(list))}</b><span>Best week</span></div><div><b>${mStat}</b><span>This month</span></div></div>
-    <div class="mh">${esc(mName)}</div><div class="cal2">${cal}</div>${!sel && past.some(x => x.state !== 'done' && month.includes(x)) ? `<div class="ydh"${late ? ' style="visibility:hidden" aria-hidden="true"' : ''}>Forgot a day? Tap it</div>` : ''}
-    <div class="acts">${action}${action.includes('data-act="cby"') ? '' : `<button class="btn2" data-act="hedit" data-id="${h.id}">Edit habit</button>`}</div></div>`;
+    <div class="cy-m"><b>${esc(mName(M))}</b>${arrow(true, step(-1), M > low)}${arrow(false, step(1), !now)}</div>
+    <div class="cy-h">${score}${link}</div>
+    <div class="cy-w">${'MTWTFSS'.split('').map(L => `<b>${L}</b>`).join('')}</div><div class="cy-g${lead + dim > 35 ? ' six' : ''}">${cal}</div>
+    <div class="cy-s"><span>Total<b>${dash(total)}</b></span><span>Best week<b>${dash(bestWeek(list))}</b></span></div>
+    <div class="acts">${acts}</div></div>`;
 }
 
 // Add / Edit habit (habitForm): icon, the name, the 7 days or "Flexible: N days a week", one Save; Pause · Delete.

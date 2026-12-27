@@ -49,10 +49,14 @@ ui.invite = v => page({ cls: 'inv', left: 'close', look: v.glad ? GLAD : DUSK, b
   bottom: v.main ? foot(v, v.main, null, v.links) : '' });
 
 // ---------- all of them ----------
-const chip = h => `<span><i class="ic${h.did ? ' him' : ''}">${habitIcon(h.name, 15)}</i>${h.score ? `<b>${h.score}</b>` : ''}</span>`;
-// Somebody still to come: the card opens the page with the invite, its word on the right sends it.
-const waitCard = (p, v) => `<div class="fcd"${attrs({ 'data-act': 'frwait', 'data-id': p.id, role: 'button', tabindex: 0 })}><span class="fc-h">${SEAT}<span class="tx"><b>${esc(p.name)}</b><small>${esc(p.say)}</small></span>${tap('pen', 'frshare', esc(p.wait), { id: p.id }, { 'data-busy': !!v.busy })}</span></div>`;
-ui.list = v => page({ mid: 'Friends', body: `<div class="fl">${v.list.map(p => (p.wait ? waitCard(p, v) : tap('fcd', 'frto', `<span class="fc-h"><span class="av2${p.f === 'zz' ? ' zz' : ''}">${pairFace(p.f)}</span><span class="tx"><b>${esc(p.name)}</b><small${p.fresh ? ' class="new"' : ''}>${esc(p.say)}</small></span>${svg(IC.go, 18, 2.2, 'rgba(246,238,243,.5)')}</span>${p.chips?.length ? `<span class="fc-c">${p.chips.map(chip).join('')}</span>` : ''}`, { id: p.id }))).join('')}</div>${v.status ? `<p class="cap" role="status">${esc(v.status)}</p>` : ''}`,
+const pts = h => `<b class="pt" aria-label="You ${h.me}, they ${h.him}"><span${h.me < h.him ? ' class="lo"' : ''}>${h.me}</span><i> – </i><span${h.him < h.me ? ' class="lo"' : ''}>${h.him}</span></b>`;
+// One habit: a line. Two or three: a column each, as on the scoreboard over the chat.
+const scores = l => (!l?.length ? '' : l.length === 1 ? `<span class="fc-l"><em>${esc(l[0].name)}</em>${l[0].score ? pts(l[0]) : `<small>${esc(l[0].line)}</small>`}</span>` : `<span class="fc-c">${l.map(h => `<span>${h.score ? pts(h) : `<b class="pt no">${h.warm ? 'Monday' : '–'}</b>`}<em>${esc(h.name)}</em></span>`).join('')}</span>`);
+// Somebody still to come: the card opens the page with the invite, the button sends it.
+const SENT = '<span class="nob">' + svg('<path d="M21 3 10 14M21 3l-7 18-4-7-7-4z"/>', 22, 2) + '</span>';
+const waitCard = (p, v) => `<div class="fcd"${attrs({ 'data-act': 'frwait', 'data-id': p.id, role: 'button', tabindex: 0 })}><span class="fc-h">${SENT}<span class="tx"><b>${esc(p.name)}</b><small>${esc(p.say)}</small></span>${tap('snd', 'frshare', esc(p.wait), { id: p.id }, { 'data-busy': !!v.busy })}</span></div>`;
+const friendCard = p => tap('fcd', 'frto', `<span class="fc-h"><span class="av2${p.f === 'zz' ? ' zz' : ''}">${pairFace(p.f)}</span><span class="tx"><span class="nm"><b>${esc(p.name)}</b>${p.lead && !p.fresh ? `<em>${esc(p.lead)}</em>` : ''}</span><small${p.fresh ? ' class="new"' : ''}>${esc(p.say)}</small></span>${svg(IC.go, 18, 2.2, 'rgba(246,238,243,.5)')}</span>${scores(p.board)}`, { id: p.id });
+ui.list = v => page({ cls: 'fls', mid: 'Friends', body: `<div class="fl">${v.list.map(p => (p.wait ? waitCard(p, v) : friendCard(p))).join('')}</div>${v.status ? `<p class="cap" role="status">${esc(v.status)}</p>` : ''}`,
   bottom: foot({ ...v, status: '' }, v.main, null, v.links) });
 
 // ---------- one friend, and the habits under them ----------
