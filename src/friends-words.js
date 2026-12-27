@@ -161,7 +161,7 @@ export function news(kind, m, how) {
     did: [`${m?.name} did it.`, under, main === 'frtick' ? 'Me too' : main === 'frclap' ? '👏 Clap' : 'Look', 'Later'],
     clap: [`${m?.name} clapped for you.`, m?.habit, 'Nice', ''],
     joined: [`${m?.name}’s in.`, m && fun + starts(m), 'Look', 'Later'],
-    asked: m && `${m.habit} with ${m.name}?`.length > 32 ? [`${m.habit} together?`, `With ${m.name}. ${perWeek(m.goal)}, each.`, 'See it', 'Later'] : [`${m?.habit} with ${m?.name}?`, m && `${perWeek(m.goal)}, each.`, 'See it', 'Later'],
+    asked: m && `${m.habit} with ${m.name}?`.length > 32 ? [`${m.habit} together?`, `With ${m.name}. ${perWeek(m.goal)}, each.`, 'See it', 'Later'] : [`${m?.habit} with ${m?.name}?`, m && `${m.name.length > 10 ? '' : `${m.name} asked. `}${perWeek(m.goal)}, each.`, 'See it', 'Later'],
     friends: [`You and ${how} are friends.`, '', 'Pick a habit', 'Later'],
     off: [m?.title, m?.line, 'Look', 'Later'],
     moved: ['Friends moved phones.', 'It’s on your other one now.', 'Use it here', 'Later'],

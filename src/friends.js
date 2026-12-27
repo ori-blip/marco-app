@@ -11,7 +11,7 @@ import { cut, hkind } from './habit.js';
 import { address, place } from './install.js';
 import { ui, SHEETS, headFace, visitor } from './friends-ui.js';
 import { stop, codeText, pair, week, friend as says, cardLine, starts, perWeek, news as words, stopping, removing, and, invitation, share, sees, err, ERR, offline, UNHEARD, dayName, hour } from './friends-words.js';
-import { slotsFor, planOf, marksOf, keepOf, prevOf, scoreOf, weekPlan, countsFor, cleanCode } from './friends-rules.js';
+import { slotsFor, planOf, marksOf, keepOf, prevOf, scoreOf, weekPlan, countsFor, alike, cleanCode } from './friends-rules.js';
 
 const BOX = 'solo-friends-1', MIN = 60_000, HOUR = 60 * MIN, NO_ANSWER = 15_000, SOON = 8000, LONG = 30_000, MOST = 3, ALL = 9;       // MOST = friends, and habits with one of them; ALL = habits with all of them. SOON = an invite says "No connection" after that, and its call goes on till LONG
 let ctx = null;                                            // app.js's hands, from init()
@@ -249,7 +249,7 @@ function mend() {
   for (const r of C.st?.races ?? []) {
     if (!r.slot || r.asked || r.id in C.bye || !runs(r) || mine().one?.[r.id] || ctx.isNew()) continue;
     const w = C.asked.with, chose = C.asked['with:' + r.id] ?? (w?.habit === r.habit.name && w.by === them(r)?.name ? w.id : null);
-    const f = habits().find(it => it.id === chose && plain(it)) ?? habits().find(it => plain(it) && !racesOf(it).some(id => them(raceOf(id))?.friend === them(r)?.friend) && countsFor(r.habit.name, [{ ...it, name: shortName(it) }])); if (!f && !room()) continue;
+    const f = habits().find(it => it.id === chose && plain(it)) ?? mineLike(r.habit.name, it => !racesOf(it).some(id => them(raceOf(id))?.friend === them(r)?.friend)); if (!f && !room()) continue;
     took(r.id, f ? { f, slot: r.slot } : { f: ctx.newHabit(r.habit.name, r.habit.goal < 7 ? { goal: r.habit.goal } : {}), slot: r.slot, add: true }); learn([r]); ctx.save(); refresh();
   }
 }
@@ -376,7 +376,7 @@ function view(c) {
       return { ...v, status: v.status || (lost ? 'No connection.' : ''), ...w, name: p.name, f: w.glad ? { me: 'proud', him: 'proud' } : faces(ms), cards, plus: cards.length > 0 && roomWith(p), main: !cards.length && !p.asks.length ? ['fradd', 'Pick a habit'] : null };
     }
     case 'habit': {
-      const all = fitting(p); if (d.habit === undefined) { const f = all.find(it => d.like && countsFor(d.like, [{ ...it, name: shortName(it) }])) ?? all[0]; d.habit = f?.id; d.goal = f && !d.like ? weekPlan(f) : d.goal ?? 3; delete d.like; }      // only at first: what I chose is never changed for another one
+      const all = fitting(p); if (d.habit === undefined) { const f = (d.like && mineLike(d.like, it => all.includes(it))) || all[0]; d.habit = f?.id; d.goal = f && !d.like ? weekPlan(f) : d.goal ?? 3; delete d.like; }      // only at first: what I chose is never changed for another one
       return { ...v, name: p.name, goal: d.goal, prize: d.prize, room: room(), habits: all.map(it => ({ id: it.id, name: shortName(it), on: it.id === d.habit })) };
     }
     case 'habits': return { some: others(), full: !room(), habits: fitting(p).map(it => ({ id: it.id, name: shortName(it), on: it.id === d.habit })) };
@@ -386,7 +386,7 @@ function view(c) {
     case 'paste': return { ...v, text: d.text ?? '' };
     case 'waits': { const it = invites().find(w => w.id === d.id); return { ...v, till: it?.e && invites().filter(w => w.e).length > 1 ? 'Cancel ends your other one too.' : works(it?.till) }; }
     case 'askit': return { ...v, pal: name, habit: m.habit, no: m.declined };
-    case 'counts': return { some: others(), habit: d.habit, list: d.all.map(it => ({ ...it, at: it.key, on: it.key === d.at })) };
+    case 'counts': return { pal: d.pal, some: others(), habit: d.habit, list: d.all.map(it => ({ ...it, at: it.key, on: it.key === d.at })) };
     case 'pair': {
       const A = r.people.find(p => p.me), B = r.people.find(p => !p.me), f = habitOf(r), y = addDays(today(), -1), at = (p, o) => (p?.cheers ?? []).filter(it => it.n === o?.n).map(it => gap(m.from, it.day));
       const fix = m.kind === 'off' || !f || m.me.out ? [] : [y, today()].filter(day => day >= m.from && gap(m.from, day) < 7 && (m.kind !== 'warm' || day === today()) && (ctx.S.days[day]?.done?.[f.id] || !ctx.cant(f, day))).map(day => gap(m.from, day));
@@ -426,7 +426,7 @@ function askedView(c, v, r) {
   const d = c.d; if (r && !r.asked && runs(r)) d.in ??= r.id; if (d.in) { const it = raceOf(d.in); return { ...v, in: true, name: d.by, title: 'You’re in.', line: it ? starts(look(it)) : '', main: ['frin', 'Done'] }; }
   const it = r ?? d.peek?.race; if (!it || d.over) return { ...v, over: true, title: d.peek ? 'This invite is over.' : `${d.by} took it back.`, line: d.peek ? 'Ask for a new one.' : 'Your habits stay as they are.', main: ['frback', 'OK'] };
   const anew = ctx.isNew(), all = choices(it.habit, r && person1(them(r)?.friend)), pick = all.find(it => it.key === d.at) ?? null, none = !anew && !all.length, now = d.peek ? it.start <= today() : dayName(today()) === 'Monday'; if (r) d.by = nameIn(r); d.all = all;
-  return { ...v, name: d.by, prize: it.prize, skip: d.skip, title: `${it.habit.name} with ${d.by}?`, none, line: none ? 'Your list is full. Take one off first.' : `${perWeek(it.habit.goal)}, each. Starts ${now ? 'today' : 'Monday'}.`, counts: anew || none ? null : pick ? { name: pick.name, add: pick.add } : { full: true }, main: none ? ['frback', 'OK'] : ['frjoin', 'I’m in'], links: [['frno', d.peek ? 'No thanks' : 'Not now']] };
+  return { ...v, name: d.by, prize: it.prize, skip: d.skip, title: `${it.habit.name} with ${d.by}?`, none, line: none ? 'Your list is full. Take one off first.' : `${d.by} asked you.`, goal: it.habit.goal, start: now ? 'Today' : 'Monday', counts: anew || none ? null : pick ? { name: pick.name, add: pick.add } : { full: true }, main: none ? ['frback', 'OK'] : ['frjoin', anew || pick ? 'I’m in' : 'Choose a habit'], links: [['frno', d.peek ? 'No thanks' : 'Not now']] };
 }
 
 // ---------- asking the server for something, from a page ----------
@@ -544,10 +544,12 @@ async function paste(c) {
 }
 
 // Which habit counts for me: mine with that name, else a new one (when there is room), else one of my others. key = which one it is, also when the list changes meanwhile.
+// Mine with that name; else the one that means the same.
+const mineLike = (name, ok = () => true) => { const own = habits().filter(f => plain(f) && ok(f)); return own.find(f => countsFor(name, [{ ...f, name: shortName(f) }])) ?? own.find(f => alike(name, [{ ...f, name: shortName(f) }])); };
 const NEWONE = '+new', firstOf = all => (all[0] && (all[0].add || all[0].same) ? all[0].key : null);
 function choices(habit, p = null) {
-  const own = habits().filter(plain), same = own.find(f => countsFor(habit.name, [{ ...f, name: shortName(f) }])), ours = f => racesOf(f).some(id => p?.races.some(r => r.id === id));
-  return [...(same && !ours(same) ? [{ key: same.id, id: same.id, name: shortName(same), same: true }] : !same && room() ? [{ key: NEWONE, add: true, name: habit.name }] : []), ...own.filter(f => f !== same && !ours(f)).map(f => ({ key: f.id, id: f.id, name: shortName(f) }))];
+  const own = habits().filter(plain), ours = f => racesOf(f).some(id => p?.races.some(r => r.id === id)), is = f => !!countsFor(habit.name, [{ ...f, name: shortName(f) }]), same = own.find(is) ?? mineLike(habit.name, f => !ours(f)), anew = { key: NEWONE, add: true, name: habit.name };
+  return [...(same && !ours(same) ? [{ key: same.id, id: same.id, name: shortName(same), same: true }] : !same && room() ? [anew] : []), ...own.filter(f => f !== same && !ours(f)).map(f => ({ key: f.id, id: f.id, name: shortName(f) })), ...(same && !is(same) && room() ? [anew] : [])];      // only a guess: a new one stays a choice
 }
 // What I bring: the habit with its letter, and my plan. One that has to be added is only made here; it is mine when the answer is yes.
 function bring(habit, pick) {
@@ -564,7 +566,7 @@ function took(id, b) {
 async function join(c) {
   const p = c.name === 'name' ? under(c) : c, d = p?.d; if (!d) return; const r = d.peek?.race ?? raceOf(p.race), anew = ctx.isNew(); if (!r) return draw(p); if (!d.peek && !r.asked && runs(r)) { if (c !== p) ctx.closePage(); else draw(p); return; }      // it got through the first time
   const pick = choices(r.habit, person1(them(d.peek ? null : r)?.friend)).find(it => it.key === d.at);
-  if (!pick) return void open('counts', { d: { all: d.all, at: d.at, habit: r.habit.name } });
+  if (!pick) return void open('counts', { d: { all: d.all, at: d.at, pal: d.by, habit: r.habit.name } });
   if (!mine().ok) return void nameSheet(join, 'I’m in');
   const b = bring(r.habit, pick); if (!b) return; const own = { plan: b.plan, slot: b.slot, ...(r.prize && d.skip ? { noprize: true } : {}) }; let id = null;
   later(...(d.peek ? ['with', { by: d.by, habit: r.habit.name, id: b.f.id }] : ['with:' + r.id, b.f.id]));      // if the answer gets lost, mend() knows which one I meant
@@ -650,7 +652,7 @@ const DO = {
   async frask(c) { const p = person1(c.f), f = habitBy(c.d.habit); if (!p || !f) return draw(c); if (!await request(c, p, f, c.d)) return; if (!here(c)) return refresh(); if (under(c)?.f === p.id) back(() => bell(p.name)); else { goFriend(p.id, c); bell(p.name); } },
   // Said no once: the same question again, as it was. Without that habit of mine there is something to choose first.
   async fragain(c) {
-    const r = raceOf(c.race), p = person1(them(r)?.friend); if (!p) return; const f = habits().find(it => plain(it) && countsFor(r.habit.name, [{ ...it, name: shortName(it) }])), like = { like: r.habit.name, goal: r.habit.goal, prize: r.prize ?? '' };
+    const r = raceOf(c.race), p = person1(them(r)?.friend); if (!p) return; const f = mineLike(r.habit.name), like = { like: r.habit.name, goal: r.habit.goal, prize: r.prize ?? '' };
     if (!f || c.name !== 'askit') { const go = () => open('habit', { f: p.id, d: like }); return c.name === 'askit' ? back(go) : swap(c, 'habit', { f: p.id, d: like }); } if (await request(c, p, f, like, r.habit.name) && here(c)) ctx.closePage();
   },
   // An invite, or a question nobody answered yet. lose 0: somebody may have said yes a moment ago.
@@ -661,7 +663,7 @@ const DO = {
   },
   // being asked
   frjoin: c => join(c), frskip: c => { c.d.skip = !c.d.skip; draw(c); },
-  frcounts: c => open('counts', { d: { all: c.d.all, at: c.d.at, habit: (c.d.peek?.race ?? raceOf(c.race)).habit.name } }), frcount(c, d) { const it = under(c); if (it) it.d.at = d.v; ctx.closePage(); },
+  frcounts: c => open('counts', { d: { all: c.d.all, at: c.d.at, pal: c.d.by, habit: (c.d.peek?.race ?? raceOf(c.race)).habit.name } }), frcount(c, d) { const it = under(c); if (it) it.d.at = d.v; ctx.closePage(); },
   frin(c) { const id = them(raceOf(c.d.in))?.friend, by = c.d.by, news = () => bell(by); if (!id) return ctx.closePage(true); if (under(c)?.f === id) back(news); else { goFriend(id, c); if (!(c.d.anew && ctx.home(null, news))) news(); } },
   // the page for two
   frtick(c) { const r = raceOf(c.race), m = look(r); if (tick(r)) ticked(c, m.k); },

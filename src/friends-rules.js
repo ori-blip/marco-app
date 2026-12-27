@@ -76,6 +76,14 @@ const plain = name => String(name ?? '').normalize('NFC').toLowerCase().replace(
 // My habit with the same name (letters and numbers, nothing else), or null. A paused one can't take part.
 export const countsFor = (name, habits) => (plain(name) && (habits ?? []).find(f => !f.check && !f.paused && plain(f.name) === plain(name))) || null;
 
+// "Gym" is my "Go to the Gym" (Ori, 2026-12-26): what is left of a name without the small words, the numbers and the endings. Only a guess about
+// which habit of mine somebody means, shown before the yes; whether two habits are the same one is still countsFor, as on the server.
+const SMALL = new Set('a an the my to of for in on at by it do go get put hit have take some more daily every each day days today morning evening night time times session sessions min mins minute minutes hour hours page pages book books am pm x'.split(' '));
+const TWIN = { workout: 'gym', lift: 'gym', weight: 'gym', jog: 'run', meditation: 'meditat', tefilin: 'tefillin' };
+const stem = w => { let s = w; if (s.length > 5 && s.endsWith('ing')) s = s.slice(0, -3).replace(/([bdgmnprt])\1$/, '$1'); else if (s.length > 3 && s.endsWith('s') && !s.endsWith('ss')) s = s.slice(0, -1); if (s.length > 3) s = s.replace(/e$/, ''); return TWIN[s] ?? s; };
+const core = name => [...new Set((String(name ?? '').normalize('NFC').toLowerCase().replace(/['’]/g, '').replace(/\bwork(ing)? out\b/g, 'workout').replace(/\bbefore (bed|sleep)\b/g, '').match(/[\p{L}\p{M}]+/gu) ?? []).filter(w => !SMALL.has(w)).map(stem))].sort().join(' ');
+export const alike = (name, habits) => countsFor(name, habits) ?? ((core(name) && (habits ?? []).find(f => !f.check && !f.paused && core(f.name) === core(name))) || null);
+
 // An invite code as people type or paste it (small, with spaces or a dash, the link, the whole message or only its last line): its 8 letters, or null. As on the server.
 export function cleanCode(text) {
   if (typeof text !== 'string') return null;
