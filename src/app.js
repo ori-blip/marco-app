@@ -130,7 +130,7 @@ const live = () => S.habits.filter(h => !h.check && (isDone(h) || dueToday(h)));
 const doneN = () => S.habits.filter(h => !h.check && isDone(h)).length;
 // Marco's 6 moods (same faces and colours as the Marco gadget). Mood follows each open habit's cue (spec 3 #9, 2C, 2E):
 // restless from cue − 30; after the cue a `by` / `no` habit gives the waiting face (unknown is not failure), a `do` habit
-// turns grumpy from cue + 60. A habit with no time keeps the clock: waiting after noon, restless at 6 PM, grumpy at 9 PM
+// turns grumpy from cue + 60. A habit with no time means "some time today" (Ori, 2026-12-26): waiting after noon, restless only from 9 PM, never grumpy
 // (`by` / `no` never past waiting). The most pressing open habit sets the face. Calm, never grumpy, after a Rough or Meh day,
 // after 22:00 and while the miss line shows. Heartbroken only when you come back after 2+ days away, until your first tap.
 // Done = proud. A phone with a desk Marco: always the gadget's face instead (Ori, 2026-12-23). Only the words stay kind.
@@ -138,7 +138,7 @@ let missed = false;                                      // set at start when yo
 const wrap = at => (at < 240 ? (marcoClock() ? L.DAY_END : at + 1440) : at);          // a time after midnight belongs to the evening before (like mins())
 function habitMood(h, m) {
   const k = hkind(h), at = atOf(h), noon = m >= 12 * 60 ? 1 : 0;
-  if (at == null) { const clock = m >= 21 * 60 ? 3 : m >= 18 * 60 ? 2 : noon; return k === 'do' ? clock : Math.min(clock, 1); }
+  if (at == null) { const clock = m >= 21 * 60 ? 2 : noon; return k === 'do' ? clock : Math.min(clock, 1); }
   const a = wrap(at);
   if (k !== 'do') return m >= a ? 1 : m >= a - 30 ? 2 : noon;
   return m >= a + 60 ? 3 : m >= a - 30 ? 2 : noon;
