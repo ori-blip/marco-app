@@ -10,7 +10,7 @@ import * as L from './link.js';
 import { openWorks } from './works.js';
 import { cut, cardHtml, formHtml, formIcon, flexLine, onDay, every, scheduleText, iconPath, kindOf, hkind, KINDS, atOf, atText, atShort, deadline,
   unsure, nameTime, vague, whenRow, cleanTill, autoTiny, badDay, setupFor, suggest, cueWord, MOMENT, WHEN, shapeReady, setVague, retime } from './habit.js';
-import { CLOUD, FN_CHAT, LINK, VERSION } from './config.js';
+import { ACCOUNTS, CLOUD, FN_ACCOUNT, FN_CHAT, LINK, VERSION } from './config.js';
 import * as B from './backup.js';
 import * as P from './install.js';
 import { helloHtml, IDEAS } from './hello.js';
@@ -340,7 +340,7 @@ function opened() {
 const HS = () => (S.health ??= {});
 const ENV = { perm: null, sub: null };
 let HA = null, howTo = false;
-const envNow = () => ({ backupAt: B.lastBackup(), backupFails: B.fails(), perm: ENV.perm, sub: ENV.sub });
+const envNow = () => ({ backupAt: B.newer(S.bk) ? Date.now() : B.lastBackup(), backupFails: B.newer(S.bk) ? 0 : B.fails(), perm: ENV.perm, sub: ENV.sub });
 async function pipes() {
   ENV.perm = 'Notification' in window ? Notification.permission : null;
   if (!S.nudge?.on) return;
@@ -466,6 +466,7 @@ function queue() {
   const D = day(), R = S.days[rk('day')] ?? { done: {}, skip: [] }, m = mins(), out = [];
   if (linked() && S.link.lost && S.link.later !== SES) out.push({ type: 'lost' });      // "Marco forgot your habits." (wiped or replaced)
   if (S.back?.day === todayKey() && !S.back.done) out.push({ type: 'back' });           // 1. "You're back" (Go)
+  { const w = accAsk(); if (w) out.push({ type: w }); }                                 // accounts: which phone's, or which Marco
   if (bugAsk()) out.push({ type: 'bug' });
   if (R.day != null && R.day < 3 && R.gut == null && R.dayAt && Date.now() - R.dayAt < 3600e3 && !R.skip.includes('gut')) out.push({ type: 'gut' });
   // The hour before a habit's cue belongs to the cue line (spec 2C, mockup 4): the check-in waits (it stays open after).
@@ -603,6 +604,10 @@ function home() {
   if (now) {
     if (now.type === 'lost') {                          // a wiped or replaced Marco: nothing is copied from him before he says so
       title = 'Marco forgot your habits.'; sub = '<b>Put them back?</b>'; acts = `<div class="pri" data-act="lostyes" role="button">Put them back</div><div class="lt" data-act="lostno" role="button">Later</div>`;
+    } else if (now.type === 'newer') {                 // two phones on one account: nothing is saved over the other's before he says so
+      title = 'Your other phone has newer progress.'; sub = '<b>Pick one. The other one is kept</b>'; rev = true; acts = yn(['acuse', 'Use it here'], ['ackeep', 'Keep this phone’s']);
+    } else if (now.type === 'which') {
+      title = 'Which progress?'; sub = '<b>Your account has other progress</b>'; acts = `<div class="pri" data-act="acwhich" role="button">Pick one</div><div class="lt" data-act="aclater" role="button">Later</div>`;
     } else if (now.type === 'ln') {                            // "Laptop shut by 8pm last night?" Yes · No (spec 2C)
       const when = night(now.h) ? 'last night' : 'yesterday', full = `${now.h.name} ${when}?`;
       // A long name doesn't fit one line: "Kept it last night?" with the name in the sub (like the "all kept?" item).
@@ -828,7 +833,7 @@ function settings() {
     ${LINK ? `<div class="set" data-act="gadget" role="button"><b>Your Marco<i class="sub soft">${gadgetLine()}</i></b><span class="go">${linked() ? 'Open' : 'Link'}</span></div>` : ''}
     ${ownBrain() ? `<div class="set" data-act="ckey" role="button"><b>Chat<i class="sub soft">${keyLine()}</i></b><span class="go">${KEYS.get() ? 'Change' : 'Add key'}</span></div>` : ''}
     ${F.myName() ? `<div class="set" data-act="frme" role="button"><b>Friends<i class="sub soft">Name, rules, delete</i></b><span class="go">Open</span></div>` : ''}
-    <div class="set" data-act="backup" role="button"><b>Backup<i class="sub soft">${backedUp()}</i></b><span class="go">Your code</span></div>
+    ${accRow()}
     <div class="lnk" data-act="close" role="button">Close</div>`);
 }
 // ---------- his own Claude key (Settings > Chat, only on a phone linked to a Marco) ----------
@@ -890,14 +895,84 @@ const marcoUp = () => (loading ??= import('./marco.js').then(async m => { M = m;
 // signal that's back, the next minute and the next return try again.
 const hasMarco = () => LINK && !!(S.link || localStorage.getItem('marco-auth')), upAgain = () => (!M && hasMarco() ? marcoUp().catch(() => {}) : null);
 addEventListener('online', upAgain);
-const backedUp = () => { const t = B.lastBackup(); if (!t) return 'Not yet'; const m = Math.round((Date.now() - t) / 6e4);
+const backedUp = () => { if (B.newer(S.bk)) return 'Not saved. Your other phone is newer'; const t = B.lastBackup(); if (!t) return 'Not yet'; const m = Math.round((Date.now() - t) / 6e4);
   return m < 2 ? 'Saved just now' : m < 60 ? `Saved ${m} min ago` : m < 1440 ? `Saved ${Math.round(m / 60)} h ago` : `Saved ${Math.round(m / 1440)} days ago`; };
 // Backup: the code unlocks your data on any phone. Restore replaces what's on this phone (asks first).
 const backupSheet = (msg = '') => sheet(`<h3>Backup</h3><div class="bk-code">${S.bk}</div>
-  <div class="soft bk-note">${msg ? esc(msg) : 'Type it on a new phone to get it all back.'}</div>
+  <div class="soft bk-note">${msg ? esc(msg) : (ACC ? backedUp() + '<br>' : '') + 'Type it on a new phone to get it all back.'}</div>
   <div class="acts"><div class="pri" data-act="bkcopy" role="button">Copy code</div></div>
   <form data-form="restore" class="bk-in"><input id="bkc" maxlength="24" autocomplete="off" autocapitalize="characters" placeholder="Restore from a code"><button class="lt" data-act="save" type="submit">Restore</button></form>
-  <div class="lnk" data-act="close" role="button">Close</div>`);
+  ${ACC && (S.bks?.length || kept().length) ? '<div class="lnk lav" data-act="bkold" role="button">Get your other progress back</div>' : ''}<div class="lnk" data-act="close" role="button">Close</div>`);
+// ---------- accounts (account.js, loaded only when it's needed; design/solo/account/BUILD.md) ----------
+// Beside S, on this phone only: { name, in: signed in, over: signed out (1: by itself, 2: he did it; the name stays), tell: a new account, he wasn't shown the backup code yet, todo: signed in, but the account wasn't reached yet, look: when the account was last asked, other: it has another backup code than this phone,
+// hi: everything just came back (2: the other phone's), del: "Delete account" was sent and never answered,
+// no: he was offered it here, whatever an older backup says }.
+// In S: acNo = he was offered it once (goes along to a new phone), bks = the backup codes of the progress he didn't pick.
+// kept() = the last two states another one took the place of, only on this phone: what he ticked here and nowhere else is never just gone.
+const ACC = ACCOUNTS !== 'off' && !!FN_ACCOUNT, ACK = 'solo-account';
+const acc = () => { try { return (ACC && JSON.parse(localStorage.getItem(ACK))) || {}; } catch { return {}; } };
+const accKeep = o => { try { localStorage.setItem(ACK, JSON.stringify({ ...acc(), ...o })); } catch {} };
+const kept = () => { try { return JSON.parse(localStorage.getItem('solo-kept')) || []; } catch { return []; } };
+const keepCopy = (state = S, at = new Date().toISOString(), not = null) => { const l = [...kept().filter(x => x.id !== not), { id: uid(), at, state }]; for (const n of [2, 1]) try { return localStorage.setItem('solo-kept', JSON.stringify(l.slice(-n))); } catch {} };
+let accM = null, accLater = '';
+const accUp = () => (accM ??= import('./account.js').then(m => { m.init(ACH); return m; }).catch(e => { accM = null; throw e; }));
+const accAsk = () => { if (!ACC) return null; if (B.newer(S.bk)) return 'newer'; return acc().other && accLater !== SES ? 'which' : null; };
+const helloUp = () => !!pg?.querySelector('.hello'), sheetUp = () => !document.getElementById('sheet').hidden;
+// Every sheet before this one goes, also from the phone's Back: signed in, nobody goes back to a used code.
+function onlySheet(html) {
+  if (!sheetUp()) return sheet(html); const n = shBack.length; shBack.length = 0; document.querySelector('#sheet .sh').innerHTML = html; if (n) { shSkip++; history.go(-n); }
+}
+// A backup takes this phone's place. The phone keeps its own secret, its reminders and its link to a desk Marco; the codes of other progress
+// that were here are kept, and what was on it: in its own box, or else as a copy on this phone. copy: the state is that kept copy.
+async function putBack(state, at, copy = null, hi = 1) {
+  if (ACC) {
+    if (copy) state = { ...state, bk: S.bk }; const own = !isNew(), two = state.bk !== S.bk;      // a kept copy goes on under this phone's code
+    const safe = own && two && await Promise.race([B.push(S, CLOUD.key).catch(() => false), new Promise(r => setTimeout(r, 3000))]); if (own && !safe) keepCopy(S, undefined, copy);
+    const bks = [...new Set([...(state.bks ?? []), ...(S.bks ?? []), ...(own ? [S.bk] : [])])].filter(c => c !== state.bk).slice(-5); state = { ...state, ...(bks.length ? { bks } : {}) }; ownLink(state);
+    if (state.nudge?.on && !S.nudge.on) Object.assign(state, { hello: state.hello ?? todayKey(), bugged: S.bugged, bugDay: S.bugDay });      // reminders were on there and are off here: he may ask once more, unless he got his answer here
+    B.stop();
+  }
+  await F.restored(state); localStorage.setItem(KEY, JSON.stringify({ ...state, secret: S.secret, nudge: { ...state.nudge, on: S.nudge.on }, health: undefined }));
+  for (const k of ['solo-backup-at', 'solo-backup-sig', 'solo-backup-fail']) localStorage.removeItem(k); if (ACC) { B.saw(state.bk, at); accKeep({ look: 0, other: undefined, hi }); } location.reload();
+}
+// The link belongs to the phone: a backup from a phone without one says "off", and the changes for Marco that wait here still have to go. The
+// habits and what they agreed on with Marco stay a pair, from the backup; Marco's own state puts the rest right (merge). Another Marco's: link anew.
+function ownLink(state) {
+  let me; try { me = LINK && localStorage.getItem('marco-auth'); } catch {} if (!me || !S.link || S.link.draft || !state.link) return;
+  if (state.link.dev === S.link.dev) { state.link = { ...state.link, tz: S.link.tz, out: S.link.out, off: S.link.off }; return; }
+  delete state.link; state.habits = state.habits.map(({ mid, solo, ...h }) => h);
+}
+const ACH = { get S() { return S; }, acc, keep: accKeep, save, persist, render, sheet, onlySheet, closeSheet, toast, isNew: () => isNew(), putBack, kept, keepCopy, ask: r => { restoring = r; askRestore(); }, find: c => findBackup(c), found: () => (isNew() && !S.fr?.key ? putBack(restoring.state, restoring.at) : askRestore('close')), copy: t => copy(t), sheetUp, saved: () => savedTx(),
+  free: () => !sheetUp() && (!layers.length || (layers.length === 1 && helloUp())), hello: () => { if (helloUp()) page(helloHtml(P.greeting(), helloAcc()), 'pg', false); } };
+const helloAcc = () => { const A = acc(); return !ACC ? '' : !A.in ? 'in' : A.todo ? 'todo' : 'ok'; };      // todo: signed in, but nothing came back or was stored yet: it opens again
+const savedTx = () => (B.lastBackup() ? backedUp().toLowerCase() : 'not saved yet');
+function accRow() {
+  const row = (act, name, sub, go) => `<div class="set" data-act="${act}" role="button"><b>${name}<i class="sub soft">${sub}</i></b><span class="go">${go}</span></div>`, A = acc();
+  if (!ACC) return row('backup', 'Backup', backedUp(), 'Your code');
+  if (!A.in) return row('acset', 'Account', A.over ? (A.over === 2 ? 'You’re signed out' : 'You were signed out') : 'Keep your progress safe', A.over ? 'Sign in' : 'Create');
+  if (A.other) return row('acwhich', 'Account', 'Your account has other progress', 'Pick one'); if (A.todo) return row('acretry', 'Account', 'Not saved yet', 'Finish'); if (B.newer(S.bk)) return row('acnewer', 'Account', backedUp(), 'Pick one');
+  return row('acopen', 'Account', `<span class="acl"><span>${esc(A.name)}</span>, ${savedTx()}</span>`, 'Open');
+}
+function accAct(a, el) {
+  if (!ACC || (el.closest('.next') && itemUnseen())) return; if (a === 'aclater') { accLater = SES; return render(); }
+  accUp().then(m => m.act(a, el)).catch(() => sheet('<h3>Sign in</h3><div class="soft acs">No connection. Try again.</div><div class="lnk" data-act="close" role="button">Close</div>'));
+}
+// Does the account still have this phone's code? The other phone may have picked other progress. At most every 3 hours.
+function accLook() {
+  const A = acc(); if (!A.in || navigator.onLine === false || (!A.todo && !A.del && Math.abs(Date.now() - (A.look || 0)) < 3 * 3600e3)) return;
+  accUp().then(m => m.settle({ quiet: true }).then(() => { if (clear()) { render(); m.tell(); } })).catch(() => {});
+}
+// Offered once ever: ticks on 3 days, nothing else asked or open, online. Shown = offered: closing it is a no.
+const accOffer = () => setTimeout(() => { const A = acc(); if (!ACC || A.in || A.over || A.no || S.acNo || !S.tapped || said || inst || instSoon || navigator.onLine === false || !clear() || closing || queue().length) return;
+  if (Object.values(S.days).filter(D => Object.keys(D?.done ?? {}).length).length < 3) return; accUp().then(m => { if (!clear() || said) return; S.acNo = 1; persist(); accKeep({ no: 1 }); m.offer(); }).catch(() => {}); }, 1500);
+// Each open and return.
+function accStart(first = false) {
+  if (!ACC) return; const A = acc();
+  if (first && A.hi) { accKeep({ hi: undefined }); toast(A.hi === 2 ? 'Now the same as your other phone.' : 'It’s all back.'); render(); }
+  accLook(); accOffer();
+}
+if (ACC) { B.holds(async () => { if (!acc().del) return false; if (navigator.onLine !== false) await accUp().then(m => m.settle({ quiet: true })).catch(() => {}); return !!acc().del; });
+  B.told(() => { if (clear()) render(); else homeKey = ''; }); addEventListener('online', accLook); }
 // ---------- Marco on the home screen (install.js) ----------
 // Closing it any way (Not now, Back) counts as an answer; opening the page again without one shows it again.
 let inst = null;                                         // { at, bring, save, note }: what the open page shows
@@ -935,7 +1010,7 @@ const isNew = () => L.untouched(S) && !S.tapped;           // nothing of his own
 const hi = () => { S.habits = S.habits.filter(h => h.check); S.hello ??= todayKey(); };      // the old starter habits, never touched, make room
 function showHello() {
   hi(); save(); render();
-  page(helloHtml(P.greeting()), 'pg');
+  page(helloHtml(P.greeting(), helloAcc()), 'pg');
 }
 const bugAsk = () => !!S.hello && S.tapped && !S.bugged && !S.nudge.on && !linked() && !said && !inst && !instSoon
   && N.cloudReady() && N.pushOk() && Notification.permission !== 'denied' && (!S.bugDay || daysFrom(S.bugDay, todayKey()) < 2);
@@ -959,8 +1034,8 @@ async function findBackup(code) {
   catch (e) { return e.message === 'none' ? 'No backup for that code.' : e.message === 'bad' ? 'Couldn’t open that backup.' : 'No connection. Try again.'; }
 }
 function askRestore(cancel = 'backup') {
-  const n = Object.keys(restoring.state.days || {}).length;
-  sheet(`<h3>Replace this phone’s data?</h3><div class="soft bk-note">${n} day${n === 1 ? '' : 's'} of history, ${(restoring.state.habits || []).length} habits. What’s on this phone now is replaced.${F.on() && S.fr?.key ? ' Your friends here go too.' : ''}</div>
+  const n = Object.keys(restoring.state.days || {}).length, m = (restoring.state.habits || []).filter(h => !h.check).length;
+  sheet(`<h3>Replace this phone’s data?</h3><div class="soft bk-note">${n} day${n === 1 ? '' : 's'} of history, ${m} habit${m === 1 ? '' : 's'}. What’s on this phone now is replaced.${F.on() && S.fr?.key ? ' Your friends here go too.' : ''}</div>
     <div class="acts"><div class="pri" data-act="bkyes" role="button">Replace</div></div><div class="lnk" data-act="${cancel}" role="button">Cancel</div>`);
 }
 const UP = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#C3B1FF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>`;
@@ -1148,7 +1223,7 @@ function schedOf(x) {
 // What home is asking under the chat, with its buttons, so chat can answer it like a tap. Sleep, day and gut have their own
 // actions; a health alert's fix needs the phone; what friends do is never told to the chat.
 function homeAsk() {
-  const q = queue()[0]; if (!q || ['sleep', 'day', 'gut', 'health', 'friend'].includes(q.type) || itemKey(q) !== shownItem) return null;
+  const q = queue()[0]; if (!q || ['sleep', 'day', 'gut', 'health', 'friend', 'newer', 'which'].includes(q.type) || itemKey(q) !== shownItem) return null;
   const tx = e => e?.textContent.replace(/\s+/g, ' ').trim() || '', btns = [...app.querySelectorAll('.next .acts [data-act]')].filter(b => b.dataset.act !== 'chat');
   const text = [said ? '' : tx(app.querySelector('.V3 h2')), tx(app.querySelector('.V3 .l2'))].filter(Boolean).join(' ');      // empty: a reply covers a tip
   return btns.length && text ? { key: itemKey(q), btns, q: text } : null;
@@ -1483,6 +1558,7 @@ const gone = h => { S.gone = [...(S.gone || []).filter(g => g.id !== h.id), { ..
 
 function act(a, el) {
   if (closing) return;                                   // a page is closing: ignore the extra tap
+  if (a.startsWith('ac')) return void accAct(a, el);
   if (a !== 'friends' && a.startsWith('fr')) return void F.act(a, el);
   const id = el.dataset.id, D = day();
   const h = S.habits.find(x => x.id === id), t = S.todos.find(x => x.id === id);
@@ -1632,6 +1708,7 @@ function act(a, el) {
       S.habits = S.habits.filter(x => x.id !== id); save(); settings(); render(); return;
     case 'close': closeSheet(); return;
     case 'backup': backupSheet(); return;
+    case 'bkold': if (S.bks?.length === 1 && !kept().length) restore(S.bks[0]); else accUp().then(m => m.old()).catch(() => backupSheet('No connection. Try again.')); return;
     case 'install': afterSheet(showInstall); return;
     case 'hpick': { const x = IDEAS[+el.dataset.v]; if (S.habits.some(y => !y.check)) return;
       const { name, ...more } = x; S.habits.push(newHabit(name, more)); save(); closePage(); return; }
@@ -1647,7 +1724,7 @@ function act(a, el) {
     case 'instback': if (inst) instPage({ ...inst, step: '' }); return;
     case 'instlink': { const to = P.address(inst?.friend?.code || F.waiting()); copy(to).then(ok => (ok ? instSay('Copied. Paste it there.') : instSay('Hold to copy: ', to))); return; }
     case 'bkcopy': copy(S.bk).then(ok => backupSheet(ok ? 'Copied.' : 'Hold the code to copy it.')); return;
-    case 'bkyes': if (restoring?.state) { const { state } = restoring; restoring = null; F.restored(state).then(() => { localStorage.setItem(KEY, JSON.stringify({ ...state, secret: S.secret, nudge: { ...state.nudge, on: S.nudge.on }, health: undefined })); localStorage.removeItem('solo-backup-at'); localStorage.removeItem('solo-backup-sig'); localStorage.removeItem('solo-backup-fail'); location.reload(); }); } return;
+    case 'bkyes': if (restoring?.state) { const { state, at, copy } = restoring; restoring = null; putBack(state, at, copy); } return;
   }
   save(); render();
 }
@@ -1823,6 +1900,7 @@ document.addEventListener('submit', e => { if (e.target.id === 'habit') { e.prev
   if (e.target.classList.contains('vague') || ['tiny', 'setup'].includes(document.activeElement?.id)) return void document.activeElement?.blur();   // a vague wish: Enter only closes the keyboard, so the choice is seen
   return void act('hsave', e.target.querySelector('[data-act=hsave]')); } if (!e.target.dataset.form) return; e.preventDefault();
   if (e.target.dataset.form.startsWith('fr')) return void F.submit(e.target);
+  if (e.target.dataset.form.startsWith('ac')) return void accAct(e.target.dataset.form, e.target);
   if (e.target.dataset.form === 'restore') return void restore(document.getElementById('bkc').value);
   if (e.target.dataset.form === 'gcode') return void gcode(document.getElementById('gc').value);
   if (e.target.dataset.form === 'ckey') return void newKey(document.getElementById('ck').value);
@@ -1861,7 +1939,7 @@ addEventListener('storage', e => { if (e.key === KEY && reread()) { Ik = ''; zon
 const heard = async () => { if (M ? linked() : hasMarco()) await Promise.race([M ? M.pull() : upAgain(), new Promise(r => setTimeout(r, 2500))]); };
 document.addEventListener('visibilitychange', async () => { if (!document.hidden && reread()) { Ik = ''; zone(); } if (!document.hidden && stale && !layers.length && document.getElementById('sheet').hidden) return location.reload();
   if (!document.hidden) askUpdate();
-  if (!document.hidden) { await inbox(); await pipes(); await heard(); SES = uid(); opened(); save(); render(); F.pull(); setTimeout(checkNew, 400); } });
+  if (!document.hidden) { await inbox(); await pipes(); await heard(); SES = uid(); opened(); save(); render(); F.pull(); setTimeout(checkNew, 400); accStart(); } });
 // A new day while open: the review runs for it (slip, the week's item, an early Fix).
 let revDay = todayKey();
 setInterval(() => { if (document.hidden) return; upAgain(); if (todayKey() !== revDay) { revDay = todayKey(); opened(); save(); } if (document.getElementById('sheet').hidden) render(); }, 60_000);   // new day, evening check-in
@@ -1900,5 +1978,6 @@ const PAIR = () => LINK && /pair=(\d{6})/.exec(location.hash + location.search)?
   if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
   if (S.nudge.on) N.shareConfig(S.secret);
   F.pull();
+  accStart(true);
 })();
 document.addEventListener('contextmenu', e => { if (e.target.closest('.todo')) e.preventDefault(); });

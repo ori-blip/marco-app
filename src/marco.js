@@ -78,10 +78,11 @@ async function fetchNow() {
     const ids = A.S.link.out.filter(o => o.sent).map(o => o.cid), ask = ids.length ? db.from('commands').select('cid, done_at, result').eq('device_id', dev).in('cid', ids) : { data: [] };      // (what it no longer knows, it has cleaned up)
     const [d, c] = await Promise.all([row(dev), ask]);
     if (!d) { const m = await mine(); if (!m.includes(dev) && now.member) { now.member = false; A.gone?.(); } return; }
+    const healed = A.S.link.off; if (healed) A.update(S => { delete S.link.off; });      // it said "Link is gone", but Marco answers this phone: it isn't
     now.member = true; const st = d.state || {}; now.known = true; now.seen = Math.max(Date.parse(d.seen_at || 0) || 0, Date.parse(d.state_at || 0) || 0); now.bat = st.bat ?? null; now.screen = st.screen ?? null; now.vacation = !!st.vacation;
     const was = now.online; now.online = Date.now() + skew - now.seen < 90_000;
     let r; A.update(S => { L.push(S, L.dayNo(A.today())); r = L.merge(S, { state: d.state, stateAt: d.state_at, seenAt: d.seen_at, now: Date.now() + skew, asked: c.error ? [] : ids, cmds: (c.data || []).map(x => ({ cid: x.cid, done: !!x.done_at, doneAt: x.done_at, result: x.result })) }, L.dayNo(A.today()), h => A.paused(h)); });
-    for (const t of new Set(r.said)) A.say(t); if (r.changed || was !== now.online) A.changed(); freshRule(st);
+    for (const t of new Set(r.said)) A.say(t); if (r.changed || healed || was !== now.online) A.changed(); freshRule(st);
     if (A.S.link?.out.some(o => !o.sent)) flush().then(quick);
   } catch (e) { if (netErr(e)) { const was = now.online; now.online = Date.now() + skew - now.seen < 90_000; if (was !== now.online) A.changed(); } else console.warn('Marco link', e); }
 }

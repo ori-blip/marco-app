@@ -2,7 +2,7 @@
 // from the backup code (S.bk: 20 random letters, its own code, never sent anywhere; S.secret is NOT used because
 // nudges and chat send it to the cloud). The cloud stores only the locked box under a hash of the code, so it
 // can't read your data, and nobody can find your box without the code. Restore = type the code on any phone.
-import { FN_BACKUP } from './config.js';
+import { ACCOUNTS, FN_BACKUP } from './config.js';
 
 const enc = new TextEncoder(), dec = new TextDecoder();
 const hash = async s => new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode(s)));
@@ -24,28 +24,70 @@ async function keys(code) {
 const call = async (body, apikey) => {
   const r = await fetch(FN_BACKUP, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey }, body: JSON.stringify(body) });
   const j = await r.json().catch(() => ({}));
-  if (!r.ok || j.error) throw new Error(j.error || 'down');
+  if (!r.ok || j.error) throw Object.assign(new Error(j.error || 'down'), { at: j.at, iv: j.iv });
   return j;
 };
+
+// ---------- two phones on one box (accounts) ----------
+// What this phone knows of its box, beside S: { bk, on: it looks before it writes (once signed in), at: the box's time as this phone last
+// wrote or read it, word for word, ivs: the first part of what it sent (an answer that got lost must not look like another phone),
+// newer: the time of the other phone's newer one }. While newer stands nothing is written, until he has picked.
+const BOX = 'solo-backup-box', NEVER = '1970-01-01T00:00:00Z', TWO = ACCOUNTS !== 'off'; let hear = null, off = false;
+const box = bk => { let r = null; try { r = TWO && JSON.parse(localStorage.getItem(BOX)); } catch {} return r?.bk === bk ? r : { bk, on: r?.on }; };
+const note = (bk, o) => { if (TWO) try { localStorage.setItem(BOX, JSON.stringify({ ...box(bk), ...o })); } catch {} };
+export const newer = bk => box(bk).newer || null;
+export const told = f => { hear = f; };                          // called when the other phone turns out to be newer
+export const watch = bk => note(bk, { on: 1 });                    // signed in: from now on it never writes without having looked
+export const at = bk => box(bk).at;
+// A deletion of the account that was never answered: nothing goes out until that's clear (account.js). hold = asks, true: still not clear
+let hold = null; export const holds = f => { hold = f; };
+export const saw = (bk, at) => { if (!TWO) return; note(bk, { at, newer: undefined }); if (at) localStorage.setItem(LAST, String(Date.parse(at))); };
+export const keepMine = (bk, at) => note(bk, { at: at ?? newer(bk) ?? box(bk).at, newer: undefined });      // "Keep this phone's": the next save writes over what he was told of (at: what he keeps a copy of), nothing later
+// A box this phone has no time of (it was saved before there were accounts, by this phone or by an older one with the same code): is what's
+// in it this phone's own last save, or the other phone's? Exactly the same text as the last save, or its first part;
+// only where neither is known the time decides.
+async function first(bk, id, key, apikey) {
+  const { blob, at } = await call({ get: { id } }, apikey), sig = localStorage.getItem(SIG); if (!blob) return { at: NEVER, own: true }; if (box(bk).ivs?.includes(blob.split('.')[0])) return { at, own: true };
+  if (!sig) return { at, own: Date.parse(at) < lastBackup() + 3 * 60e3 };
+  try { return { at, own: await sigOf(await unlock(blob, key)) === sig }; } catch { return { at, own: false }; }
+}
+const other = (bk, at) => { note(bk, { newer: at }); hear?.(); return Object.assign(new Error('newer'), { at }); };
+async function send(bk, id, key, blob, apikey) {
+  if (box(bk).on && !box(bk).at) { const { at, own } = await first(bk, id, key, apikey); if (!own) throw other(bk, at); note(bk, { at }); }
+  note(bk, { ivs: [...(box(bk).ivs ?? []), blob.split('.')[0]].slice(-8) });
+  for (let n = 0; ; n++) {
+    const { on, at } = box(bk);
+    try { const r = await call({ put: { id, blob, ...(on && at ? { was: at } : {}) } }, apikey); note(bk, { at: r.at }); return; }
+    catch (e) {
+      if (e.message !== 'newer') throw e;
+      if (n < 2 && box(bk).ivs?.includes(e.iv)) { note(bk, { at: e.at }); continue; }      // it's his own: saved, only the answer got lost
+      throw other(bk, e.at);
+    }
+  }
+}
 
 export const lastBackup = () => +localStorage.getItem(LAST) || 0;
 // Tries that failed in a row (the data health alert, spec 5d rule 2: "the last 2 tries failed"). Offline doesn't count:
 // the app works offline by design, and 3+ days without a backup is caught by the age rule.
 export const fails = () => +localStorage.getItem(FAIL) || 0;
 
+const sigOf = async S => hex(await hash(JSON.stringify({ ...S, seen: 0, health: 0 })));   // opens / alerts aren't a change
+async function unlock(blob, key) { const [iv, shut] = blob.split('.').map(unb64); return JSON.parse(dec.decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, shut))); }
+
 // force = "Back up now": send even when nothing changed since the last backup.
 export async function push(S, apikey, force = false) {
-  if (!FN_BACKUP || !codeOk(S.bk)) return false;
+  if (!FN_BACKUP || !codeOk(S.bk) || off) return false;
+  if (await hold?.()) throw new Error('held'); if (newer(S.bk)) throw new Error('newer');
   try {
-    const text = JSON.stringify(S), sig = hex(await hash(JSON.stringify({ ...S, seen: 0, health: 0 })));   // opens / alerts aren't a change
+    const text = JSON.stringify(S), sig = await sigOf(S);
     if (!force && sig === localStorage.getItem(SIG)) return true;   // nothing real changed (just opened): don't overwrite
     const { id, key } = await keys(S.bk), iv = crypto.getRandomValues(new Uint8Array(12));
-    const box = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, enc.encode(text)));
-    await call({ put: { id, blob: b64(iv) + '.' + b64(box) } }, apikey);
+    const shut = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, enc.encode(text)));
+    await send(S.bk, id, key, b64(iv) + '.' + b64(shut), apikey);
     localStorage.setItem(LAST, String(Date.now())); localStorage.setItem(SIG, sig); localStorage.removeItem(FAIL);
     return true;
   } catch (e) {
-    if (navigator.onLine !== false) localStorage.setItem(FAIL, String(fails() + 1));
+    if (navigator.onLine !== false && e.message !== 'newer') localStorage.setItem(FAIL, String(fails() + 1));
     throw e;
   }
 }
@@ -57,8 +99,7 @@ export async function pull(code, apikey) {
   const { blob, at } = await call({ get: { id } }, apikey);
   if (!blob) throw new Error('none');
   try {
-    const [iv, box] = blob.split('.').map(unb64);
-    const state = JSON.parse(dec.decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, box)));
+    const state = await unlock(blob, key);
     if (!state || !Array.isArray(state.habits) || typeof state.days !== 'object') throw 0;
     state.bk = normCode(code);                                    // keep backing up to the same box
     return { state, at };
@@ -68,7 +109,11 @@ export async function pull(code, apikey) {
 // Back up a few seconds after the last change, and right away when the app goes to the background.
 let timer = null, pending = null;
 export function schedule(S, apikey) {
+  if (off) return;
   pending = () => push(S, apikey).catch(() => {});
   clearTimeout(timer); timer = setTimeout(() => { const f = pending; pending = null; f?.(); }, 8000);
 }
+// Right before a backup takes this phone's place: what still waits belongs to the old state and must never land on the new box.
+export const stop = () => { off = true; clearTimeout(timer); pending = null; };
+export const forget = () => { for (const k of [LAST, SIG, FAIL, BOX]) localStorage.removeItem(k); };
 addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && pending) { clearTimeout(timer); const f = pending; pending = null; f(); } });
