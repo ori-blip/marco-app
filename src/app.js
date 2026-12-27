@@ -8,7 +8,7 @@ import { digest, aliases, todayKey, dayNow, insights, tidy, monday, earlyFix, sl
   health, snoozed, brainEmpty, counted, rate, setClock, marcoClock, wall, clock, calDay, ahead, byTime, whenTx } from './brain.js';
 import * as L from './link.js';
 import { openWorks } from './works.js';
-import { cut, cardHtml, formHtml, formIcon, flexLine, buddyHtml, BUDDY_N, onDay, every, scheduleText, iconPath, kindOf, hkind, KINDS, atOf, atText, atShort, deadline,
+import { cut, cardHtml, formHtml, formIcon, flexLine, onDay, every, scheduleText, iconPath, kindOf, hkind, KINDS, atOf, atText, atShort, deadline,
   unsure, nameTime, vague, whenRow, cleanTill, autoTiny, badDay, setupFor, suggest, cueWord, MOMENT, WHEN, shapeReady, setVague, retime } from './habit.js';
 import { CLOUD, FN_CHAT, LINK, VERSION } from './config.js';
 import * as B from './backup.js';
@@ -736,21 +736,14 @@ const gutStep = () => { const [e, w] = ASK.day.o[rated() - 1];
 // Full pages and the habit card, as in the Marco app (habit.js). One layer; Back steps through it.
 // Bowerbird's rules (2026-12-17): each page or card is its own layer with its own history step; home stays in the
 // DOM underneath and is never redrawn on Back (only if something changed); a layer animates in once, and out at once.
-const layers = []; let pg = null, homeKey = '';
+const layers = []; let pg = null, homeKey = '', invited = false;      // invited: a page right at the start, over a home nobody has seen yet: it stands at once
 function page(html, cls = 'pg', push = true) {
-  if (!push && pg) { pg.classList.add('still'); if (!glide(html)) pg.innerHTML = html; fitPage(); return; }   // redraw in place: no second slide-in (Ori's video, 2026-12-18)
+  if (!push && pg) { pg.classList.add('still'); pg.innerHTML = html; fitPage(); return; }   // redraw in place: no second slide-in (Ori's video, 2026-12-18)
   if (!layers.length) homeKey = JSON.stringify(S);
-  const el = document.createElement('div'); el.className = cls + ' in'; el.innerHTML = html;
+  const el = document.createElement('div'); el.className = cls + (invited ? ' now in' : ' in'); el.innerHTML = html;
   document.body.appendChild(el); layers.push(el); pg = el; fitPage();
   history.pushState({ pg: layers.length }, '');
   document.documentElement.classList.add('lock');
-}
-// Another slide of the same strip: it glides there, only the dots and the buttons are new.
-function glide(html) {
-  const was = pg.querySelector('.bd .trk'); if (!(was?.children.length > 1)) return false;
-  const box = document.createElement('div'); box.innerHTML = html; const trk = box.querySelector('.bd .trk'); if (trk?.children.length !== was.children.length) return false;
-  for (const q of ['.prog', '.bd-foot']) pg.querySelector(q).replaceWith(box.querySelector(q));
-  was.classList.remove('drag'); was.style.transform = trk.style.transform; return true;
 }
 // One close at a time: a second tap (Save twice, Back + X) does nothing until the first close lands, so nothing runs
 // twice and we never step back out of the app. If the browser drops the Back step, the layers close anyway.
@@ -784,7 +777,6 @@ if (history.state && (history.state.pg || history.state.sheet || history.state.c
 const cantTx = h => { const w = cant(h); return w && !(day().done[h.id]) ? { rest: 'Rest day', paused: 'Paused', goal: `${weekCount(h)}/${h.goal} this week` }[w] || '' : ''; };
 const openCard = (h, pick, again, late) => page(cardHtml(h, S, dayNow(), { pick, late, can: k => !cant(h, k), no: cantTx(h) }), 'ov', !again);
 const afterSheet = go => { if (!document.getElementById('sheet').hidden) { addEventListener('popstate', () => setTimeout(go, 30), { once: true }); closeSheet(); } else go(); };
-let buddyAt = 0;
 // What's working: proven links from brain.js, worked out once per day (or when habits change).
 let I = null, Ik = '';
 // A snag in the pattern brain never breaks a screen (spec 5d rule 4): an empty answer, brainErr = the day, the alert.
@@ -907,17 +899,19 @@ const backupSheet = (msg = '') => sheet(`<h3>Backup</h3><div class="bk-code">${S
 // ---------- Marco on the home screen (install.js) ----------
 // Closing it any way (Not now, Back) counts as an answer; opening the page again without one shows it again.
 let inst = null;                                         // { at, bring, save, note }: what the open page shows
-const instPage = (o, anew = false) => { inst = o; page(P.installHtml(o.at, o), 'pg', anew); };
+const instPage = (o, anew = false, cls = 'pg') => { inst = o; page(P.installHtml(o.at, o), cls, anew); };
+const copy = async t => { try { await navigator.clipboard.writeText(t); return true; } catch { return false; } };      // "Copied" is only ever said after it worked
 function showInstall() {
   const at = P.place(); if (!at) return;
   const bring = at === 'ios' && !isNew(); instPage({ at, bring }, true);
   addEventListener('popstate', () => { inst = null; P.notNow(); if (isNew()) setTimeout(showHello, 30); else render(); }, { once: true });
   if (bring) saveFirst();
 }
-// The same page from a friend's invitation. friend = before "I'm in" (an iPhone, a browser inside another app: the code goes along),
-// without = after it (Android: nothing gets lost there). then = when it's closed. Answers whether it is shown.
+// The same page from a friend's invite. friend = { code, by }: before the yes (an iPhone, a browser inside another app: the invite goes
+// along; on an iPhone it takes the place of the invite without moving in), without = after it (Android: nothing gets lost there).
+// then = when it's closed. Answers whether it is shown.
 function friendHome(friend, then) {
-  if (friend ? !P.inviteFirst(isNew()) : !P.askLater()) return false; instPage({ at: P.place(), friend, joined: !friend }, true);
+  if (friend ? !P.inviteFirst(isNew()) : !P.askLater()) return false; instPage({ at: P.place(), friend, joined: !friend }, true, friend ? 'pg now' : 'pg');
   addEventListener('popstate', () => { inst = null; P.notNow(); if (then) setTimeout(then, 60); }, { once: true }); return true;
 }
 // The code is only handed out once there's something behind it. Saved before the tap: Safari copies only right on a tap.
@@ -927,7 +921,7 @@ async function saveFirst() {
   if (inst === mine) instPage({ ...o, save, note: save === 'ok' ? '' : 'Couldn’t save them. Try again.' });
 }
 const instShut = () => { inst = null; closePage(); };        // at once: nothing still on its way may bring it back
-const instSay = note => { if (inst) instPage({ ...inst, note }); };
+const instSay = (note, link = '') => { if (inst) instPage({ ...inst, note, link }); };
 const clear = () => !layers.length && document.getElementById('sheet').hidden && !document.hidden && !document.querySelector('body > .chat, body > .wk');
 let instSoon = false;                                    // the offer is on its way: his other question waits for it
 const offerInstall = () => { if (linked() || !P.askLater()) return; instSoon = true;
@@ -1626,10 +1620,8 @@ function act(a, el) {
     }
     case 'menu': settings(); return;
     case 'chat': if (Date.now() - barAt < 450) return; talk(); return;
-    // Friends (friends.js). Where it isn't on yet: the Buddy "Coming soon" slides from the Marco app (Ori 2026-12-17). "I want this" saves the interest.
-    case 'friends': if (F.on()) return void F.show(); buddyAt = 0; page(slides(), 'pg'); return;
-    case 'bnext': buddyAt = Math.min(BUDDY_N - 1, buddyAt + 1); page(slides(), 'pg', false); return;
-    case 'bwant': S.friendsWant = S.friendsWant || new Date().toISOString(); save(); page(buddyHtml(0, true), 'pg', false); return;
+    // Friends (friends.js), also where it isn't on yet: that page takes an invite.
+    case 'friends': F.show(); return;
     case 'voice': S.spicy = el.dataset.v === '1'; save(); settings(); render(); return;
     case 'nudge': nudge(el.dataset.v === '1'); return;
     case 'rm':
@@ -1641,16 +1633,17 @@ function act(a, el) {
     case 'hpick': { const x = IDEAS[+el.dataset.v]; if (S.habits.some(y => !y.check)) return;
       const { name, ...more } = x; S.habits.push(newHabit(name, more)); save(); closePage(); return; }
     case 'hown': page(formHtml(null, { chat: shapeUp() })); return;
-    case 'hcode': if (F.codes()) return void F.act('frcode', el); addEventListener('popstate', () => setTimeout(() => backupSheet(), 30), { once: true }); closePage(); return;
+    case 'hcode': if (F.codes()) return void F.act('frpaste', el); addEventListener('popstate', () => setTimeout(() => backupSheet(), 30), { once: true }); closePage(); return;
     case 'bugyes': if (itemUnseen() || queue()[0]?.type !== 'bug') return; bugYes(); return;
     case 'bugno': if (itemUnseen() || queue()[0]?.type !== 'bug') return; S.bugged = 'no'; break;
     case 'instno': instShut(); return;
     case 'instadd': P.tap().then(ok => { if (!inst) return; if (ok) instPage({ at: 'done' }); else instShut(); }); return;
     case 'instcode': if (inst?.save === 'fail') { saveFirst(); return; }
-      navigator.clipboard?.writeText(S.bk).then(() => instSay('Copied. Paste it there.'), () => instSay(S.bk)); return;
-    case 'instfr': navigator.clipboard?.writeText(`${inst.friend.code.slice(0, 4)}-${inst.friend.code.slice(4)}`).then(() => instSay('Copied. Paste it in Marco.'), () => instSay('Hold the code to copy it.')); return;
-    case 'instlink': navigator.clipboard?.writeText(P.address(F.waiting())).then(() => instSay('Copied. Paste it there.'), () => {}); return;
-    case 'bkcopy': navigator.clipboard?.writeText(S.bk).then(() => backupSheet('Copied.'), () => backupSheet('Hold the code to copy it.')); return;
+      copy(S.bk).then(ok => (ok ? instSay('Copied. Paste it there.') : instSay('Hold to copy: ', S.bk))); return;
+    case 'insthas': { const o = inst, step = el.dataset.v; if (!o?.friend || o.step) return; copy(P.address(o.friend.code)).then(copied => { if (inst === o) instPage({ ...o, step, copied }); }); return; }
+    case 'instback': if (inst) instPage({ ...inst, step: '' }); return;
+    case 'instlink': { const to = P.address(inst?.friend?.code || F.waiting()); copy(to).then(ok => (ok ? instSay('Copied. Paste it there.') : instSay('Hold to copy: ', to))); return; }
+    case 'bkcopy': copy(S.bk).then(ok => backupSheet(ok ? 'Copied.' : 'Hold the code to copy it.')); return;
     case 'bkyes': if (restoring?.state) { const { state } = restoring; restoring = null; F.restored(state).then(() => { localStorage.setItem(KEY, JSON.stringify({ ...state, secret: S.secret, nudge: { ...state.nudge, on: S.nudge.on }, health: undefined })); localStorage.removeItem('solo-backup-at'); localStorage.removeItem('solo-backup-sig'); localStorage.removeItem('solo-backup-fail'); location.reload(); }); } return;
   }
   save(); render();
@@ -1705,8 +1698,29 @@ function washAt(m) {
 }
 // Marco's line fades in when its words change (a toast and back), instead of jumping (Ori, 2026-12-17).
 let lastLine = null;
+// A friend's Marco beside mine, while home tells about them (design/solo/friends/flow2/a-or-c/FINAL.png, 1): mine moves 40 px to the left,
+// more only when their name needs the room, as far as the cards' edge. Then the name gets a little smaller, or takes two rows.
+function fitVis() {
+  const m = app.querySelector('.mw'), v = m?.querySelector('.vis:not(.bye)'), b = v?.querySelector('b'); if (!m) return 0; if (!v) { m.style.translate = ''; return 0; }
+  const half = m.parentElement.clientWidth / 2, most = Math.max(0, half - m.offsetWidth * .486), name = v.offsetLeft + v.offsetWidth + 8 - m.offsetWidth / 2; let x = Math.min(40, most);      // name = where it starts, from my middle
+  if (b) {
+    const z = m.getBoundingClientRect().width / m.offsetWidth || 1, wide = () => { const r = document.createRange(); r.selectNodeContents(b); return Math.ceil(r.getBoundingClientRect().width / z); }, room = half + most - name;
+    let f = 14; const smaller = (min, big) => { b.style.fontSize = f + 'px'; while (big() && f > min) b.style.fontSize = (f -= .5) + 'px'; }; b.style.cssText = ''; smaller(12.5, () => wide() > room);
+    if (wide() > room) { f = 14; b.style.cssText = `width:${room + 4}px;white-space:normal;margin-left:-4px`; smaller(11, () => b.scrollWidth > b.clientWidth); b.style.width = Math.min(room + 4, wide() + 1) + 'px'; }      // -4: closer to him
+    x = Math.min(most, Math.max(x, name + wide() - half));
+  }
+  m.style.translate = `${-x}px`; return x;
+}
+// He comes and goes calmly: from wherever the two stand right now, so another redraw on the way is no jump. The first picture of an open stands at once.
+const VIS = { duration: 420, easing: 'cubic-bezier(.3,.7,.2,1)' }, visNow = () => { const m = app.querySelector('.mw'), v = m?.querySelector('.vis'); return m && { x: -parseFloat(getComputedStyle(m).translate) || 0, v, o: v ? +getComputedStyle(v).opacity : 0 }; };
+function moveVis(was) {
+  const x = fitVis(), m = app.querySelector('.mw'), v = m?.querySelector('.vis'); if (!was || !m || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  if (Math.abs(was.x - x) > .5) m.animate([{ translate: `${-was.x}px` }, { translate: `${-x}px` }], VIS);
+  if (v && was.o < 1) v.animate([{ opacity: was.o, scale: .85 + .15 * was.o }, { opacity: 1, scale: 1 }], VIS);
+  if (!v && was.v) { was.v.classList.add('bye'); m.append(was.v); was.v.animate([{ opacity: was.o, scale: 1 }, { opacity: 0, scale: .85 }], { ...VIS, duration: 240, fill: 'forwards' }).finished.then(() => was.v.remove(), () => {}); }
+}
 function render() {
-  app.innerHTML = home(); fit(); fitTiles(); fitTodos();          // the names first: a 2-line name makes its row taller
+  const was = visNow(); app.innerHTML = home(); fit(); moveVis(was); fitTiles(); fitTodos();          // the names first: a 2-line name makes its row taller
   const w = app.querySelector('.wash'), r = document.documentElement.style;   // the mood colour fills the whole screen (behind the page)
   if (w) washAt(w.style.getPropertyValue('--mood').trim());
   const h = app.querySelector('.V3 h2'), t = h?.textContent;
@@ -1754,20 +1768,21 @@ function fitTiles() {
   two.forEach(b => { b.style.fontSize = f + 'px'; });
   app.querySelectorAll('.hw .wt b').forEach(b => shrink(b, 14));
 }
-// A Friends page (.du): names and lines on one row each, two rows of habits at most (the rest behind More), and when the phone is too
+// A Friends page (.du): names and lines on one row each, three rows of habits at most, two on a low phone (the rest behind More), and when the phone is too
 // low for the middle, all of it gets smaller evenly.
-function fitDu(p) {
+function fitDu(p, max = 3) {
   p.querySelectorAll('.ch.two').forEach(box => {
-    const all = [...box.children], more = all.pop(), rows = () => new Set(all.concat(more).filter(b => !b.hidden).map(b => b.offsetTop)).size; all.forEach(b => { b.hidden = false; }); more.hidden = true; if (rows() <= 2) return;
-    more.hidden = false; for (const b of [...all].reverse()) { if (rows() <= 2) break; if (!b.classList.contains('on')) b.hidden = true; }
+    const all = [...box.children], more = all.pop(), rows = () => new Set(all.concat(more).filter(b => !b.hidden).map(b => b.offsetTop)).size; all.forEach(b => { b.hidden = false; }); more.hidden = true; if (rows() <= max) return;
+    more.hidden = false; for (const b of [...all].reverse()) { if (rows() <= max) break; if (!b.classList.contains('on')) b.hidden = true; }
   });
-  const m = p.querySelector('.du-m'); if (!m) return; m.style.setProperty('--dz', 1); const names = () => { p.querySelectorAll('.du h2').forEach(h => shrink(h, 18)); p.querySelectorAll('.pal b,.wkg > span,.fs span,.du .bc-h b,.du .o-b .habit b,.ping2 b,.du .quiet').forEach(b => shrink(b, 11, -.5));
+  const m = p.querySelector('.du-m'); if (!m) return; m.style.setProperty('--dz', 1); const names = () => { p.querySelectorAll('.du h2').forEach(h => shrink(h, 18)); p.querySelectorAll('.pal b,.wkg > span,.fs span,.du .bc-h b,.du .o-b .habit b,.ping2 b,.du .quiet').forEach(b => shrink(b, 11, -.5)); p.querySelectorAll('.bd-top .ttl').forEach(b => shrink(b, 13));
+    p.querySelectorAll('.fcd small,.hcd small').forEach(b => { b.classList.remove('wr'); shrink(b, 12, -.5); if (over(b, -.5)) { b.style.fontSize = ''; b.classList.add('wr'); } });
     p.querySelectorAll('.du p,.du .stake b,.du .o-b .st b,.du .o-b .msg').forEach(b => { b.classList.remove('wr'); shrink(b, b.matches('.msg') ? 15 : 13, -.5); if (over(b, -.5)) { b.style.fontSize = ''; b.classList.add('wr'); } }); }; names();      // the longest name with the longest stake: two rows, never tiny
   const css = getComputedStyle(m), have = m.clientHeight - parseFloat(css.paddingTop) - parseFloat(css.paddingBottom), t = document.createElement('i'); let z = 1;
   t.style.cssText = 'position:absolute;height:100px;zoom:.5'; m.append(t); const own = t.getBoundingClientRect().height > 60; t.remove();      // Apple's engine tells the size of a shrunk box as if it weren't
-  for (let i = 0; i < 5; i++) { const all = [...m.children], need = (all.at(-1).getBoundingClientRect().bottom - all[0].getBoundingClientRect().top) * (own ? z : 1); if (need <= have + .5) break; z = Math.max(.6, z * have / need - .004); m.style.setProperty('--dz', z.toFixed(3)); names(); }
+  for (let i = 0; i < 5; i++) { const all = [...m.children], need = (all.at(-1).getBoundingClientRect().bottom - all[0].getBoundingClientRect().top) * (own ? z : 1); if (need <= have + .5) break; if (max > 2 && p.querySelector('.ch.two')) return fitDu(p, 2); z = Math.max(.6, z * have / need - .004); m.style.setProperty('--dz', z.toFixed(3)); names(); }
 }
-const fitPage = (p = pg) => { if (!p) return; if (p.querySelector('.du')) fitDu(p); if (p.matches('.shp')) { p.querySelectorAll('.sh h3').forEach(h => shrink(h, 14)); p.querySelectorAll('.sh .go,.sh .lt').forEach(b => shrink(b, 12, 28)); } p.querySelectorAll('.open2 h4').forEach(h => shrink(h, 14)); p.querySelectorAll('.bd .sl .cap').forEach(b => shrink(b, 11)); const n = p.querySelector('#n'); if (n) shrink(n, 18); };
+const fitPage = (p = pg) => { if (!p) return; if (p.querySelector('.du')) fitDu(p); if (p.matches('.shp')) { p.querySelectorAll('.sh h3').forEach(h => shrink(h, 14)); p.querySelectorAll('.sh .go,.sh .lt').forEach(b => shrink(b, 12, 28)); p.querySelectorAll('.set b:not(.no)').forEach(b => shrink(b, 13, -.5)); } p.querySelectorAll('.open2 h4').forEach(h => shrink(h, 14)); const n = p.querySelector('#n'); if (n) shrink(n, 18); };
 // Marco's big line always stays one row: shrink the letters until it fits (never below 18px).
 // The review's lines carry shorter versions in data-alt (a line, or [line, sub] when the shorter line drops the habit's
 // name, so the sub names it). A shorter line near full size beats a long one shrunk hard: first the first version that
@@ -1817,7 +1832,7 @@ document.getElementById('sheet').addEventListener('click', e => { if (e.target.i
 function scaleApp() { const z = Math.min(1, innerHeight / 660, innerWidth / 360); document.documentElement.style.setProperty('--z', z < .99 ? z.toFixed(3) : 1); }
 scaleApp();
 addEventListener('resize', () => { scaleApp(); render(); layers.forEach(fitPage); });
-const refit = () => { fit(); fitTiles(); fitPage(); };
+const refit = () => { fit(); fitVis(); fitTiles(); fitPage(); };
 document.fonts?.ready.then(refit); document.fonts?.addEventListener?.('loadingdone', refit);   // names measured again once the real font is in, so none is cut
 // Updates (Ori, 2026-12-21): Android resumes the app without reloading it, so a new version never showed. On each return
 // ask for a new version; once one has taken over, the next return to the home screen reloads (never mid-page, nothing lost).
@@ -1836,23 +1851,7 @@ document.addEventListener('visibilitychange', async () => { if (!document.hidden
 let revDay = todayKey();
 setInterval(() => { if (document.hidden) return; upAgain(); if (todayKey() !== revDay) { revDay = todayKey(); opened(); save(); } if (document.getElementById('sheet').hidden) render(); }, 60_000);   // new day, evening check-in
 
-// Slides turn with a swipe too, and a tap on the drawing goes on. Next and the dots stay: whoever doesn't swipe misses nothing.
-document.addEventListener('pointerdown', e => {
-  const trk = pg && e.target.closest?.('.bd .trk'), n = trk?.children.length; if (!(n > 1) || !trk.style.transform) return;
-  const x0 = e.clientX, y0 = e.clientY, at = Math.round(-parseFloat(trk.style.transform.slice(11)) / 100), w = trk.clientWidth || 1; let dx = 0, side = false;
-  const move = ev => {
-    dx = ev.clientX - x0; if (!side) { if (Math.abs(ev.clientY - y0) > 12 && Math.abs(dx) < 12) return off(); if (Math.abs(dx) < 8) return; side = true; trk.classList.add('drag'); }
-    trk.style.transform = `translateX(${-at * 100 + dx / w * 100 * ((!at && dx > 0) || (at === n - 1 && dx < 0) ? .35 : 1)}%)`;      // the ends give way a little
-  };
-  const off = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', up); };
-  const up = ev => {
-    off(); trk.classList.remove('drag'); const tap = !side && ev.type === 'pointerup', to = Math.max(0, Math.min(n - 1, at + (tap || dx < -50 ? 1 : dx > 50 ? -1 : 0))); if (side) held = Date.now();
-    if (!trk.isConnected) return; if (to === at) { trk.style.transform = `translateX(${-at * 100}%)`; return; } if (/^b/.test(pg.querySelector('.bd-foot .go')?.dataset.act ?? '')) { buddyAt = to; page(slides(), 'pg', false); } else F.act('frslide', { dataset: { to } });
-  };
-  addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', up);
-});
 // ---------- friends (friends.js): the hands it works with ----------
-const slides = () => (F.codes() ? buddyHtml(buddyAt).replace('<div class="quiet">&nbsp;</div>', '<div class="quiet"><button type="button" class="lnk" data-act="frcode">I have a code</button></div>') : buddyHtml(buddyAt));
 F.init({
   get S() { return S; }, update: HANDS.update, save, render, page, top: () => pg, closePage, clear: () => !closing && clear(),
   today: () => todayKey(), session: () => SES, tz: () => (linked() && S.link.tz) || Intl.DateTimeFormat().resolvedOptions().timeZone, mid: () => !!marcoClock(),
@@ -1870,6 +1869,7 @@ const PAIR = () => LINK && /pair=(\d{6})/.exec(location.hash + location.search)?
 (async () => {
   await inbox(); await pipes();
   const code = PAIR(), from = F.link(); if (code) history.replaceState(null, '', location.pathname);
+  const invite = from === 'friend' && !code; if (invite) { save(); render(); invited = true; F.start(from); invited = false; }      // a friend's link: the invite is the first thing he sees, home never
   // A phone that is linked, was linked by the old Marco app, or opened Marco's link. Never in the way: 2.5 s at most.
   if (code || hasMarco()) { save(); render(); await Promise.race([marcoUp().catch(() => {}), new Promise(r => setTimeout(r, 2500))]); }
   if (code) gcode(code);                                                               // also on a linked phone: a new Marco took the old one's place
@@ -1881,7 +1881,7 @@ const PAIR = () => LINK && /pair=(\d{6})/.exec(location.hash + location.search)?
   setTimeout(checkNew, 400);
   const want = new URLSearchParams(location.search).get('do');
   if (want === 'todo') nameSheet('todo'); else if (want === 'day' || want === 'sleep') askSheet(want);
-  else if (!F.start(from) && !code && !hasMarco() && isNew() && clear()) { if (P.askFirst()) showInstall(); else showHello(); }      // someone new
+  else if (!invite && !F.start(from) && !code && !hasMarco() && isNew() && clear()) { if (P.askFirst()) showInstall(); else showHello(); }      // someone new
   if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
   if (S.nudge.on) N.shareConfig(S.secret);
   F.pull();

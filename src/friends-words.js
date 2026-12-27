@@ -2,6 +2,7 @@
 // friends-ui.js escapes. Kind (design/solo/VOICE.md): the friend is never shamed, whoever is behind never roasted.
 //   pair(race, day, o)  -> all that the page, the tile and home say about a running challenge, worked out in one place
 //   week(race, w)       -> the same for a week that was called: who won, and what for
+//   friend(name, ms, o) -> the headline on a friend's page and their line in the list, from all the habits the two share
 // A name can have 14 letters and a habit 18, so the two never share a line.
 
 const addDays = (day, n) => new Date(Date.parse(day) + n * 864e5).toISOString().slice(0, 10), gap = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
@@ -9,16 +10,19 @@ export const dayName = day => ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thur
 export const codeText = code => (/^[A-Z0-9]{8}$/.test(code ?? '') ? `${code.slice(0, 4)}-${code.slice(4)}` : String(code ?? ''));
 // "6 PM", "6:30 PM", on this phone's clock.
 export const hour = iso => { const d = new Date(iso), m = d.getMinutes(); return `${d.getHours() % 12 || 12}${m ? ':' + String(m).padStart(2, '0') : ''} ${d.getHours() < 12 ? 'AM' : 'PM'}`; };
-export const daysText = n => (n === 1 ? '1 day' : `${n} days`), aWeek = n => (n === 7 ? 'Every day' : `${n === 1 ? '' : 'Any '}${daysText(n)} a week`), only = n => `Only ${daysText(n)} a week count${n === 1 ? 's' : ''}.`;      // only: somebody did more
+export const daysText = n => (n === 1 ? '1 day' : `${n} days`), aWeek = n => (n === 7 ? 'Every day' : `${n === 1 ? '' : 'Any '}${daysText(n)} a week`), perWeek = n => (n === 7 ? 'Every day' : `${daysText(n)} a week`), only = n => `Only ${daysText(n)} a week count${n === 1 ? 's' : ''}.`;      // only: somebody did more
+
+// "Christopher J." at the end of a sentence: one full stop is enough.
+export const stop = t => String(t ?? '').replace(/([^.])\.\.(?=\s|$)/g, '$1.');
 
 // ---------- what they play for ----------
-// chip = after "Loser…", owe(n) = after "Sam owes you". Own words follow "Loser owes".
+// chip = after "Loser", owe(n) = after "Sam owes you". Own words follow "Loser owes". Push-ups can't be chosen any more; older ones still run.
 const STAKES = {
   coffee: { e: '☕', chip: 'buys coffee', owe: n => (n > 1 ? `${n} coffees` : 'a coffee') },
   pizza: { e: '🍕', chip: 'buys pizza', owe: n => (n > 1 ? `${n} pizzas` : 'a pizza') },
   pushups: { e: '💪', chip: 'does 50 push-ups', owe: n => `${50 * n} push-ups` },
 };
-export const STAKE_KEYS = Object.keys(STAKES);
+export const STAKE_KEYS = ['coffee', 'pizza'];
 export function stake(prize) {
   if (!prize) return null; const own = /^own:(.+)$/.exec(prize)?.[1], s = STAKES[prize]; if (!own && !s) return null;
   return own ? { e: '🤝', chip: `owes ${own}`, line: `Loser owes ${own}`, owe: n => (n > 1 ? `${n}\u00a0×\u00a0${own}` : own) } : { ...s, line: `Loser ${s.chip}` };
@@ -40,7 +44,7 @@ export function pair(r, day, o = {}) {
   me.f = gift ? 'proud' : face(a, b, me); him.f = left ? null : quiet || (B?.asleep && !(counts && b >= goal)) ? 'zz' : face(b, a, him);
   const won = r.people.some(p => p.won) ? `Weeks won: you ${A.won}, ${pal} ${B?.won ?? 0}` : '', s = stake(r.prize), mine = r.owed?.to === A.n;
   const it = {
-    id: r.id, kind, name, pal, nobody: kind !== 'open' && !B?.name, left: kind !== 'open' && B?.state === 'left', letter: [...name][0].toUpperCase(), habit: r.habit.name, goal, each: `${aWeek(goal)}, each`, me, him, them: B?.n, k: k >= 0 && k < 7 ? k : -1, from, close: wait?.close, counts, over: counts && (extra(me) || extra(him)), won, off: !!o.off, waits: r.waits ? (day < r.start ? 'this' : 'last') : '', gives: '', title: '', line: '', main: null, side: null, ends: ends(),
+    id: r.id, kind, name, pal, nobody: !B?.name, left: kind !== 'open' && B?.state === 'left', letter: [...name][0].toUpperCase(), habit: r.habit.name, goal, each: `${aWeek(goal)}, each`, me, him, them: B?.n, k: k >= 0 && k < 7 ? k : -1, from, close: wait?.close, counts, over: counts && (extra(me) || extra(him)), won, off: !!o.off, paused: !!o.paused, rest: !!B?.rest, declined: !!r.declined, waits: r.waits ? (day < r.start ? 'this' : 'last') : '', gives: '', title: '', line: '', main: null, side: null, ends: ends(),
     stake: s && { e: s.e, line: s.line }, owed: s && r.owed ? { mine, e: s.e, who: mine ? `${name.length > 9 ? 'They' : name} owe${name.length > 9 ? '' : 's'} you` : `You owe ${name.length > 9 ? 'them' : name}`, what: s.owe(r.owed.times), times: r.owed.times, wait: !!r.waits } : null,
   };
   const up = r.waits ? r.up : it.ends.still && a > b; it.gives = loses(mine, s && up && (mine || !r.owed) ? it.waits || (kind === 'wait' ? 'last' : 'this') : '');      // not when I'm the one who owes: that week still takes one off
@@ -48,7 +52,7 @@ export function pair(r, day, o = {}) {
 
   function says() {
     const till = last ? 'Last day. It ends tonight.' : 'It ends Sunday night.', due = !me.today && o.can && a < goal;
-    if (kind === 'open') return { title: o.sent ? 'Invite sent.' : 'Invite ready.', line: !o.invites ? ERR.closed : dayName(day) === 'Monday' ? 'If they join today, it starts today.' : 'Once they’re in, it starts on Monday.' };
+    if (kind === 'open') return { title: `You asked ${name}.`, line: 'The answer shows up here.' };
     if (gone) return { title: 'You stopped.', line: it.waits ? `${it.waits === 'this' ? 'This' : 'Last'} week still counts.` : it.owed ? 'What’s owed stays owed.' : `${r.habit.name} stays yours.` };
     if (kind === 'off') return quiet ? { title: 'It went quiet.', line: 'Two weeks without news.' } : { title: `${B?.name ? `${name} stopped.` : 'Your friend left.'}${gift ? ' You win.' : ''}`, line: gift && s && !it.owed ? 'That makes you two even.' : `${r.habit.name} stays yours.` };
     if (kind === 'wait' && both) return { title: 'Both made it.', line: s ? 'Nobody pays.' : 'Marco’s proud of you two.' };
@@ -69,7 +73,7 @@ export function pair(r, day, o = {}) {
   function ends() {
     const which = kind === 'wait' ? 'last' : 'this', none = (me.late && !a) || (him.late && !b), lose = counts && !none && a < b ? (wait ?? r).week : 0, still = counts && !none && !lose && (kind === 'wait' || !!r.held), now = (r.owed?.times ?? 0) * (mine ? 1 : -1), then = now - 1;
     return {
-      lose, still, line: lose ? `You’re behind, so ${pal} wins ${which} week.` : counts ? `${which === 'last' ? 'Last' : 'This'} week ${still ? 'still counts' : 'won’t count'}.` : o.invites ? 'You can invite each other again.' : '',
+      lose, still, left: lose ? then : now, line: lose ? `You’re behind, so ${pal} wins ${which} week.` : counts ? `${which === 'last' ? 'Last' : 'This'} week ${still ? 'still counts' : 'won’t count'}.` : '',
       owed: !s || still || !B?.name ? '' : !lose ? (now ? 'What’s owed stays owed.' : '') : then > 0 ? `Then ${pal} still owes you ${s.owe(then)}.` : then < 0 ? `Then you owe ${pal} ${s.owe(-then)}.` : 'Then you’re even.',
     };
   }
@@ -79,14 +83,14 @@ export function pair(r, day, o = {}) {
   function lastWeek() { const w = r.past.at(-1); if (!w || w.week !== r.week - 1) return ''; const out = n => w.people.find(p => p.n === n)?.out === 'away'; return out(B?.n) && out(A.n) ? 'Last week had no winner.' : out(B?.n) ? `${name} was away, so no winner.` : out(A.n) ? 'You were away, so no winner.' : ''; }
   // One strong action, always the big one: my day, if it's still open. Else the friend: a clap for a day that's done, a poke for one that isn't.
   function taps() {
-    if (kind === 'open') return { main: o.invites ? ['frshare', o.sent ? 'Send again' : 'Share it'] : ['frdone', 'Back to habits'] };
-    if (kind === 'off') return { main: o.invites ? ['frnew', quiet ? 'Invite again' : 'Invite someone new'] : ['frdone', 'Back to habits'] };
+    if (kind === 'open') return { main: null };
+    if (kind === 'off') return { main: quiet && o.friend ? ['fragain', 'Ask again'] : ['frback', 'OK'] };
     if (kind === 'wait' && !rest && !me.sure && o.ask) return { main: ['frsunday', 'Yes', { v: 1 }], side: ['frsunday', 'No', { v: 0 }] };
     if (me.out && o.paused) return { main: ['frresume', 'End my break'] };
     const due = kind !== 'wait' && !me.today && !!o.can && !(kind === 'on' && a >= goal), newest = him.days.lastIndexOf('1'), day1 = newest < 0 ? null : addDays(from, newest);
     const did = B?.today && kind !== 'wait' && day1, clapped = did && B.cheers.some(c => c.n === A.n && c.day === day1), can = !o.off && !B?.today && !B?.out && !B?.rest && !(counts && b >= goal);
     const other = B?.state === 'left' ? null : did ? (clapped ? [null, due ? '👏 Clapped' : `👏 Clapped for ${pal}`] : o.off ? null : ['frclap', due ? '👏 Clap' : `👏 Clap for ${pal}`, { day: day1 }]) : can ? (B.poked ? [null, due ? 'Poked' : 'Poked. Once a day.'] : ['frpoke', due ? '👉 Poke' : `👉 Poke ${pal}`]) : null;
-    return due ? { main: ['frtick', 'Done today'], side: other } : { main: other ?? ['frdone', 'Back to habits'] };
+    return due ? { main: ['frtick', 'Done today'], side: other } : { main: other ?? ['frback', 'OK'] };
   }
   // Under the habit's name on home. Never his own zero (spec 2C): then the friend's number alone.
   function tile() { return me.out && o.paused ? 'On a break' : kind !== 'on' || rest || !(a || b) ? '' : `${a} – ${b} ${a > b ? 'ahead' : a < b ? 'behind' : 'tied'}`; }
@@ -95,14 +99,44 @@ export function pair(r, day, o = {}) {
 const loses = (owed, week) => [week && `${week} week`, owed && 'what’s owed'].filter(Boolean).join(' and ');
 // What the Stop sheet says, line by line. Delete: ms = everybody who shares that habit. Then the ones I'm behind come one by one, and what
 // is the same for all of them once. Whoever has stopped himself (last week still waits) hears nothing of it any more.
-const and = l => (l.length < 2 ? l.join('') : `${l.slice(0, -1).join(', ')} and ${l.at(-1)}`);
+export const and = l => (l.length < 2 ? l.join('') : `${l.slice(0, -1).join(', ')} and ${l.at(-1)}`);
 export function stopping(ms, del) {
-  if (!del) return ms.flatMap(m => (m.nobody ? ['You keep the habit.'] : [m.left ? 'You keep the habit.' : `${m.name} will see it. You both keep the habit.`, m.ends.line, m.ends.owed])).filter(Boolean);
+  if (!del) return ms.flatMap(m => [m.left || m.nobody ? 'You keep the habit.' : 'You both keep the habit. You stay friends.', ...(m.nobody ? [] : [m.ends.line, m.ends.owed])]).filter(Boolean);
   const on = ms.filter(m => m.kind !== 'open' && !m.nobody), lost = on.filter(m => m.ends.lose), rest = on.filter(m => !m.ends.lose), still = rest.filter(m => m.ends.still), all = still.length === on.length, here = on.filter(m => !m.left);      // all = else by name, it is true for some of them only
-  return [here.length ? `It stops with ${and(here.map(m => m.pal))} too.` : '', ms.some(m => m.kind === 'open') ? 'Your invite ends too.' : '', ...lost.flatMap(m => [m.ends.line, m.ends.owed]), ...new Set([...still.map(m => (all ? m.ends.line : m.ends.line.replace(' week ', ` week with ${m.pal} `))), ...rest.map(m => m.ends.owed)])].filter(Boolean);
+  return [here.length ? `It stops with ${and(here.map(m => m.pal))} too.` : '', ms.some(m => m.kind === 'open') ? 'Your question ends too.' : '', ...lost.flatMap(m => [m.ends.line, m.ends.owed]), ...new Set([...still.map(m => (all ? m.ends.line : m.ends.line.replace(' week ', ` week with ${m.pal} `))), ...rest.map(m => m.ends.owed)])].filter(Boolean);
+}
+// Removing a friend: what goes, and what it costs habit by habit. What they owe me is given up with it, what I owe stays.
+export function removing(ms) {
+  const on = ms.filter(m => m.kind !== 'open' && m.kind !== 'off'), costs = ms.filter(m => m.kind !== 'open').map(m => { const e = m.ends, t = e.lose ? [e.line, e.left > 0 ? 'You give up what’s owed.' : e.owed] : [m.gives ? `You give up ${m.gives}.` : on.includes(m) && on.length < 2 ? e.line : '', e.left < 0 ? e.owed : '']; return [m.habit, t.filter(Boolean).join(' ')]; }).filter(([, t]) => t);
+  return [on.length ? `${and(on.map(m => m.habit))} end${on.length > 1 ? '' : 's'}. You both keep the habit${on.length > 1 ? 's' : ''}.` : 'You both keep your habits.', ...costs.map(([habit, t]) => (ms.length > 1 ? `${habit}: ${t[0].toLowerCase()}${t.slice(1)}` : t))];
 }
 // "6 PM", with its day when that isn't today any more (a friend far away).
 const shut = iso => new Date(iso) <= new Date(), till6 = iso => { const d = new Date(iso), now = new Date(); return (d.toDateString() === now.toDateString() || d - now < 0 ? '' : ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d.getDay()] + ' ') + hour(iso); };
+
+// ---------- a friend ----------
+// ms = what pair() says about every habit the two share, with did = they did it today, clap = I may still clap for it, week = its result is new.
+// o: ask = what they ask me for, joined = the habit they have just said yes to. title and line = the top of their page, say = their line in
+// the list (new = something waits for me there), act = the pill under the headline.
+export function friend(name, ms, o = {}) {
+  const on = ms.filter(m => ['on', 'warm', 'wait'].includes(m.kind)), did = on.filter(m => m.did), open = ms.filter(m => m.kind === 'open'), asked = open.filter(m => !m.declined), today = did.length === 1 ? did[0].habit : `${did.length} habits`, theirs = on.length && on.every(m => m.rest), mine = on.length && on.every(m => m.me.out);
+  const say = o.ask ? `Wants to do ${o.ask.habit.name} with you` : ms.some(m => m.week) ? 'Who won? See it' : o.joined?.kind === 'warm' ? `${o.joined.habit}: they’re in` : did.length ? `Did ${today} today` : !on.length ? (asked.length ? `You asked for ${asked[0].habit}` : 'No habits together yet') : theirs ? 'On a break' : 'Nothing yet today', it = { say, fresh: !!o.ask || ms.some(m => m.week) };
+  if (o.ask) return { ...it, title: `${o.ask.habit.name} with ${name}?`, line: `${perWeek(o.ask.habit.goal)}, each.`, act: ['frsee', 'See it', { id: o.ask.id }] };
+  const results = ms.filter(m => m.week).length; if (results) return { ...it, title: results > 1 ? 'The results are in.' : 'The result’s in.', line: '' };
+  if (o.joined && (o.joined.kind === 'warm' || !did.length)) return { ...it, glad: true, title: `${name}’s in.`, line: starts(o.joined) };
+  if (did.length) return { ...it, title: did.length === 1 ? `${name} did ${did[0].habit} today.` : `${name} did ${did.length} today.`, line: '', act: did.some(m => m.clap) ? ['frclapall', '👏 Clap'] : [null, '👏 Clapped'] };
+  if (!on.length) return { ...it, ...(asked.length ? { title: `You asked ${name}.`, line: 'The answer shows up here.' } : { glad: !ms.length, title: 'You’re friends.', line: ms.length ? '' : 'Pick a habit.' }) };
+  if (theirs) return { ...it, title: `${name}’s on a break.`, line: '' };
+  if (mine) return { ...it, title: 'You’re on a break.', line: '' };
+  if (on.some(m => m.him.f === 'zz')) return { ...it, title: `${name}’s Marco is asleep.`, line: '' };
+  if (on.every(m => m.kind === 'warm')) return { ...it, title: on.length > 1 ? 'It starts Monday.' : `${on[0].habit} starts Monday.`, line: '' };
+  return { ...it, title: `Nothing from ${name} yet.`, line: '' };
+}
+export const starts = m => `${m.habit} ${m.kind === 'warm' ? 'starts Monday' : m.k === 0 ? 'starts today' : 'is on'}.`;
+// The one line on a habit's card while there is no score to show: [words, whether it's something to look at].
+export function cardLine(m, name) {
+  if (m.kind === 'open') return m.declined ? [`Not now, says ${name}`] : [`Waiting for ${name}`]; if (m.week || m.kind === 'wait') return ['Who won? See it', 1];
+  if (m.kind === 'off') return [m.owed ? (m.owed.mine ? 'They still owe you' : 'You still owe them') : m.title.replace(/\.$/, '')]; if (m.kind === 'warm') return ['Starts Monday']; return m.me.out || m.him.out ? [m.me.out && m.paused ? 'You’re on a break' : m.rest ? 'They’re on a break' : 'No score this week'] : null;
+}
 
 // ---------- a week that was called ----------
 // kind: won, lost, tie, both, quiet; away and break have no page of their own.
@@ -119,14 +153,16 @@ export function week(r, w) {
 // What Marco says about a friend, one at a time: [his big line, the line under it, the button, the quiet button].
 // how = 'skip': whoever joined left out what they'd play for.
 export function news(kind, m, how) {
-  const at = /ahead|behind/.test(m?.tile) ? `you’re ${m.tile}` : m?.tile, under = m && [m.habit, at].filter(Boolean).join(' · '), main = m?.main?.[0], fun = how === 'skip' ? 'Just for fun. ' : '';
+  const at = /ahead|behind/.test(m?.tile) ? `you’re ${m.tile}` : m?.tile, under = m && [m.habit, at].filter(Boolean).join(' · '), main = m?.main?.[0], fun = kind === 'joined' && how === 'skip' ? 'Just for fun. ' : '';
   return {
     sure: [m?.title, m?.line, 'Yes', 'No'],
     week: ['The result’s in.', `You and ${m?.pal}`, 'Who won?', ''],
     poke: [`${m?.name} poked you.`, under, main === 'frtick' ? 'Done today' : 'Look', 'Later'],
     did: [`${m?.name} did it.`, under, main === 'frtick' ? 'Me too' : main === 'frclap' ? '👏 Clap' : 'Look', 'Later'],
     clap: [`${m?.name} clapped for you.`, m?.habit, 'Nice', ''],
-    joined: [`${m?.name}’s in.`, m?.kind === 'warm' ? (fun ? `${fun}Starts on Monday.` : 'The score starts on Monday.') : m?.kind === 'on' && m.k === 0 ? `${fun}It starts today.` : m?.tile ? under : 'It’s on.', 'Look', 'Later'],
+    joined: [`${m?.name}’s in.`, m && fun + starts(m), 'Look', 'Later'],
+    asked: m && `${m.habit} with ${m.name}?`.length > 32 ? [`${m.habit} together?`, `With ${m.name}. ${perWeek(m.goal)}, each.`, 'See it', 'Later'] : [`${m?.habit} with ${m?.name}?`, m && `${perWeek(m.goal)}, each.`, 'See it', 'Later'],
+    friends: [`You and ${how} are friends.`, '', 'Pick a habit', 'Later'],
     off: [m?.title, m?.line, 'Look', 'Later'],
     moved: ['Friends moved phones.', 'It’s on your other one now.', 'Use it here', 'Later'],
   }[kind];
@@ -134,7 +170,7 @@ export function news(kind, m, how) {
 
 // ---------- what the server says ----------
 export const ERR = {
-  gone: 'That’s gone.', code: 'That code doesn’t work.', mine: 'That’s your own invite.', many: 'Three friends at a time. Stop one first.', twice: 'You two already share a habit.', limit: 'That’s enough for today. Try tomorrow.',
+  gone: 'That’s gone.', code: 'That’s not an invite.', mine: 'This is your own invite.', many: 'No room for another habit.', twice: 'You two do that one already.', friends: 'Three friends is the most.', limit: 'That’s enough for today. Try tomorrow.',
   stop: 'Friends is resting. Your habits work.', closed: 'No new friends right now.', name: 'Try another name.', words: 'Play for something else.', money: 'No money. Something small?', busy: 'Not now. Try tomorrow.', moved: 'Friends counts on your other phone.', who: 'Friends starts fresh here.',
   age: 'Friends is for 18 and older.', out: 'You can’t use Friends any more.', net: 'No connection. Try again.',
 };
@@ -150,7 +186,9 @@ export function offline(m, more = true) {
 // Deleting a shared habit works all the same, but the server hears it only when Marco is open.
 export const UNHEARD = { net: 'No connection. Open Marco online to end it.', stop: 'Friends is resting. Open Marco later to end it.' };
 
-// The message that goes to the friend. It comes from the person, not from Marco, and fits every habit.
+// The message that goes to the friend. It comes from the person, not from Marco.
+export const invitation = (link, code) => `Be my friend on Marco, the habit app.\nTap here: ${link}\nCode, if Marco asks: ${codeText(code)}`;
+// ... and the one of an invitation to a habit, from before friends came first: it works till its week is over.
 export function share(r, link, code) {
   const s = stake(r.prize);
   return `Do this with me? ${r.habit.name}, ${aWeek(r.habit.goal).toLowerCase()}${s ? `, ${s.line[0].toLowerCase()}${s.line.slice(1)}` : ''}.\n${link}\nJust for you. On iPhone you’ll need this code: ${codeText(code)}`;

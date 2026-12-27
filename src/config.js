@@ -17,4 +17,4 @@ export const CONTACT = '';
 export const LINK = true;
 // This version's number, the same as in sw.js (solo/tools/build.mjs fills both in). A phone with reminders on tells the cloud,
 // so after a publish it can be checked that every phone really has it.
-export const VERSION = '20261226092056';
+export const VERSION = '20261227014659';

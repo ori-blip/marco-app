@@ -76,9 +76,9 @@ const plain = name => String(name ?? '').normalize('NFC').toLowerCase().replace(
 // My habit with the same name (letters and numbers, nothing else), or null. A paused one can't take part.
 export const countsFor = (name, habits) => (plain(name) && (habits ?? []).find(f => !f.check && !f.paused && plain(f.name) === plain(name))) || null;
 
-// An invite code as people type or paste it (small, with spaces or a dash, the whole link): its 8 letters, or null. As on the server.
+// An invite code as people type or paste it (small, with spaces or a dash, the link, the whole message or only its last line): its 8 letters, or null. As on the server.
 export function cleanCode(text) {
   if (typeof text !== 'string') return null;
-  const code = (/friend=([a-z0-9-]+)/i.exec(text)?.[1] ?? text).replace(/[\s\p{Pd}]/gu, '').toUpperCase();
+  const code = (/friend=([a-z0-9-]+)/i.exec(text)?.[1] ?? /(?:^|[^a-z0-9])([a-hjkmnp-z2-9]{4}\p{Pd}[a-hjkmnp-z2-9]{4})(?![a-z0-9])/iu.exec(text)?.[1] ?? text).replace(/[\s\p{Pd}]/gu, '').toUpperCase();
   return /^[A-HJKMNP-Z2-9]{8}$/.test(code) ? code : null;
 }

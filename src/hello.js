@@ -2,6 +2,7 @@
 // here (link.js untouched()). The words are in voice.js, the tests in qa/ui/solo/first-open.mjs.
 import { marco, ICONS } from './face.js';
 import { HELLO } from './voice.js';
+import { PASTE } from './install.js';
 
 // Each has its own icon; Move and Screens off have jokes of their own, also in the reminders (voice).
 export const IDEAS = [{ name: 'Move', icon: 'gym', voice: 'move' }, { name: 'Read', icon: 'book' }, { name: 'Drink water', icon: 'drop' },
@@ -12,5 +13,5 @@ const ic = k => `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" str
 // how: 'hi' | 'moved' (an iPhone met him in Safari, now he's on the home screen) | 'stay' (met there, and stayed there)
 export const helloHtml = how => `<div class="wash" style="--mood:#2E6B57;--top:#1C2A23"></div><div class="fr fit hello"><div class="mid"><div class="mk">${marco(5, 0, 0)}</div><h2>${HELLO[how]}</h2><p>${HELLO.pick}</p>
     <div class="ideas">${IDEAS.map((x, i) => `<div class="idea" data-act="hpick" data-v="${i}" role="button">${ic(x.icon)}<b>${x.name}</b></div>`).join('')}</div></div>
-    <div class="foot2">${how === 'moved' ? `<div class="both"><button type="button" class="go own" data-act="hown">Write my own</button><button type="button" class="go own" data-act="hcode">I have a code</button></div><div class="quiet">&nbsp;</div>`
-      : '<button type="button" class="go own" data-act="hown">Write my own</button><div class="quiet"><button type="button" class="lnk" data-act="hcode">I have a code</button></div>'}</div></div>`;
+    <div class="foot2">${how === 'moved' ? `<div class="both"><button type="button" class="go own" data-act="hown">Write my own</button><button type="button" class="go own" data-act="hcode">${PASTE}</button></div><div class="quiet">&nbsp;</div>`
+      : `<button type="button" class="go own" data-act="hown">Write my own</button><div class="quiet"><button type="button" class="lnk" data-act="hcode">${PASTE}</button></div>`}</div></div>`;

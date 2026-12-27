@@ -3,6 +3,7 @@
 // wrong place. Whoever has habits in Safari already brings them over with the backup code. Android shares its storage with the
 // browser, so there the offer waits for the first tick. A computer is never asked. The look is the old Marco app's (.fr, base.css).
 import { marco } from './face.js';
+import { FN_FRIENDS, FRIENDS } from './config.js';
 
 const UA = navigator.userAgent, ANDROID = /Android/.test(UA);
 const IOS = /iPhone|iPad|iPod/.test(UA) || (/Macintosh/.test(UA) && navigator.maxTouchPoints > 1);     // an iPad says it's a Mac
@@ -25,7 +26,7 @@ addEventListener('appinstalled', () => { offer = null; keep('in'); });
 export const place = () => (onHome() ? null : INSIDE ? 'inside' : IOS ? 'ios' : offer ? 'tap' : ANDROID && answer() !== 'in' ? 'menu' : null);
 const phone = () => (IOS || ANDROID) && !answer() && !!place();
 export const askFirst = () => phone() && (IOS || INSIDE);  // before anything else
-// Somebody new said "I'm in" to a friend: first where Marco will live, or an empty Marco waits there later. Whoever has habits here already stays here.
+// Somebody new opened a friend's invite: first where Marco will live, or an empty Marco waits there later. Whoever has habits here already stays here.
 export const inviteFirst = anew => anew && ['ios', 'inside'].includes(place());
 export const askLater = () => phone() && !IOS && !INSIDE;  // after the first tick
 
@@ -46,23 +47,35 @@ const SHARE = ic('<path d="M12 3v12M8 7l4-4 4 4"/><path d="M6 11H5a1 1 0 0 0-1 1
 const how = (...rows) => `<div class="how">${rows.map((r, i) => `<div><i>${i + 1}</i><span>${r}</span></div>`).join('')}</div>`;
 const IPHONE = [`Tap <b>Share</b> ${SHARE}<small>Not there? Tap <b>•••</b> first</small>`, `Scroll to <b>Add to Home Screen</b> ${ADD}`];
 const TITLE = 'Add me to your<br>home screen';
+// The one button for whatever comes in from outside: an invite, a desk Marco's numbers, a backup code. Without Friends only the last two.
+export const PASTE = FN_FRIENDS && FRIENDS !== 'off' ? 'Paste invite' : 'I have a code';
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const PEOPLE = ic('<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><circle cx="17" cy="9" r="2.8"/><path d="M17.5 14.2A5 5 0 0 1 21.5 19"/>');      // home's sign for Friends
-// The friend's code, in the step that copies it: it has to be typed in the app on the home screen, which knows nothing of this browser.
-const own = code => `<b class="cd">${esc(code.slice(0, 4))}-${esc(code.slice(4))}</b>`;
+
+// A friend's invite in an iPhone's browser. Safari can't tell whether Marco is on the home screen already, and no link opens him there: so
+// it asks, and copies the invite on that same tap. A wrong "I'm new" would make a second, empty Marco: two real buttons, and a way back.
+// step: '' = the question, 'have' | 'new' = what to do then. copied: false = the phone didn't let us, so the code is there to hold.
+const PAD = /iPad|Macintosh/.test(UA) ? 'iPad' : 'iPhone', STEPS = { have: ['Open Marco on your home screen', 'Tap the two people at the top', 'Tap “Paste invite”'], new: [...IPHONE, 'Open <b>Marco</b>, tap <b>“Paste invite”</b>'] };
+const pal = name => `<div class="pal">${marco(0, 0, 0)}<b>${esc(name)}</b></div>`;
+function inviteHtml({ code, by }, step = '', copied = true) {
+  const top = ([act, label, d]) => `<button type="button" class="ib" data-act="${act}" aria-label="${label}"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg></button>`;
+  const head = !step ? `<h2>Be friends with ${esc(by)}?</h2><p>Do you have Marco on this ${PAD}?</p>` : copied ? '<h2>Invite copied.</h2>' : `<b class="cd">${esc(code.slice(0, 4))}-${esc(code.slice(4))}</b><p>Hold to copy.</p>`;
+  return `<div class="wash" style="--mood:#3A3340;--top:#1B1419"></div><div class="bd du inst"><div class="bd-top">${top(step ? ['instback', 'Back', 'm15 18-6-6 6-6'] : ['instno', 'Close', 'M18 6 6 18M6 6l12 12'])}</div>
+    <div class="du-m"><div class="vs2 twin">${pal('You')}${pal(by)}</div>${head}${step ? how(...STEPS[step]) : ''}</div>
+    ${step ? '' : '<div class="bd-foot pair"><button type="button" class="go" data-act="insthas" data-v="have">Yes, I have Marco</button><button type="button" class="go off" data-act="insthas" data-v="new">No, I’m new</button></div>'}</div>`;
+}
 
 // at: a place(), or 'done'. bring = habits in this Safari already. save: 'wait' | 'ok' | 'fail', their backup. note: one line above the button.
-// friend: { code } = he just said "I'm in" to a friend's invitation: the code goes along. joined = he is in already.
-export function installHtml(at, { bring = false, save = 'wait', note = '', friend = null, joined = false } = {}) {
+// friend: { code, by } = a friend's invite is open: it goes along. joined = he is in already.
+export function installHtml(at, { bring = false, save = 'wait', note = '', friend = null, joined = false, step, copied, link = '' } = {}) {
+  if (at === 'ios' && friend) return inviteHtml(friend, step, copied);
   const hello = joined ? ['You’re in.', 'Now add me to your home screen.'] : [TITLE, 'I’ll open like an app, one tap away.'], [title, text, steps, act, button] = {
     done: ['Found my spot', 'I’m on your home screen now. <b>Open me there.</b>', '', 'instno', 'Done'],
     tap: [...hello, '', 'instadd', 'Add to home screen'],
     menu: [...hello, how('Open the browser’s <b>menu</b>', 'Tap <b>Add to Home screen</b><small>Or <b>Install</b></small>'), '', ''],
     inside: [`Open me in ${IOS ? 'Safari' : 'Chrome'}`, 'I can’t get to your home screen from in here.', how('Tap <b>•••</b>', 'Tap <b>Open in browser</b>'), 'instlink', 'Copy link'],
-    ios: bring ? [TITLE, 'I start empty there. Your code brings it all.', how('<b>Copy</b> your code below', ...IPHONE, 'There: <b>I have a code</b>, paste it'), save === 'wait' ? '' : 'instcode', { wait: 'Saving your habits…', ok: 'Copy my code', fail: 'Try again' }[save]]
-      : friend ? ['Almost in', 'On iPhone I live on your <b>home screen</b>.', how(`<b>Copy</b> your code ${own(friend.code)}`, ...IPHONE, 'Open <b>Marco</b>, tap <b>I have a code</b>'), 'instfr', 'Copy code']
+    ios: bring ? [TITLE, 'I start empty there. Your code brings it all.', how('<b>Copy</b> your code below', ...IPHONE, `There: <b>${PASTE}</b> takes your code`), save === 'wait' ? '' : 'instcode', { wait: 'Saving your habits…', ok: 'Copy my code', fail: 'Try again' }[save]]
       : ['Hi, I’m Marco', 'I live on your home screen. Put me there <b>first</b>, so your habits don’t get lost.', how(...IPHONE, 'Open <b>Marco</b> from there'), '', ''],
   }[at];
   return `<div class="wash" style="--mood:#2E6B57;--top:#1C2A23"></div><div class="fr fit inst"><div class="mid"><div class="mk">${marco(5, 0, 0)}</div><h2>${title}</h2><p>${text}</p>${steps}</div>
-    <div class="foot2"><div class="hint" role="status" style="text-wrap:balance">${note || (at === 'ios' && friend && !bring ? `Already have me? Open me, tap Friends ${PEOPLE}, then I have a code.` : '&nbsp;')}</div>${button ? `<button type="button" class="go${act ? '' : ' wait'}"${act ? ` data-act="${act}"` : ' disabled'}>${button}</button>` : ''}<div class="quiet">${at === 'done' ? '&nbsp;' : '<button type="button" class="lnk" data-act="instno">Not now</button>'}</div></div></div>`;
+    <div class="foot2"><div class="hint" role="status" style="text-wrap:balance">${note || '&nbsp;'}${link ? `<b class="cd">${esc(link)}</b>` : ''}</div>${button ? `<button type="button" class="go${act ? '' : ' wait'}"${act ? ` data-act="${act}"` : ' disabled'}>${button}</button>` : ''}<div class="quiet">${at === 'done' ? '&nbsp;' : '<button type="button" class="lnk" data-act="instno">Not now</button>'}</div></div></div>`;
 }
