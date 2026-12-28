@@ -20,14 +20,28 @@ export const stop = t => String(t ?? '').replace(/([^.])\.\.(?=\s|$)/g, '$1.');
 // ---------- what they play for ----------
 // chip = after "Loser", owe(n) = after "Sam owes you". Own words follow "Loser owes". Push-ups can't be chosen any more; older ones still run.
 const STAKES = {
-  coffee: { e: '☕', chip: 'buys coffee', owe: n => (n > 1 ? `${n} coffees` : 'a coffee') },
-  pizza: { e: '🍕', chip: 'buys pizza', owe: n => (n > 1 ? `${n} pizzas` : 'a pizza') },
-  pushups: { e: '💪', chip: 'does 50 push-ups', owe: n => `${50 * n} push-ups` },
+  coffee: { e: '☕', name: 'Coffee', chip: 'buys coffee', owe: n => (n > 1 ? `${n} coffees` : 'a coffee') },
+  pizza: { e: '🍕', name: 'Pizza', chip: 'buys pizza', owe: n => (n > 1 ? `${n} pizzas` : 'a pizza') },
+  pushups: { e: '💪', name: '50 push-ups', chip: 'does 50 push-ups', owe: n => `${50 * n} push-ups` },
 };
-export const STAKE_KEYS = ['coffee', 'pizza'];
+export const STAKE_KEYS = ['coffee', 'pizza'], MOVIE = 'own:movie tickets';      // the movie goes out as own words: every older app and server knows those
+// The picture that goes with their own words, from a plain list: an emoji they wrote themselves, else the word that comes first, else a present.
+// What a word means together with the next one ("ice cream", "gift card") stands above the word alone. Money only when nothing else is said.
+const PICS = [['🎁', 'gifts?|presents?'], ['🍦', 'ice ?creams?|gelato|frozen yogh?urt|froyo|sundaes?'], ['🌭', 'hot ?dogs?'], ['🥞', 'pancakes?|waffles?'], ['🎲', 'board ?games?|monopoly|dice'], ['🎮', 'video ?games?|xbox|playstation|nintendo|fortnite'], ['🃏', 'pokemon|cards?|poker'],
+  ['🍔', '(?:cheese|ham)?burgers?|mcdonald[\'’]?s|in-n-out|shake shack'], ['🍕', 'pizzas?'], ['☕', 'coffees?|lattes?|cappuccinos?|espressos?|starbucks'], ['🎬', 'movies?|films?|cinema|netflix'], ['🧋', 'boba|bubble tea|milkshakes?|smoothies?'], ['🍵', 'teas?|matcha'], ['🍺', 'beers?'], ['🍷', 'wines?'], ['🥤', 'drinks?|sodas?|cokes?|slushies?|juices?'],
+  ['🍣', 'sushi'], ['🌮', 'tacos?'], ['🌯', 'burritos?'], ['🍜', 'ramen|noodles?|pho'], ['🍝', 'pasta|spaghetti'], ['🥩', 'steaks?'], ['🍗', 'chicken|wings|nuggets'], ['🍖', 'bbq|barbecue|ribs'], ['🍟', 'fries'], ['🥙', 'falafels?|shawarmas?|kebabs?|gyros?'], ['🥪', 'sandwich(?:es)?|subs?'], ['🥯', 'bagels?'], ['🥗', 'salads?'], ['🍿', 'popcorn'], ['🥟', 'dumplings?'], ['🥡', 'takeout|chinese'],
+  ['🍩', 'donuts?|doughnuts?'], ['🍪', 'cookies?'], ['🧁', 'cupcakes?|muffins?'], ['🎂', 'cakes?'], ['🥧', 'pies?'], ['🍫', 'chocolates?|brownies?'], ['🍬', 'cand(?:y|ies)|sweets'], ['🍳', 'breakfasts?|brunch'], ['🍽️', 'dinners?|lunch(?:es)?|meals?|supper|cooks?|dish(?:es)?|restaurants?|dessert'],
+  ['🚗', 'cars?|drives?|rides?|gas|uber'], ['🧺', 'laundry'], ['🗑️', 'trash|garbage|rubbish'], ['🧹', 'cleans?|chores?|vacuums?|tid(?:y|ies)|sweeps?'], ['🌱', 'lawn|grass|garden'], ['🐶', 'dogs?|puppy'], ['💆', 'massages?|back ?rubs?'], ['💇', 'haircuts?'], ['🧦', 'socks?'], ['👕', 't-?shirts?|hoodies?'], ['👟', 'shoes?|sneakers?'], ['💐', 'flowers?|roses?'],
+  ['🎤', 'sings?|songs?|karaoke'], ['🎳', 'bowling'], ['⛳', '(?:mini )?golf'], ['🏀', 'basketball'], ['⚽', 'soccer'], ['🏈', 'football'], ['🎾', 'tennis|padel'], ['🎟️', 'tickets?|concerts?'], ['🎮', 'games?'], ['📚', 'books?'], ['💪', 'push-?ups?|burpees?|squats?|pull-?ups?|planks?|sit-?ups?'], ['🏃', 'runs?|laps?|jogs?'], ['🏖️', 'beach']]
+  .map(([e, w]) => [e, new RegExp(`(?<![\\p{L}\\p{N}])(?:${w})(?![\\p{L}\\p{N}])`, 'u')]);
+export function picture(text) {
+  const mine = /\p{Emoji_Presentation}|\p{Extended_Pictographic}\uFE0F/u.exec(text)?.[0]; if (mine && !/\p{Regional_Indicator}/u.test(mine)) return mine;
+  const t = text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase(); let best = null, at = Infinity; for (const [e, re] of PICS) { const k = t.search(re); if (k >= 0 && k < at) { best = e; at = k; } }
+  return best ?? (/[$€£₪¥]\s*\d|\d\s*[$€£₪¥]|(?<!\p{L})(?:dollars?|bucks?|euros?|shekels?|cash|money)(?!\p{L})/u.test(t) ? '💵' : '🎁');
+}
 export function stake(prize) {
   if (!prize) return null; const own = /^own:(.+)$/.exec(prize)?.[1], s = STAKES[prize]; if (!own && !s) return null;
-  return own ? { e: '🤝', chip: `owes ${own}`, line: `Loser owes ${own}`, owe: n => (n > 1 ? `${n}\u00a0×\u00a0${own}` : own) } : { ...s, line: `Loser ${s.chip}` };
+  return own ? { e: picture(own), name: prize === MOVIE ? 'Movie' : own, chip: `owes ${own}`, line: `Loser owes ${own}`, owe: n => (n > 1 ? `${n}\u00a0×\u00a0${own}` : own) } : { ...s, line: `Loser ${s.chip}` };
 }
 
 // ---------- a running challenge ----------
@@ -48,8 +62,8 @@ export function pair(r, day, o = {}) {
   me.f = gift ? 'proud' : face(a, b, me); him.f = left ? null : quiet || (B?.asleep && !(counts && b >= goal)) ? 'zz' : face(b, a, him);
   const won = r.people.some(p => p.won) ? `Weeks won: you ${A.won}, ${pal} ${B?.won ?? 0}` : '', s = stake(r.prize), mine = r.owed?.to === A.n;
   const it = {
-    id: r.id, kind, start: r.start, on: startDay(far && pick ? pick : r.start, day), far, run: !!pick && !far, first: pick === day, from1: pick ?? r.start, name, pal, nobody: !B?.name, left: kind !== 'open' && B?.state === 'left', letter: [...name][0].toUpperCase(), habit: r.habit.name, goal, each: `${aWeek(goal)}, each`, me, him, them: B?.n, k: k >= 0 && k < 7 ? k : -1, from, close: wait?.close, counts, over: counts && (extra(me) || extra(him)), won, off: !!o.off, paused: !!o.paused, rest: !!B?.rest, declined: !!r.declined, waits: r.waits ? (day < r.start ? 'this' : 'last') : '', gives: '', title: '', line: '', main: null, side: null, ends: ends(),
-    stake: s && { e: s.e, line: s.line }, owed: s && r.owed ? { mine, e: s.e, who: mine ? `${name.length > 9 ? 'They' : name} owe${name.length > 9 ? '' : 's'} you` : `You owe ${name.length > 9 ? 'them' : name}`, what: s.owe(r.owed.times), times: r.owed.times, wait: !!r.waits } : null,
+    id: r.id, kind, start: r.start, on: startDay(far && pick ? pick : r.start, day), far, run: !!pick && !far, first: pick === day, from1: pick ?? r.start, name, pal, nobody: !B?.name, left: kind !== 'open' && B?.state === 'left', letter: [...name][0].toUpperCase(), habit: r.habit.name, goal, me, him, them: B?.n, k: k >= 0 && k < 7 ? k : -1, from, close: wait?.close, counts, over: counts && (extra(me) || extra(him)), won, off: !!o.off, paused: !!o.paused, rest: !!B?.rest, declined: !!r.declined, waits: r.waits ? (day < r.start ? 'this' : 'last') : '', gives: '', title: '', line: '', main: null, side: null, ends: ends(),
+    stake: s && { e: s.e, name: s.name, line: s.line }, owed: s && r.owed ? { mine, e: s.e, who: mine ? `${name.length > 9 ? 'They' : name} owe${name.length > 9 ? '' : 's'} you` : `You owe ${name.length > 9 ? 'them' : name}`, what: s.owe(r.owed.times), times: r.owed.times, wait: !!r.waits } : null,
   };
   const up = r.waits ? r.up : it.ends.still && a > b; it.gives = loses(mine, s && up && (mine || !r.owed) ? it.waits || (kind === 'wait' ? 'last' : 'this') : '');      // not when I'm the one who owes: that week still takes one off
   return Object.assign(it, says(), taps(), { tile: tile() });

@@ -91,8 +91,13 @@ export const LOCK = {
   comeback: 'COMEBACK. The real skill.',                    // first done after a miss, once per miss (with the big burst)
   rough: t => first([t && `Go easy. Just ${t}.`, t && `Just ${t}.`, t ? 'Go easy today.' : 'Go easy. Late still counts.']),                         // a low day rating or after 22:00, an open `by` habit
   late: t => `Late counts. ${t} tomorrow.`,                 // a `by` habit logged Late
+  lateBack: w => `Late counts. Back ${w}.`,                 // ... or something whose hours were over
   setupYes: 'Good plan.',                                   // "Set an alarm for 8pm?" I’ll do it
   logged: spicy => (spicy ? 'Logged. I believe you.' : 'Logged'),   // "Last night?" Yes
+  until: (n, t) => (n ? `${n}: until ${t}.` : `Until ${t}.`),  // the last hour in which it is possible (hours.js)
+  backOn: (n, w) => (n ? `${n}${/s$/i.test(n) ? ': back' : '’s back'} ${w}.` : `Back ${w}.`),   // its hours are over for today
+  backAll: w => `They’re back ${w}.`,
+  dayOver: 'That’s it for today',
   noted: 'Noted.',                                          // "Last night?" No after 3+ in a row, or no ask today
   quiet: 'All quiet. I’m here.',                            // only `by` / `no` habits open, nothing to push now
 };

@@ -40,6 +40,7 @@ export const KEYS = {
     } catch { return { error: 'net' }; }
   },
 };
+const first = a => ({ home: 4, place: 3, habit: 2, habit_hours: 1 })[a?.k] ?? 0;          // home's question before it changes; the city before hours that need its sun, a new habit before its hours, hours before a time in them
 const SESSION = 3 * 3600e3;                                     // older messages stay on screen but aren't sent
 
 let C = null;                                                   // { S, face, apply, save, digest, refresh, el, shape, shapeId, ss, su }
@@ -237,7 +238,7 @@ async function send(t, img, hid = false) {
   let out;
   try {
     const r = await fetch(FN_CHAT, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: C.key },
-      body: JSON.stringify({ v: 2, secret: S.secret, data: C.digest(), msgs, ...(img ? { img: img.data } : {}), ...(shape ? { shape } : {}), ...C.own?.() }) });
+      body: JSON.stringify({ v: 4, secret: S.secret, data: C.digest(), msgs, ...(img ? { img: img.data } : {}), ...(shape ? { shape } : {}), ...C.own?.() }) });
     out = await r.json().catch(() => ({ error: 'down' }));
   } catch { out = { error: 'net' }; }
   if (out?.error || typeof out?.reply !== 'string') {
@@ -253,7 +254,7 @@ async function send(t, img, hid = false) {
     delete S.chatErr;
     let plan = null;
     const chips = [];                                            // home's question first: another action may move it on
-    for (const a of [...(out.actions || [])].sort((x, y) => (y?.k === 'home') - (x?.k === 'home'))) {
+    for (const a of [...(out.actions || [])].sort((x, y) => first(y) - first(x))) {
       // In a shaping chat the plan always lands on the shaped habit (never a second one); its "Plan: …" tag isn't shown.
       const sp = !!ss && a?.k === 'plan', act = sp ? { ...a, id: sid } : a;
       let tags; try { tags = [await C.apply(act, dayKey, A)].flat().filter(Boolean); } catch (e) { console.warn('chat action', a?.k, e); tags = ['Couldn’t do that']; }   // one bad action never hangs the chat

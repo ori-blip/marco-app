@@ -31,14 +31,20 @@ export function pick(from, then) {
   f.onchange = () => { const file = f.files?.[0]; f.value = ''; if (file) then(file); }; f.click();
 }
 
-// A photo that is looked at, or nearly: fetched, two at a time. No connection: again after a while, if somebody still looks (came() asks for it anew).
+// The newest one comes along with the messages (friends-chat.js). wanted = may it, today?
+const good = img => /^\/9j\/[A-Za-z0-9+/]+={0,2}$/.test(img ?? '');
+export const wanted = () => enough !== H.today(), back = () => { for (const id in failed) delete failed[id]; };
+export async function take(id, img) {
+  if (typeof id !== 'string' || !good(img) || pics.has(id) || gone.has(id)) return; const src = urlOf(img), i = new Image(); i.src = src; try { await i.decode(); } catch {} if (pics.has(id) || gone.has(id)) return URL.revokeObjectURL(src); delete failed[id]; pics.set(id, { src, w: i.naturalWidth || 3, h: i.naturalHeight || 4 });
+  const old = [...pics].filter(([, p]) => !p.img); for (const [k] of old.slice(0, Math.max(0, old.length - ROOM))) forget(k);
+}
+// A photo that is looked at, or nearly: fetched, three at a time. No connection: again after a while, if somebody still looks (came() asks for it anew).
 export function want(id) { if (!id || pics.has(id) || gone.has(id) || queue.includes(id) || enough === H.today() || Date.now() - (failed[id] ?? 0) < 10 * SEC) return; queue.push(id); next(); }
 export const again = id => { delete failed[id]; want(id); };      // on a tap: now
 export const lost = id => (enough === H.today() ? 'limit' : failed[id] ? 'net' : '');
 async function next() {
-  if (busy > 1) return; const id = queue.find(it => !under.has(it)); if (!id) return; busy++; under.add(id);
+  if (busy > 2) return; const id = queue.find(it => !under.has(it)); if (!id) return; busy++; under.add(id);
   delete failed[id]; try {
-    const { a, word } = await H.post({ see: id }); if (word === 'gone') gone.add(id); else if (word === 'limit') enough = H.today(); else if (word || !/^\/9j\/[A-Za-z0-9+/]+={0,2}$/.test(a.img ?? '')) failed[id] = Date.now(); else { const src = urlOf(a.img), i = new Image(); i.src = src; try { await i.decode(); } catch {} pics.set(id, { src, w: i.naturalWidth || 3, h: i.naturalHeight || 4 });
-      const old = [...pics].filter(([, p]) => !p.img); for (const [k] of old.slice(0, Math.max(0, old.length - ROOM))) forget(k); }
+    const { a, word } = await H.post({ see: id }); if (word === 'gone') gone.add(id); else if (word === 'limit') enough = H.today(); else if (word || !good(a.img)) failed[id] = Date.now(); else await take(id, a.img);
   } catch (e) { failed[id] = Date.now(); H.oops(e); } finally { busy--; under.delete(id); queue.splice(queue.indexOf(id), 1); H.came(); if (failed[id]) setTimeout(H.came, 11 * SEC); next(); }
 }

@@ -159,10 +159,11 @@ export function whenOf(h, kind = hkind(h)) {
   return { src: 'auto', cue: '', at: null };
 }
 // The card's plan line: "8pm · tiny: close Claude" (the schedule only when not daily). Opens Edit.
-export function planLine(h) {
+export function planLine(h, hrs = '') {
   if (h.paused) return 'Paused';
   const tiny = String(h.tiny ?? '').trim(), when = cueText(h), parts = [];
   if (when && !(tiny && tiny.toLowerCase().includes(when.toLowerCase()))) parts.push(when);
+  if (hrs) parts.push(parts.length ? hrs : hrs[0].toUpperCase() + hrs.slice(1));      // the only hours it is possible: "8am · until sundown (4:49pm)"
   if (!every(h)) parts.push(scheduleText(h));
   return parts.join(' · ') || 'Anytime';
 }
@@ -178,7 +179,7 @@ function states(h, S, today) {
   for (let i = Math.min(3660, Math.max(n, 7)); i >= 0; i--) {
     const d = new Date(today); d.setDate(today.getDate() - i); const k = dk(d), D = S.days[k], done = !!D?.done?.[h.id];
     const st = done ? 'done' : i === 0 ? (onDay(h, d.getDay()) ? 'pending' : 'off') : D?.no?.[h.id] ? 'missed'
-      : (loose || !first || k < first || h.goal || !onDay(h, d.getDay())) ? 'off' : 'missed';
+      : (loose || !first || k < first || h.goal || D?.off?.[h.id] || !onDay(h, d.getDay())) ? 'off' : 'missed';
     out.push({ date: k, d, state: st, no: !!D?.no?.[h.id] });
   }
   return out;
@@ -196,7 +197,7 @@ function bestWeek(list) {
 // late = a `by` habit tapped 30+ min after its deadline: the action row asks "By 8" · "Late" (honest logging, spec 2C).
 // can(date) = this day can still be ticked (a linked Marco takes today and yesterday); no = why today can't ("3/3 this week").
 const ARROW = l => `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${l ? 'M15 5l-7 7 7 7' : 'M9 5l7 7-7 7'}"/></svg>`;
-export function cardHtml(h, S, today, { icon, pick, late, can = () => true, no = '', month } = {}) {
+export function cardHtml(h, S, today, { icon, pick, late, can = () => true, no = '', month, hrs = '' } = {}) {
   const list = states(h, S, today), last = list[list.length - 1], tk = dk(today), cur = tk.slice(0, 7);
   const total = Object.entries(S.days).filter(([k, D]) => k <= tk && D?.done?.[h.id]).length;
   // A day he forgot (Ori, 2026-12-18): tap one of the last 7 days, then confirm with the main button ("Mark Tue"). Only its ring says so (Ori, 2026-12-27).
@@ -211,7 +212,7 @@ export function cardHtml(h, S, today, { icon, pick, late, can = () => true, no =
   // The score: "21 of 25 days", only days that are over (or done). by / no: unlogged nights are unknown, so "of" needs enough answers (4+, and
   // half the planned days so far). With a weekly goal or on a break nobody knows the days that were meant: just how many.
   const counted = all.filter(x => x.state === 'done' || x.state === 'missed').length, doneM = all.filter(x => x.state === 'done').length;
-  const plan = all.filter(x => x !== last && onDay(h, x.d.getDay()) && !(h.startedAt && x.date < h.startedAt)).length;
+  const plan = all.filter(x => x !== last && onDay(h, x.d.getDay()) && !S.days[x.date]?.off?.[h.id] && !(h.startedAt && x.date < h.startedAt)).length;
   const of = !h.goal && !h.paused && (!unsure(h) || (counted >= 4 && counted >= plan / 2)), many = n => (n === 1 ? 'day' : 'days');
   const score = doneM ? `<b>${doneM}</b><span>${of ? `of ${counted} ${many(counted)}` : many(doneM)}</span>` : `<span>${now ? 'No days yet' : 'No days'}</span>`;
   let cal = '<i></i>'.repeat(lead);
@@ -222,15 +223,15 @@ export function cardHtml(h, S, today, { icon, pick, late, can = () => true, no =
   }
   const link = sel ? `<button type="button" class="cy-f sel" data-act="cyday" data-id="${h.id}" data-k="${sel.date}">Cancel</button>` : '';
   const arrow = (l, k, on) => `<button type="button" class="cy-a"${on ? ` data-act="cymon" data-id="${h.id}" data-m="${k}" aria-label="${mName(k)}"` : ` disabled aria-label="${l ? 'Earlier' : 'Later'}"`}>${ARROW(l)}</button>`;
-  const by = atOf(h), edit = `<button class="btn2" data-act="hedit" data-id="${h.id}">Edit habit</button>`;
+  const edit = `<button class="btn2" data-act="hedit" data-id="${h.id}">Edit habit</button>`;
   const acts = sel ? `<button class="btn2${selOn ? '' : ' main'}" data-act="${selOn ? 'cyundo' : 'cydone'}" data-id="${h.id}" data-k="${sel.date}">${selOn ? 'Undo' : 'Mark'} ${dname(sel)}</button>${edit}`
     : !now ? `<button class="btn2" data-act="cymon" data-id="${h.id}" data-m="">Back to today</button>`
-    : late && last.state !== 'done' && by != null ? `<button class="btn2" data-act="cby" data-id="${h.id}">By ${atShort(by)}</button><button class="btn2" data-act="clate" data-id="${h.id}">Late</button>`
+    : late != null ? `<button class="btn2" data-act="cby" data-id="${h.id}">By ${atShort(late)}</button><button class="btn2" data-act="clate" data-id="${h.id}">Late</button>`
     : last.state === 'done' ? `<button class="btn2" data-act="undo" data-id="${h.id}">Undo today</button>${edit}`
     : no ? `<button class="btn2 no" disabled>${esc(no)}</button>${edit}`
     : `<button class="btn2 main" data-act="cdone" data-id="${h.id}">Mark done</button>${edit}`;
   return `<div class="dim" data-act="cclose"></div><div class="open2 cy" role="dialog">
-    <div class="hd"><div><h4>${esc(h.name)}</h4><div class="soft sub2 plan" data-act="hedit" data-id="${h.id}" role="button" aria-label="Change the plan"><span>${esc(planLine(h))}</span><i>›</i></div></div><button class="x" data-act="cclose" aria-label="Close">&#x2715;</button></div>
+    <div class="hd"><div><h4>${esc(h.name)}</h4><div class="soft sub2 plan" data-act="hedit" data-id="${h.id}" role="button" aria-label="Change the plan"><span>${esc(planLine(h, hrs))}</span><i>›</i></div></div><button class="x" data-act="cclose" aria-label="Close">&#x2715;</button></div>
     <div class="cy-m"><b>${esc(mName(M))}</b>${arrow(true, step(-1), M > low)}${arrow(false, step(1), !now)}</div>
     <div class="cy-h">${score}${link}</div>
     <div class="cy-w">${'MTWTFSS'.split('').map(L => `<b>${L}</b>`).join('')}</div><div class="cy-g${lead + dim > 35 ? ' six' : ''}">${cal}</div>
@@ -302,7 +303,7 @@ export function setVague(f, vg) {
   if (b) { b.classList.toggle('shp', vg); b.dataset.act = vg ? 'hshape' : 'hsave'; b.textContent = vg ? 'Shape it with Marco' : 'Add habit'; }
   if (a) { a.setAttribute('aria-hidden', String(!vg)); a.querySelector('button')?.setAttribute('tabindex', vg ? '0' : '-1'); }
 }
-export function formHtml(h, { chat = false } = {}) {
+export function formHtml(h, { chat = false, hrs = '' } = {}) {
   const edit = !!h, name = h?.name ?? '', days = h?.days || 0x7F, weekly = (h?.goal ?? 0) > 0, n = weekly ? h.goal : 3;
   const kind = edit ? hkind(h) : 'do', w = edit ? whenOf(h, kind) : { src: 'auto', cue: '', at: null }, vg = !edit && chat && vague(name);
   let dz = '';
@@ -318,7 +319,7 @@ export function formHtml(h, { chat = false } = {}) {
       <div class="wk" aria-live="polite"><button type="button" class="stp" data-act="hstep" data-v="-1" aria-label="Fewer"${n <= 1 ? ' disabled' : ''}>&minus;</button><span id="wkTx">${n}× a week</span><button type="button" class="stp" data-act="hstep" data-v="1" aria-label="More"${n >= 6 ? ' disabled' : ''}>+</button></div>
       <input type="hidden" id="goal" value="${n}">
       <div class="whn" data-kind="${kind}" data-src="${w.src}" data-cue="${esc(w.cue)}" data-at="${w.at ?? ''}">${whenRow(kind, w, kind === 'no' ? null : nameTime(name))}</div>
-      
+      ${hrs ? `<button type="button" class="hrs" data-act="hhours" aria-label="Remove: ${esc(hrs)}"><span>Only ${esc(hrs)}</span><i>&#x2715;</i></button>` : ''}
       <i class="gp"></i>
       <button type="button" class="q flex" data-act="hflex" role="switch" aria-checked="${weekly}">${CAL}<span id="flexTx">${flexLine(weekly, n)}</span><i class="tg${weekly ? ' on' : ''}"></i></button>
     </div>

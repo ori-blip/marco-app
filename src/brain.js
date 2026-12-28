@@ -8,6 +8,7 @@
 //    in the day rows, with what was eaten that day and the day before, so Marco can spot food links himself.
 import { onDay, unsure, hkind, atOf, nameTime, setupFor, scheduleText } from './habit.js';
 import { tidyLink } from './link.js';
+import { hoursOn, hoursToday, okHours, okPlace, stateOf, within } from './hours.js';
 const pad = n => String(n).padStart(2, '0');
 export const dk = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 // The day starts at 4 AM (Ori, 2026-12-17): something ticked at 1 AM still counts for the day before.
@@ -225,7 +226,7 @@ export function digest(S, now = new Date(), more = []) {
   const name = id => S.habits.find(h => h.id === id)?.name ?? (S.gone || []).find(g => g.id === id)?.name;
   const hs = S.habits.map((h, i) => h.check
     ? `h${i + 1}="${clean(h.name)}" (evening "how was today" check-in; it's logged with the day action, not done)`
-    : `h${i + 1}="${clean(h.name)}"${h.sub && h.sub !== 'Habit' ? ` (${clean(h.sub)})` : ''} [${kindOf(h)}] ${scheduleText(h).toLowerCase()}${plan(h) && ','}${plan(h)}: ${weekCounts(S, h)}, ${totals(S, h, today)}`);
+    : `h${i + 1}="${clean(h.name)}"${h.sub && h.sub !== 'Habit' ? ` (${clean(h.sub)})` : ''} [${kindOf(h)}] ${scheduleText(h).toLowerCase()}${plan(h) && ','}${plan(h)}${h.hours ? `, only possible ${hoursToday(h.hours, windowOf(S, h, today))}` : ''}: ${weekCounts(S, h)}, ${totals(S, h, today)}`);
   const todos = Object.entries(A.t).map(([a, id]) => { const t = S.todos.find(x => x.id === id);
     return `${a}="${clean(t.name)}"${t.on ? ahead(t, now) ? ` (you ping them ${WD[new Date(t.on + 'T12:00').getDay()]} ${t.on} ${clock(t.at)})` : ` (its ping was ${t.on === cal ? 'today' : t.on} ${clock(t.at)})` : ''}`; });
   const rows = keys.filter(k => k !== today && S.days[k]).map(k => {
@@ -236,8 +237,9 @@ export function digest(S, now = new Date(), more = []) {
     return `${k.slice(5)} ${WD[new Date(k + 'T12:00').getDay()]}${D.sleep != null ? ` s${D.sleep}` : ''}${F ? ` f${F.kcal}/${F.p}` : ''}${D.day != null ? ` d${D.day}` : ''}${D.gut != null ? ` g${D.gut}` : ''}${B ? ` b${B.v}${B.t ? ` "${clean(B.t)}"` : ''}` : ''}${ate.length ? ` ate[${ate.join('; ')}]` : ''} ${hab.length ? hab.join(' ') : '-'}`;
   });
   const wk = h => { let n = 0; const d = new Date(today + 'T12:00'); for (let i = (d.getDay() + 6) % 7; i >= 0; i--) { const x = new Date(d); x.setDate(d.getDate() - i); if (S.days[dk(x)]?.done?.[h.id]) n++; } return n; };
-  const left = S.habits.filter(h => !h.check && !T.done?.[h.id]), due = h => onDay(h, L.getDay()) && !(h.goal && wk(h) >= h.goal);
-  const openNow = left.filter(due).map(h => A.hOf(h.id)), off = left.filter(h => !due(h)).map(h => `${A.hOf(h.id)} (${h.paused ? 'paused' : h.goal ? 'week is full' : 'rest day'})`);
+  const left = S.habits.filter(h => !h.check && !T.done?.[h.id]), due = h => !T.off?.[h.id] && onDay(h, L.getDay()) && !(h.goal && wk(h) >= h.goal);
+  const openNow = left.filter(due).map(h => A.hOf(h.id)), off = left.filter(h => !due(h)).map(h => `${A.hOf(h.id)} (${h.paused ? 'paused' : T.off?.[h.id] ? 'skipped today' : h.goal ? 'week is full' : 'rest day'})`);
+  const over = openNow.filter(a => stateOf(windowOf(S, S.habits.find(h => A.hOf(h.id) === a), today), W.getHours() * 60 + W.getMinutes() + (dk(W) === today ? 0 : 1440)) === 'closed'), still = openNow.filter(a => !over.includes(a));
   const later = (T.skip || []).map(id => A.hOf(id)).filter(Boolean);
   const rough = keys.filter(k => k !== today && S.days[k]?.day === 1), gutYes = rough.filter(k => S.days[k].gut === 1).length;
   let p; try { p = patterns(S, keys, today); } catch { p = null; }              // a snag never stops the chat (spec 5d rule 4)
@@ -245,10 +247,10 @@ export function digest(S, now = new Date(), more = []) {
     `now ${today} ${WD[L.getDay()]}, clock ${clock(W.getHours() * 60 + W.getMinutes())} (the day starts at ${ZONE ? 'midnight' : '4 AM'}), voice=${S.spicy ? 'spicy' : 'nice'}${T.day === 1 ? ', TODAY IS A ROUGH DAY: be kind, no teasing' : ''}`,
     `habits (${S.habits.length} of 6 max; [do] = a thing they do, [by] = stop by a time, [no] = keep off it; for [by]/[no] an unticked day is unknown, never a miss): ${hs.join(' · ')}`,
     ...(ZONE ? ['linked to their real desk Marco: a habit can only be ticked or un-ticked for today or yesterday (an N-a-week one only for today), never on its rest day or once its week is full; say so instead of logging it'] : []),
-    `today: sleep ${T.sleep ?? '?'}, day ${T.day ?? '?'}${T.gut != null ? `, gut ${T.gut}` : ''}${T.belly ? `, gut note ${T.belly.v}${T.belly.t ? ` "${clean(T.belly.t)}"` : ''}` : ''}; done ${Object.keys(T.done || {}).map(id => A.hOf(id)).filter(Boolean).join(' ') || 'nothing yet'}; still open ${openNow.join(' ') || 'none'}${off.length ? `; not due today ${off.join(' ')}` : ''}${later.length ? `; tapped Later on ${later.join(' ')}` : ''}`,
+    `today: sleep ${T.sleep ?? '?'}, day ${T.day ?? '?'}${T.gut != null ? `, gut ${T.gut}` : ''}${T.belly ? `, gut note ${T.belly.v}${T.belly.t ? ` "${clean(T.belly.t)}"` : ''}` : ''}; done ${Object.keys(T.done || {}).map(id => A.hOf(id)).filter(Boolean).join(' ') || 'nothing yet'}; still open ${still.join(' ') || 'none'}${over.length ? `; not possible any more today, their hours are over: ${over.join(' ')}` : ''}${off.length ? `; not due today ${off.join(' ')}` : ''}${later.length ? `; tapped Later on ${later.join(' ')}` : ''}`,
     `food today: ${T.food?.length ? T.food.map(f => `"${clean(f.n)}" ${num(f.kcal)} kcal ${num(f.p)}g protein`).join(' · ') + ` (total ${food(T).kcal} kcal, ${food(T).p}g protein)` : 'nothing logged'}`,
     `open to-dos in order: ${todos.length ? todos.join(' · ') : 'none'}`,
-    `settings: voice ${S.spicy ? 'spicy' : 'nice'}; phone check-ins ${!S.nudge?.on ? 'off (no pings at all, so no reminders either)' : globalThis.Notification?.permission === 'denied' ? 'blocked in the phone\'s own settings (nothing can ring, no reminders either)' : 'on'}, sleep question (wake) ${clock(S.nudge?.wake ?? 510)}, habit reminder (mid) ${clock(S.nudge?.mid ?? 780)}, day question (eve) ${clock(S.nudge?.eve ?? 1230)}`,
+    `settings: voice ${S.spicy ? 'spicy' : 'nice'}; phone check-ins ${!S.nudge?.on ? 'off (no pings at all, so no reminders either)' : globalThis.Notification?.permission === 'denied' ? 'blocked in the phone\'s own settings (nothing can ring, no reminders either)' : 'on'}, sleep question (wake) ${clock(S.nudge?.wake ?? 510)}, habit reminders ${(S.nudge?.rem ?? [[1, S.nudge?.mid ?? 780]]).map(([n, m, o]) => `r${n} ${clock(m)}${o?.d ? ` ${scheduleText({ days: o.d })}` : ''}${o?.h && A.hOf(o.h) ? ` about ${A.hOf(o.h)}` : ''}${o?.t ? ` saying "${clean(o.t)}"` : ''}`).join(' + ')}, weekly goals (week) ${S.nudge?.wk === 0 ? 'off' : clock(S.nudge?.wk ?? 750)}, day question (eve) ${clock(S.nudge?.eve ?? 1230)}; their city: ${S.place ? `${clean(S.place.n)}${placeOff(S) ? ' (but the phone is in another time zone now: ask which city)' : ''}` : 'not known'}`,
     `calendar for reminders: it's ${WD[W.getDay()]} ${cal} ${clock(W.getHours() * 60 + W.getMinutes())}; next ${next.join(' · ')}`,
     ...more,
     `removed habits (history kept, can come back): ${(S.gone || []).map(g => `"${clean(g.name)}"`).join(' ') || 'none'}`,
@@ -338,6 +340,9 @@ export const active = D => !!D && (Object.keys(D.done || {}).some(id => D.done[i
 // Home was open once the habit's time had come (18:00 when it has none) and it was not ticked: for a `do` habit that day counts,
 // so somebody with one habit has misses too. An earlier look at the app says nothing. D.op = the latest minute home was shown.
 export const seenDue = (h, D) => { const at = atOf(h); return D?.op != null && !unsure(h) && D.op >= (at == null ? 1080 : at < 240 ? at + 1440 : at); };
+// The hours in which a habit is possible at all, on day k (hours.js), by the clock and the day everything else here goes by.
+export const windowOf = (S, h, k = todayKey()) => (h?.hours ? hoursOn(h.hours, k, { place: S.place, zone: ZONE, start: ZONE ? 0 : DAY_START_H * 60 }) : null);
+export const placeOff = S => !!S.place && !hoursOn({ to: { sun: 'set' } }, todayKey(), { place: { ...S.place, lat: 0 }, zone: ZONE, start: 0 });
 export const planFrom = h => h.planAt || h.startedAt || '';
 const weekOf = k => { const d = new Date(k + 'T12:00'); d.setDate(d.getDate() - (d.getDay() + 6) % 7); return dk(d); };
 export const mondayOf = weekOf;
@@ -349,7 +354,7 @@ export function dayOf(S, h, k, from = planFrom(h)) {
   const D = S.days[k];
   if (D?.done?.[h.id]) return D.late?.[h.id] ? 'late' : 'on';
   if (D?.no?.[h.id]) return 'miss';
-  if (unsure(h) || k === h.startedAt) return null;
+  if (unsure(h) || k === h.startedAt || D?.off?.[h.id]) return null;      // off: skipped that day, like a rest day
   return active(D) || seenDue(h, D) ? 'miss' : null;
 }
 // The counted days over the n days before today: { on, late, n (counted), run (misses in a row, newest first) }.
@@ -390,6 +395,7 @@ export const judged = (h, c, n = 14, early = false) => (h.goal ? c.wk >= (early 
 // The Fix ladder (spec 6): the first rung at or after h.step that applies. 0 Set up, 1 Shrink, 2 Move, 3 Backup, 4 Pause.
 // Returns { step, setup | at, from } or null (step 5: nothing left, Marco stays quiet on it).
 export function rungOf(S, h, today) {
+  const fits = at => !h.hours || within(windowOf(S, h, today), at < 240 && !ZONE ? at + 1440 : at);      // never a time at which it isn't possible
   for (let s = Math.max(0, h.step | 0); s <= 4; s++) {
     if (s === 0) {                                          // a better setup before a smaller ask
       const list = setupFor(h);
@@ -405,8 +411,8 @@ export function rungOf(S, h, today) {
         t.sort((a, b) => a - b);
         const med = t.length ? Math.round((t.length % 2 ? t[(t.length - 1) / 2] : (t[t.length / 2 - 1] + t[t.length / 2]) / 2) / 15) * 15 % 1440 : null;
         const wrapped = at == null ? null : (at < 240 ? at + 1440 : at), m2 = med == null ? null : (med < 240 ? med + 1440 : med);
-        if (med != null && (at == null || Math.abs(m2 - wrapped) >= 30)) return { step: 2, at: med, from: at, usual: true };
-        if (at != null) return { step: 2, at: (at + 60) % 1440, from: at };
+        if (med != null && fits(med) && (at == null || Math.abs(m2 - wrapped) >= 30)) return { step: 2, at: med, from: at, usual: true };
+        if (at != null && fits((at + 60) % 1440)) return { step: 2, at: (at + 60) % 1440, from: at };
       }
     } else if (s === 3) { if (!h.ifThen && h.tiny) return { step: 3 };
     } else return Object.values(S.fr?.one ?? {}).includes(h.id) ? null : { step: 4 };                      // a habit somebody does with a friend is never paused by a tip
@@ -513,8 +519,10 @@ export function tidy(x) {
     // the review's fields (spec 5, step 6): day keys, the ladder step 0-5
     for (const f of ['planAt', 'setupAt', 'proofAt', 'startedAt']) if (h[f] != null && !/^\d{4}-\d\d-\d\d$/.test(h[f])) delete h[f];
     if (h.fixFor != null && typeof h.fixFor !== 'string') delete h.fixFor;
+    if (h.hours !== undefined) { const w = okHours(h.hours); if (w) h.hours = w; else delete h.hours; }      // the hours it is possible at all (hours.js)
     if (h.step != null && !(Number.isInteger(h.step) && h.step >= 0 && h.step <= 5)) delete h.step;
   }
+  if (x.place !== undefined) { const p = okPlace(x.place); if (p) x.place = p; else delete x.place; }
   // the data health (spec 5): all optional; anything broken is dropped, never a crash
   if (x.seen != null && !isDay(x.seen)) delete x.seen;
   if (x.health != null && (typeof x.health !== 'object' || Array.isArray(x.health))) delete x.health;
@@ -539,7 +547,7 @@ export function tidy(x) {
     if (D.gut != null) { if (ok(D.gut, 0, 1)) D.gut = +D.gut; else delete D.gut; }
     if (D.op != null && !(Number.isInteger(D.op) && D.op >= 0 && D.op < 1680)) delete D.op;
     if (D.food != null && !Array.isArray(D.food)) delete D.food;
-    for (const f of ['t', 'late', 'no', 'bf', 'po', 'gm']) if (D[f] != null && (typeof D[f] !== 'object' || Array.isArray(D[f]))) delete D[f];   // tap minute, late done, explicit No, logged later
+    for (const f of ['t', 'late', 'no', 'bf', 'po', 'gm', 'off']) if (D[f] != null && (typeof D[f] !== 'object' || Array.isArray(D[f]))) delete D[f];   // tap minute, late done, explicit No, logged later
     days[k] = D;
   }
   x.days = days; tidyLink(x); tidyFriends(x); return x;

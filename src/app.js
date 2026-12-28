@@ -5,7 +5,8 @@ import { line, say, kind, LOCK, REV, HEALTH, HELLO, shortName, startName, wholeN
 import * as N from './nudge.js';
 import { openChat, KEYS } from './chat.js';
 import { digest, seenDue, aliases, todayKey, dayNow, insights, tidy, unlock, monday, earlyFix, back as backReset, rungOf, movedOn, mondayOf, daysFrom, planFrom,
-  health, snoozed, brainEmpty, counted, rate, setClock, marcoClock, wall, clock, calDay, ahead, byTime, whenTx } from './brain.js';
+  health, snoozed, brainEmpty, counted, rate, setClock, marcoClock, wall, clock, calDay, ahead, byTime, whenTx, windowOf } from './brain.js';
+import { hoursText, hoursToday, needsSun, parseHours, placeFrom, stateOf, within } from './hours.js';
 import * as L from './link.js';
 import { openWorks } from './works.js';
 import { cut, cardHtml, formHtml, formIcon, flexLine, onDay, every, scheduleText, iconPath, kindOf, hkind, KINDS, atOf, atText, atShort, deadline,
@@ -32,6 +33,7 @@ let S;
 try { S = JSON.parse(localStorage.getItem(KEY)) || fresh(); } catch { S = fresh(); }
 tidy(S);
 S.v ??= 1; S.spicy ??= true; S.notes ??= []; S.gone ??= []; S.nudge ??= { on: false, wake: 510, mid: 780, eve: 1230 }; S.bk ??= B.newCode(); S.known ??= [];
+if (S.nudge.rem) { const l = S.nudge.rem, first = l.length && l.reduce((a, b) => (b[1] < a[1] ? b : a)); if (!first) delete S.nudge.rem; else if (!l.some(r => r[1] === S.nudge.mid)) first[1] = S.nudge.mid; if (first) S.nudge.mid = Math.min(...l.map(r => r[1])); }      // an app from before moved the one it knows
 S.tapped ??= Object.values(S.days).some(D => Object.keys(D.done || {}).length > 0);   // has ticked a habit before                // older saves: add the newer fields
 // Habit-lock fields (design/solo/habit-lock-spec.md, section 5), all optional so old saves keep working:
 // kind (do / by / no, from the name), startedAt (the add day; for old habits the first done day).
@@ -120,16 +122,26 @@ const isDone = (h, D = day()) => h.check ? D.day != null : !!D.done[h.id];
 // back = logged on a later day ("Last night?" Yes, Forgot a day, chat): D.bf marks it, so it never makes that day look
 // active (a `do` habit's miss needs a day he really used the app, spec 2D / 6).
 const unset = (D, f, id) => { if (D[f]) { delete D[f][id]; if (!Object.keys(D[f]).length) delete D[f]; } };
-function markDone(k, h, back = false) { const D = day(k); D.done[h.id] = 1; D.skip = D.skip.filter(i => i !== h.id); unset(D, 'no', h.id); unset(D, 'late', h.id);
+function markDone(k, h, back = false) { const D = day(k); D.done[h.id] = 1; unset(D, 'off', h.id); D.skip = D.skip.filter(i => i !== h.id); unset(D, 'no', h.id); unset(D, 'late', h.id);
   if (back) (D.bf ??= {})[h.id] = 1; else unset(D, 'bf', h.id); h.startedAt ??= k; return D; }
 function unDone(D, id) { delete D.done[id]; unset(D, 't', id); unset(D, 'late', id); unset(D, 'bf', id); }
 // A `by` habit tapped 30+ min after its deadline asks "By 8" · "Late" (he may have shut at 7:55 and logged at 9:40).
-const lateNow = h => deadline(h) && mins() >= wrap(atOf(h)) + 30;
+// So does one whose hours are over ("Tefillin until sundown"): "By 4:49" · "Late". lateAt = that minute, or null: nothing to ask.
+const lateAt = h => { const w = windowOf(S, h), at = timeOf(h); return deadline(h) && at != null && mins() >= wrap(at) + 30 ? at : stateOf(w, mins()) === 'closed' ? w.to : null; }, lateNow = h => lateAt(h) != null;
 // How often, as in the Marco app: set days (h.days, bit 0 = Sunday) or N a week (h.goal); paused = off.
-const dueToday = h => h.check || (linked() && L.linkedHabit(h) ? !stuck(h) : !h.paused && (h.goal ? weekCount(h) < h.goal : onDay(h, dayNow().getDay())));
+const skipped = h => !!S.days[todayKey()]?.off?.[h.id];       // "skip it today" (chat): off for one day, like a rest day
+const onBreak = h => F.breakOf(h) === 1;                     // "Pause habit" / "Take a break" (friends), once it has begun: not left, nobody asks. A desk Marco still counts his own
+const dueToday = h => h.check || !skipped(h) && (linked() && L.linkedHabit(h) ? !stuck(h) : !h.paused && !onBreak(h) && (h.goal ? weekCount(h) < h.goal : onDay(h, dayNow().getDay())));
+// The hours in which it is possible at all (hours.js): 'before' they start, 'open', 'last' (their last hour), or 'closed' till its next day. Closed
+// and not done = it isn't left any more and nobody asks for it. The day still counts as it always did.
+const hrs = (h, m = mins()) => (h.hours ? stateOf(windowOf(S, h), m) : 'open'), shut = h => !h.check && !isDone(h) && hrs(h) === 'closed';
+const shutNow = () => S.habits.filter(h => shut(h) && dueToday(h));
+// The time it is planned for, or null: none, or one after its hours are over that day ("Tefillin at 5pm" until a 4:51 sundown): then only the hours count.
+const timeOf = h => { const at = atOf(h), w = windowOf(S, h); return at != null && w?.to != null && wrap(at) >= w.to ? null : at; };
+const lastNow = (m = mins()) => live().filter(h => !isDone(h) && hrs(h, m) === 'last').sort((a, b) => windowOf(S, a).to - windowOf(S, b).to)[0] || null;
 // Habits are things you do; the Feel check-in is Marco's question, not a habit (Ori's home pass, 2026-12-18): it's not counted.
-const live = () => S.habits.filter(h => !h.check && (isDone(h) || dueToday(h)));      // today's habits: due, or done anyway
-const doneN = () => S.habits.filter(h => !h.check && isDone(h)).length;
+const live = () => S.habits.filter(h => !h.check && (isDone(h) || dueToday(h) && !shut(h)));      // today's habits: due, or done anyway
+const doneN = () => S.habits.filter(h => !h.check && isDone(h)).length, dayN = () => live().length + shutNow().length, allDone = () => doneN() >= dayN();      // of how many: one whose hours are over stays in the day's score and in Marco's ring
 // Marco's 6 moods (same faces and colours as the Marco gadget). Mood follows each open habit's cue (spec 3 #9, 2C, 2E):
 // restless from cue − 30; after the cue a `by` / `no` habit gives the waiting face (unknown is not failure), a `do` habit
 // turns grumpy from cue + 60. A habit with no time means "some time today" (Ori, 2026-12-26): waiting after noon, restless only from 9 PM, never grumpy
@@ -142,14 +154,16 @@ const wrap = at => (at < 240 ? (marcoClock() ? L.DAY_END : at + 1440) : at);    
 // A `no` habit without a time can only be answered in the evening: from 18:00.
 // "By 8pm" on something to do (every time from a desk Marco) is a last moment, not a start: it can be done all day, so it is left.
 const anyTime = h => hkind(h) === 'do' && /^By \d/.test(h.cue ?? '');
-const notYet = (h, m = mins()) => { const at = atOf(h); return at != null ? !anyTime(h) && m < wrap(at) - 60 : hkind(h) === 'no' && m < 18 * 60; };
+const notYet = (h, m = mins()) => { const at = timeOf(h), w = hrs(h, m); return w === 'before' || w !== 'last' && (at != null ? !anyTime(h) && m < wrap(at) - 60 : hkind(h) === 'no' && m < 18 * 60); };
+const starts = h => { const at = timeOf(h), w = hrs(h) === 'before' ? windowOf(S, h).from : null; return at == null ? w : Math.max(wrap(at), w ?? 0); };      // when one that is still to come can be done; null = some time tonight
 // "3 left today", or "1 left · 2 tonight" (yellow = now, grey = later), or only "2 tonight".
 function leftText(m = mins()) {
   const open = live().filter(h => !isDone(h)), later = open.filter(h => notYet(h, m)), now = open.length - later.length; if (!later.length) return `<b>${now} left today</b>`;
-  return `${now ? `<b>${now} left</b> · ` : ''}${later.length} ${later.every(h => atOf(h) == null || wrap(atOf(h)) >= 17 * 60) ? 'tonight' : 'later'}`;
+  return `${now ? `<b>${now} left</b> · ` : ''}${later.length} ${later.every(h => starts(h) == null || starts(h) >= 17 * 60) ? 'tonight' : 'later'}`;
 }
 function habitMood(h, m) {
-  const k = hkind(h), at = atOf(h), noon = m >= 12 * 60 && !notYet(h, m) ? 1 : 0;
+  const w = hrs(h, m); if (w === 'before') return 0; if (w === 'last') return Math.max(2, habitMood({ ...h, hours: undefined }, m));      // its last hour: restless, like 9 PM for one with no time
+  const k = hkind(h), at = timeOf(h), noon = m >= 12 * 60 && !notYet(h, m) ? 1 : 0;
   if (at == null) { const clock = m >= 21 * 60 ? 2 : noon; return k === 'do' ? clock : Math.min(clock, 1); }
   const a = wrap(at);
   if (k !== 'do') return m >= a ? 1 : m >= a - 30 ? 2 : noon;
@@ -159,8 +173,9 @@ function mood() {
   if (linked()) return L.face(S, mins(), tnum());
   const q0 = queue()[0]?.type;
   if (q0 === 'health') return 1;                         // a data health alert: the waiting face (spec 5d)
-  if (live().length && doneN() >= live().length) return 5;
+  if (live().length && allDone()) return 5;
   if (['back', 'fix', 'grow', 'proof', 'work'].includes(q0)) return 0;   // the review's items (spec 6): calm ("You're back", a Fix: no shame; the proof lines: settled, not waiting)
+  if (shutNow().length && live().every(h => isDone(h))) return 0;      // nothing can be done any more today: a calm evening, not proud, never sad
   if (missed) return 4;
   const open = live().filter(h => !h.check && !isDone(h) && h.startedAt !== todayKey()), m = mins(), v = rated();   // added today: no impatient face yet (Ori, 2026-12-27)
   if (!open.length || v === 1 || v === 2 || m >= 22 * 60 || missLine(m)) return 0;
@@ -180,8 +195,8 @@ function weekCount(h) {
 // ---------- habit lock, step 5: misses, comeback, Day 1, "Last night?", the cue hour, bad days (spec 2C-2E) ----------
 const ykey = (k = todayKey()) => { const d = new Date(k + 'T12:00'); d.setDate(d.getDate() - 1); return dk(d); };
 // "tonight" for a habit whose time is in the evening (17:00 on), else "today" (`no` habits run all day).
-const night = h => { const at = atOf(h); return hkind(h) !== 'no' && at != null && (at >= 17 * 60 || at < 240); };
-const tonight = h => (night(h) ? 'tonight' : 'today');
+const night = h => { const at = timeOf(h); return hkind(h) !== 'no' && at != null && (at >= 17 * 60 || at < 240); };
+const tonight = h => (night(h) || (hrs(h) === 'before' && windowOf(S, h).from >= 17 * 60) ? 'tonight' : 'today');
 // He used the app that day: a tap that day (not one logged later) or a rating. An explicit No is given the day after.
 const active = D => !!D && (Object.keys(D.done || {}).some(id => !D.bf?.[id]) || D.sleep != null || D.day != null);
 // One past day of a habit (spec 2D): done; miss = an explicit No, or for `do` a planned day with no done on a day he was
@@ -193,7 +208,7 @@ function dayState(h, k) {
   if (D?.done?.[h.id]) return 'done';
   if (!h.startedAt || k < h.startedAt || (h.missFrom && k < h.missFrom)) return null;
   if (D?.no?.[h.id]) return 'miss';
-  if (k === h.startedAt) return null;
+  if (k === h.startedAt || D?.off?.[h.id]) return null;
   if (unsure(h) || h.goal || !onDay({ ...h, paused: false }, new Date(k + 'T12:00').getDay())) return null;
   return active(D) || seenDue(h, D) ? 'miss' : null;
 }
@@ -231,31 +246,31 @@ const missText = ({ h, n }) => (n >= 2 ? LOCK.miss2(tonight(h), bad(h)) : hkind(
 // ("Read, after dinner", added at 20:20) still starts tonight: its time is a start, not a limit. now = today or tonight.
 function day1() {
   const k = todayKey(), h = S.habits.find(x => !x.check && !x.paused && x.startedAt === k && !isDone(x)); if (!h) return null;
-  const at = atOf(h), k2 = hkind(h), after = k2 !== 'no' && at != null && mins() >= wrap(at) && !(k2 === 'do' && night(h) && !anyTime(h)), as = (w, now) => ({ h, now, t: LOCK.rep1(w, startName(h)), short: LOCK.rep1(w), own: !startName(h) });
+  const at = timeOf(h), k2 = hkind(h), after = shut(h) || k2 !== 'no' && at != null && mins() >= wrap(at) && !(k2 === 'do' && night(h) && !anyTime(h)), as = (w, now) => ({ h, now, t: LOCK.rep1(w, startName(h)), short: LOCK.rep1(w), own: !startName(h) });
   if (dueToday(h) && !after) return as(tonight(h), true);
-  const nx = nextPlanned(h, k), tm = new Date(k + 'T12:00'); tm.setDate(tm.getDate() + 1);
-  return as(nx === dk(tm) ? 'tomorrow' : new Date(nx + 'T12:00').toLocaleDateString('en-US', { weekday: 'long' }), false);
+  return as(nextDay(h), false);
 }
+const nextDay = h => { const k = todayKey(), nx = nextPlanned(h, k), tm = new Date(k + 'T12:00'); tm.setDate(tm.getDate() + 1); return nx === dk(tm) ? 'tomorrow' : nx === '9999' ? 'soon' : new Date(nx + 'T12:00').toLocaleDateString('en-US', { weekday: 'long' }); };
 // The hour before the cue (2C): the open habit whose time comes within the hour, earliest first.
 function cueNow(m = mins()) {
-  return live().filter(h => !h.check && !isDone(h) && atOf(h) != null && m >= wrap(atOf(h)) - 60 && m < wrap(atOf(h)))
+  return live().filter(h => !h.check && !isDone(h) && timeOf(h) != null && m >= wrap(atOf(h)) - 60 && m < wrap(atOf(h)))
     .sort((a, b) => wrap(atOf(a)) - wrap(atOf(b)))[0] || null;
 }
 const cueSay = h => cueLine(h, { kind: hkind(h), t: atShort(atOf(h)), when: h.cue && !/^\d/.test(h.cue) ? h.cue.toLowerCase() : `at ${atText(atOf(h))}` });
 // A bad day (2E): a Rough or Meh day rating, or after 22:00 (unless the day was rated Good): an open `by` habit reads
 // "Rough one. Tiny counts." (it shrinks the ask instead of telling).
 const rough = () => { const v = rated(); return v === 1 || v === 2 || (mins() >= 22 * 60 && v !== 3); };
-const roughH = () => { if (!rough()) return null; const o = live().filter(x => !x.check && !isDone(x));
+const roughH = () => { if (!rough()) return null; const o = live().filter(x => !x.check && !isDone(x) && hrs(x) !== 'before');
   return o.find(x => hkind(x) === 'by' && x.tiny) || o.find(x => hkind(x) === 'by') || o.find(x => hkind(x) === 'do' && x.tiny) || null; };
 const roughBy = () => !!roughH();
 // What he says then: { h, t, small: the small line and the tap go with it }. "Late still counts" only once a time has passed; in the hour before it the
 // usual line says when ("Screens off at 11.", null here), and earlier than that home is as on any day.
 function roughSay(m = mins()) {
   if (!rough()) return null;
-  const o = live().filter(x => !x.check && !isDone(x)), small = x => ({ h: x, t: LOCK.rough(bad(x)), small: true });
+  const o = live().filter(x => !x.check && !isDone(x) && hrs(x) !== 'before'), small = x => ({ h: x, t: LOCK.rough(bad(x)), small: true });
   const tiny = o.find(x => hkind(x) === 'by' && bad(x)); if (tiny) return small(tiny);
   const c = cueNow(m); if (c) return hkind(c) === 'do' && bad(c) ? small(c) : null;
-  const late = o.find(x => deadline(x) && m >= wrap(atOf(x))); if (late) return { h: late, t: LOCK.rough('') };
+  const late = o.find(x => deadline(x) && timeOf(x) != null && m >= wrap(atOf(x))); if (late) return { h: late, t: LOCK.rough('') };
   const d = o.find(x => hkind(x) === 'do' && bad(x)); return d ? small(d) : null;
 }
 // The miss line as shown (spec 3, #3 with its two exceptions): never over another habit's cue hour (the cue line catches the
@@ -269,12 +284,12 @@ function missLine(m = mins()) {
 // "Last night?" (2C): `by` / `no` habits planned yesterday with no answer. 2+ = one item, "Last night: all kept?" Yes · One by one;
 // else one at a time, Yes · No. Shown from the morning until 18:00 (from noon, until the habit's own cue hour if that's
 // earlier): the evening belongs to the day check-in and the cue line. Ignored = the night stays unknown, never a miss.
-// Not asked: nights before a resume (paused = off), and the add night of a `by` habit added after its cue ("... starts tomorrow.").
+// Not asked: a night he skipped, nights before a resume (paused = off), and the add night of a `by` habit added after its cue ("... starts tomorrow.").
 const lateAdd = (h, k) => k === h.startedAt && hkind(h) === 'by' && h.addM != null && atOf(h) != null && h.addM >= wrap(atOf(h));
 function unknownY(m = mins()) {
   const yk = ykey(), Y = S.days[yk], wd = new Date(yk + 'T12:00').getDay();
   return S.habits.filter(h => !h.check && !h.paused && unsure(h) && !stuck(h, yk) && h.startedAt && h.startedAt <= yk && !(h.missFrom && yk < h.missFrom) && !lateAdd(h, yk) && (h.goal || onDay(h, wd))
-    && !Y?.done?.[h.id] && !Y?.no?.[h.id] && m < Math.min(18 * 60, Math.max(12 * 60, (atOf(h) == null ? Infinity : wrap(atOf(h))) - 60)));
+    && !Y?.done?.[h.id] && !Y?.no?.[h.id] && !Y?.off?.[h.id] && m < Math.min(18 * 60, Math.max(12 * 60, (atOf(h) == null ? Infinity : wrap(atOf(h))) - 60)));
 }
 // Pause and resume: the paused days are off, never misses. Resuming after a paused day starts the miss count again
 // (h.missFrom = today); a pause undone the same day changes nothing.
@@ -485,7 +500,7 @@ function queue() {
   if (bugAsk()) out.push({ type: 'bug' });
   if (R.day != null && R.day < 3 && R.gut == null && R.dayAt && Date.now() - R.dayAt < 3600e3 && !R.skip.includes('gut')) out.push({ type: 'gut' });
   // The hour before a habit's cue belongs to the cue line (spec 2C, mockup 4): the check-in waits (it stays open after).
-  const cue = cueNow(m), met = !S.hello || S.tapped;                                  // someone new: nothing is asked before the first tick
+  const cue = cueNow(m) || lastNow(m), met = !S.hello || S.tapped;                                  // someone new: nothing is asked before the first tick
   if (met && !cue && (m >= 18 * 60 || lateN()) && R.day == null && !R.skip.includes('day')) out.push({ type: 'day' });
   if (met && !cue && m >= 4 * 60 && m < 12 * 60 && D.sleep == null && !D.skip.includes('sleep')) out.push({ type: 'sleep' });
   { const u = unknownY(m); if (u.length > 1 && !D.skip.includes('ln1')) out.push({ type: 'lnall', hs: u }); else if (u.length) out.push({ type: 'ln', h: u[0] }); }
@@ -512,25 +527,36 @@ function todosNow() {
   if (up.length) { up.forEach(t => { t.up = 1; }); S.todos = [...up, ...S.todos.filter(t => !up.includes(t))]; }
   return S.todos.filter(t => !t.done && !(t.on > k));
 }
+// wk = the message about a weekly goal (12:30 PM, or as he told Marco; 0 = off): only when there is such a habit.
+const weekly = () => (S.nudge.wk !== 0 && S.habits.some(h => h.goal && h.goal < 7 && !h.check && !h.paused) ? S.nudge.wk ?? 750 : 0);
+const times = () => { const { wk, ...n } = S.nudge, w = weekly(); if (n.rem) n.rem = n.rem.map(([k, m, o]) => { const { h, ...x } = o ?? {}, y = h && S.habits.some(q => q.id === h) ? o : x; return Object.keys(y).length ? [k, m, y] : [k, m]; });      // about a habit that is gone: a reminder like any other
+  return w ? { ...n, wk: w } : n; };
 function snapshot() {
   const D = day(), k = todayKey();
   return {
-    day: k, tz: (linked() && S.link.tz) || Intl.DateTimeFormat().resolvedOptions().timeZone, spicy: spicy(), times: S.nudge,
+    day: k, tz: (linked() && S.link.tz) || Intl.DateTimeFormat().resolvedOptions().timeZone, spicy: spicy(), times: times(),
     habits: S.habits.filter(h => !h.check && !h.paused).map(h => plan(h, k)),
     sleep: D.sleep != null, feel: D.day != null, seen: S.seen, v: VERSION,     // seen: the silent days (spec 2H, solo-nudges); v: the version this phone runs
-    act: active(D) || (open => !!open.length && open.every(h => seenDue(h, D)))(live().filter(h => !h.check && !unsure(h) && !isDone(h))), mat: linked() ? S.link.at : undefined, uids: linked() ? S.link.uids : undefined,      // how new Marco's own state was when the phone last read it, and the habits he had
+    act: active(D) || (open => !!open.length && open.every(h => seenDue(h, D)))([...live(), ...shutNow()].filter(h => !h.check && !unsure(h) && !isDone(h))), mat: linked() ? S.link.at : undefined, uids: linked() ? S.link.uids : undefined,      // how new Marco's own state was when the phone last read it, and the habits he had
     todos: S.todos.filter(t => !t.done && ahead(t, new Date(Date.now() - 36e5))).sort(byTime).slice(0, 20).map(({ id, name, on, at }) => ({ id, name, on, at })),   // pings still to come (and the last hour's, if one is late)
   };
+}
+// The hours it is possible, day by day for the next 8 (minutes, -1 = no limit): the cloud never asks for it outside them, and never hears where he is.
+function win(h, k) {
+  if (!h.hours) return; const d = new Date(k + 'T12:00');
+  return Array.from({ length: 8 }, (_, i) => { const x = new Date(d); x.setDate(d.getDate() + i); const w = windowOf(S, h, dk(x)); return [dk(x), w?.from ?? -1, w?.to ?? -1, w?.tail ?? -1]; });
 }
 // One habit for the cloud: its time, days (bit 0 = Sunday), N a week with this week's done days (wk, same bits), and what the
 // words need: rate (14 days), its set-up (for the 7 days after it was done,
 // spec 2C), its misses in a row before today (missN: the tiny is named after 2), cnt = today would count as a miss without a done (dayState's rules: a planned `do` day after its add
 // day; no startedAt = an older habit never ticked = never a miss), so the cloud can tell yesterday's ending the next morning.
+const brkFrom = (h, k) => { const b = F.breakOf(h); if (b == null) return; const d = new Date(k + 'T12:00'); d.setDate(d.getDate() - (d.getDay() + 6) % 7 + (b ? 0 : 7)); return dk(d); };      // a friend's challenge: the Monday his break counts from
 function plan(h, k) {
   const mk = linked() && L.linkedHabit(h), on = d => !!S.days[d]?.done?.[h.id], str = (v, n) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, n) : undefined);
   const back = n => { const d = new Date(k + 'T12:00'); d.setDate(d.getDate() - n); return d; }, wd = back(0).getDay();
   let wk = 0; for (let i = (wd + 6) % 7; i >= 0; i--) if (on(dk(back(i)))) wk |= 1 << back(i).getDay();
-  const f = { id: h.id, name: h.name, kind: hkind(h), voice: kind(h), at: atOf(h) ?? undefined, days: (h.goal && !mk) || every(h) ? 127 : h.days || 127, goal: h.goal || undefined, wk, done: on(k), mid: mk ? h.mid : undefined };
+  const brk = brkFrom(h, k), off = !!S.days[k]?.off?.[h.id] || !!brk && brk <= k;      // on a break = like a skipped day: no reminder names it
+  const f = { id: h.id, name: h.name, kind: hkind(h), voice: kind(h), at: atOf(h) ?? undefined, days: (h.goal && !mk) || every(h) ? 127 : h.days || 127, goal: h.goal || undefined, wk, done: on(k) || off, off: off && !on(k) ? true : undefined, win: win(h, k), mid: mk ? h.mid : undefined, brk };
   try {
     const r = misses(h, k), su = h.setupAt ? daysFrom(h.setupAt, k) : -1;
     Object.assign(f, { rate: +rate(counted(S, h, k)).toFixed(2), missN: r.fresh ? r.n : 0,
@@ -569,7 +595,7 @@ let boopM = null, boopT;                                 // tap Marco: his happy
 let fx = null;                                           // one-shot hop + burst on the next render
 function face(by = '') {                                 // by = a friend's Marco next to him, while home tells about that friend
   const f = fx; fx = null;
-  return `<div class="mw${f ? ' hop' : boopM != null ? ' boop' : ''}" data-act="boop" data-mood="${mood()}" role="button" aria-label="Marco"><div class="msh"></div>${f ? burst(f.big) : ''}<div class="mbox">${marco(mood(), live().length, doneN(), { fresh: f?.seg ?? -1, close: !!f?.close, joy: boopM != null })}</div>${by}</div>`;
+  return `<div class="mw${f ? ' hop' : boopM != null ? ' boop' : ''}" data-act="boop" data-mood="${mood()}" role="button" aria-label="Marco"><div class="msh"></div>${f ? burst(f.big) : ''}<div class="mbox">${marco(mood(), dayN(), doneN(), { fresh: f?.seg ?? -1, close: !!f?.close, joy: boopM != null })}</div>${by}</div>`;
 }
 // The comeback (2D) gets the big burst: more, bigger and farther pieces.
 function burst(big = false) {
@@ -615,6 +641,7 @@ function home() {
   if (!now && hadItem) barAt = Date.now(); hadItem = !!now;
   const wait = waiting(), left = wait ? `<b>${wait}</b>` : S.tapped ? leftText() : '<b>Tap the circle when it’s done</b>';
   const tail = x => (S.tapped && checkPill() ? '' : x);                                 // the check-in pill needs the room: both don't fit a phone
+  const over = shutNow(), last = lastNow();
   let title, sub, l2 = '', acts = ASKBAR, miss, d1, alt = [], rev = false, bd = '';   // bd: tap the line to change the bad-day step
   const yn = (a, b, x = '') => `<div class="pick3 yn" data-act="${a[0]}"${x} role="button">${a[1]}</div><div class="pick3 yn" data-act="${b[0]}"${x} role="button">${b[1]}</div>`;
   if (now) {
@@ -651,7 +678,7 @@ function home() {
       acts = how ? `<div class="pri" data-act="allater" role="button">Got it</div>`
         : `<div class="pri" data-act="alfix" role="button">${esc(fix)}</div><div class="lt" data-act="allater" role="button">Later</div>`;
     } else if (now.type === 'bug') {                           // someone new, after the first tick: may he remind?
-      title = esc(HELLO.bug); sub = HELLO.bugSub; if (!S.bugDay) { S.bugDay = todayKey(); persist(); }
+      title = esc(HELLO.bug); sub = HELLO.bugSub.replace('Max 3 a day', maxDay()); if (!S.bugDay) { S.bugDay = todayKey(); persist(); }
       acts = `<div class="pri" data-act="bugyes" role="button">Yes, bug me</div><div class="lt" data-act="bugno" role="button">Not now</div>`;
     } else if (now.type === 'setup') {                         // his plan's set-up, not done yet: the same page as a tip · I’ll do it · Later (spec 2A)
       title = esc(suggest(now.h.setup)); sub = said ? '&nbsp;' : REV.helps(bright(tipName(now.h))); rev = true; setupSeen(now.h);
@@ -663,6 +690,8 @@ function home() {
       else { title = ASK[now.type].t; sub = `<b>${ASK[now.type].why ?? ASK[now.type].s}</b> · 1 tap`; }   // the day: what it asks and why (Ori, 2026-12-21)
       acts = picks(now.type);
     }
+  } else if (last) {                                     // "Tefillin: until 4:49.": the last hour in which it can be done
+    const t = atShort(windowOf(S, last).to), nm = startName(last); title = esc(LOCK.until(nm, t)); sub = nm ? left : esc(wholeName(last, 34)); alt = nm ? [[LOCK.until('', t), wholeName(last, 34)]] : [];
   } else if ((miss = missLine())) {                      // "Missed one. Tonight counts." No sub of its own: the yellow subline stays
     // The sub names the habit it's about (Ori, 2026-12-21: "which habit?"), with the count when both fit on one line.
     const nm = shortName(miss.h), cnt = left.replace(/<[^>]+>/g, '');
@@ -676,6 +705,12 @@ function home() {
     // Too long for one line, or a name that has a time in it: "Starts tonight." and the whole name below.
     const cnt = sub && tail(` · ${sub.replace(/<[^>]+>/g, '')}`), nm = wholeName(d1.h, tail('x') ? 34 : 22), low = !cnt || (nm + cnt).length > 34 ? nm : /[\u0590-\u08ff]/.test(nm) ? `\u2068${nm}\u2069${cnt}` : nm + cnt;
     if (d1.own && !plain) sub = esc(low); alt = d1.own ? [] : [plain ? d1.short : [d1.short, low]];
+  } else if (over.length && live().every(x => isDone(x) || notYet(x))) {      // their hours are over: "Tefillin’s back tomorrow.", and the day is finished
+    const w = nextDay(over[0]), all = over.length > 1 && over.every(h => nextDay(h) === w), nm = startName(over[0]), names = over.map(h => h.name).join(' · '), end = n ? `${n} of ${tot + over.length}${tail(` · ${LOCK.dayOver}`)}` : LOCK.dayOver;
+    title = esc(all ? LOCK.backAll(w) : LOCK.backOn(nm, w)); sub = wait || live().some(x => !isDone(x)) ? left : all && names.length <= 34 ? esc(names) : nm || all ? end : esc(wholeName(over[0], 34));
+    if (!all && nm) alt = [[LOCK.backOn('', w), wholeName(over[0], 34)]];
+  } else if (!tot && S.habits.some(skipped)) {
+    title = 'Rest day'; sub = `Nothing due.${tail(' Enjoy it.')}`;
   } else if (!tot && linked() && S.habits.some(h => !h.check)) {      // linked: vacation, or nothing due today, in the gadget's own words
     const off = S.habits.every(h => h.check || h.paused); title = off ? (M?.now.vacation ? 'On vacation' : 'All paused') : 'Rest day'; sub = wait ? left : off ? `<b>Enjoy it.</b>${tail(' I’ll wait.')}` : `<b>Nothing due.</b>${tail(' Enjoy it.')}`;
   } else if (!tot) {
@@ -688,7 +723,7 @@ function home() {
     // it." after the deadline (unknown is not failure, 2E). Else the all-quiet line. While any open habit is in a miss run
     // (3+ included: no new line, 2D), the kind voice: no roast.
     const open = live().filter(x => !x.check && !isDone(x)), m = mins(), c = cueNow(), rs = roughSay();
-    const can = open.filter(x => !notYet(x, m)), h = can.find(x => hkind(x) === 'do') || can.find(x => !generic(x) && (atOf(x) == null || m < wrap(atOf(x))));
+    const can = open.filter(x => !notYet(x, m)), h = can.find(x => hkind(x) === 'do') || can.find(x => !generic(x) && (timeOf(x) == null || m < wrap(atOf(x))));
     if (rs?.small) { bd = rs.h.id; sub = '<b>Small still counts today</b>'; }
     if (!rs && c && deadline(c) && cueSay(c).length > 28) alt = [[`You have until ${atShort(atOf(c))}.`, clipName(c)]];      // a long name moves down
     title = rs ? esc(rs.t)
@@ -700,12 +735,12 @@ function home() {
     const rest = !ok && !dueToday(h), wc = weekCount(h);
     // Never a 0 (spec 2C): the time ("At 8pm") or the schedule until the week's first rep, then the count.
     // A `no` habit's time is its riskiest moment, not an appointment: it shows the schedule. "After dinner" shows as is.
-    const at = hkind(h) === 'no' ? null : atOf(h), when = h.cue && !/^\d/.test(h.cue) && at != null ? esc(h.cue) : at != null ? `At ${atText(at)}` : '';
-    const line = h.paused ? 'Paused' : rest && !h.goal ? 'Rest day'
+    const at = hkind(h) === 'no' ? null : timeOf(h), when = h.cue && !/^\d/.test(h.cue) && at != null ? esc(h.cue) : at != null ? `At ${atText(at)}` : '';
+    const line = h.paused ? 'Paused' : !ok && skipped(h) ? 'Skipped today' : rest && onBreak(h) ? 'On a break' : rest && !h.goal ? 'Rest day' : !ok && over.includes(h) ? cap(nextDay(h)) : !ok && hrs(h) === 'last' ? `Until ${atShort(windowOf(S, h).to)}`
       : wc ? (h.goal ? `<em>${wc}</em>/${h.goal} this week` : `<em>${wc}</em> this week`)
       : (at != null && nameTime(h.name) === at ? '' : when) || tileSched(h), fr = F.tile(h);   // the time is in the name: say it once (Ori, 2026-12-21); fr: a friend does it too, his letter and the score
     const hit = ok && said && just === h.id;
-    return `<div class="tile${ok ? ' ok' : ''}${rest ? ' rest' : ''}${hit ? ' just' : ''}"${hit ? ` style="--ago:-${Date.now() - justAt}ms"` : ''} data-act="habit" data-id="${h.id}" role="button">
+    return `<div class="tile${ok ? ' ok' : ''}${rest || over.includes(h) ? ' rest' : ''}${hit ? ' just' : ''}"${hit ? ` style="--ago:-${Date.now() - justAt}ms"` : ''} data-act="habit" data-id="${h.id}" role="button">
       <div class="ring" data-act="tick" data-id="${h.id}" role="button">${ok ? chk() : iconOf(h)}</div><b>${glue(esc(h.name))}</b><span>${fr?.line && !h.paused ? esc(fr.line) : line}</span>${fr ? `<em class="wth">${esc(fr.letter)}</em>` : ''}</div>`;
   }).join('');
   // Up to 3 to-dos between the habits and the buttons (Ori, 2026-12-17). 1-2 sit centred in the free space,
@@ -802,7 +837,8 @@ window.soloDepth = () => layers.length;
 // Restored by Android at an old depth with nothing open: start clean, so the first Back isn't a dead press.
 if (history.state && (history.state.pg || history.state.sheet || history.state.chat || history.state.works)) history.replaceState(null, '');
 const cantTx = h => { const w = cant(h); return w && !(day().done[h.id]) ? { rest: 'Rest day', paused: 'Paused', goal: `${weekCount(h)}/${h.goal} this week` }[w] || '' : ''; };
-const openCard = (h, pick, again, late, month) => page(cardHtml(h, S, dayNow(), { pick, late, month, can: k => !cant(h, k), no: cantTx(h) }), 'ov', !again);
+const hrsTx = h => (h.hours ? hoursToday(h.hours, windowOf(S, h)) : '');
+const openCard = (h, pick, again, late, month) => page(cardHtml(h, S, dayNow(), { pick, late: late ? lateAt(h) : null, month, hrs: hrsTx(h), can: k => !cant(h, k), no: cantTx(h) }), 'ov', !again);
 const afterSheet = go => { if (!document.getElementById('sheet').hidden) { addEventListener('popstate', () => setTimeout(go, 30), { once: true }); closeSheet(); } else go(); };
 // What's working: proven links from brain.js, worked out again when a new day starts, or when a past day or a habit changes.
 // Of today only the sleep answer counts (it belongs to yesterday's habits). Working it out takes a moment, so a tick must not wait for it.
@@ -832,19 +868,45 @@ function showWorks() {
   if (!document.getElementById('sheet').hidden) { addEventListener('popstate', () => setTimeout(go, 30), { once: true }); closeSheet(); } else go();
 }
 const fmt = m => { const h = Math.floor(m / 60), h12 = h % 12 || 12; return `${h12}${m % 60 ? ':' + pad(m % 60) : ''} ${h < 12 ? 'AM' : 'PM'}`; };
-const timeSel = (k, from, to) => {
+const timeSel = (k, from, to, at = S.nudge[k], no = [], more = '') => {
   let o = '';
-  for (let m = from; m <= to; m += 30) o += `<option value="${m}"${S.nudge[k] === m ? ' selected' : ''}>${fmt(m)}</option>`;
-  return `<select data-time="${k}">${o}</select>`;
+  for (let m = from; m <= to; m += 30) if (!no.includes(m)) o += `<option value="${m}"${at === m ? ' selected' : ''}>${fmt(m)}</option>`;
+  return `<select data-time="${k}">${o}${more}</select>`;
 };
+// The habit reminders (Ori, 2026-12-27): up to 3, [number, minute]. Kept as S.nudge.rem only when there are more than the first one; S.nudge.mid is
+// (told to Marco, the third thing in it: { t: own words, d: weekdays, h: one habit }); S.nudge.mid is always the earliest, all that a cloud or an app from before knows. The number stays with its reminder, so a new time never repeats today's.
+const REM = { from: 480, to: 1290, max: 3 }, rems = () => S.nudge.rem ?? [[1, S.nudge.mid]];
+function setRems(l) {
+  S.nudge.mid = Math.min(...l.map(r => r[1])); if (l.length === 1 && l[0][0] === 1 && !l[0][2]) delete S.nudge.rem; else S.nudge.rem = l;
+}
+const remNew = l => { let n = Math.max(...l.map(r => r[0])); do n = n % 9 + 1; while (l.some(r => r[0] === n) || n === 1); return n; };
+function remAdd() {
+  const l = rems(), T = l.map(r => r[1]), free = m => !T.includes(m) && m !== S.nudge.wake && m !== S.nudge.eve, all = Array.from({ length: 28 }, (_, i) => REM.from + i * 30);
+  const at = [1020, 1140, 780, 960, 600].find(m => free(m) && T.every(t => Math.abs(t - m) >= 120)) ?? all.find(free); if (l.length < REM.max) setRems([...l, [remNew(l), at]]);
+}
+// A list of times from the chat: what is there already keeps its number, a changed one too, the rest are new.
+function remSet(T) {
+  T = [...new Set(T)].sort((a, b) => a - b); const l = rems(), old = l.filter(r => !T.includes(r[1])); let out = l.filter(r => T.includes(r[1])).map(r => [...r]);
+  for (const t of T) if (!out.some(r => r[1] === t)) { const o = old.length && T.length <= l.length ? old.shift() : null; out.push(o ? [o[0], t, ...o.slice(2)] : [remNew([...l, ...out]), t]); } setRems(out);
+}
+const remHabit = o => S.habits.find(h => h.id === o?.h), remName = o => o?.t || (remHabit(o) ? `${startName(remHabit(o)) || remHabit(o).name} reminder` : 'Habit reminder');
+const timesBox = () => { const l = rems(), T = l.map(r => r[1]); return `<div class="times"><label><span>😴</span>How’d you sleep?${timeSel('wake', 360, 660)}</label>${
+  l.map(([n, m, o], i) => `<label><span>💪</span><b class="rn"><em>${esc(remName(o))}</em>${o?.d ? `<i class="soft">${esc(scheduleText({ days: o.d }))}</i>` : ''}</b>${timeSel(i ? `rem${n}` : 'mid', REM.from, REM.to, m, T.filter(t => t !== m), l.length > 1 ? '<option value="x">Remove</option>' : '').replace('<select', `<select data-rem="${n}"`)}</label>`).join('')}${
+  l.length < REM.max ? '<div class="radd" data-act="remadd" role="button">+ Add a reminder</div>' : ''}<label><span>🌙</span>How did your day go?${timeSel('eve', 1080, 1290)}</label></div>`; };
+const maxDay = () => { const l = rems(), n = Math.max(...[0, 1, 2, 3, 4, 5, 6].map(d => l.filter(r => !r[2]?.d || r[2].d >> d & 1).length)); return `Max ${(l.length > 1 || l[0][2] ? 3 + n : 3) + (weekly() ? 1 : 0)} a day`; };
+function remDraw(n) {                                              // in place: the rows stay where they are, by time again when Settings opens
+  const box = document.querySelector('#sheet .times'); if (!box) return; box.outerHTML = timesBox(); const s = document.querySelector('#sheet .nmax'); if (s) s.textContent = maxDay();
+  if (n) document.querySelector(`#sheet [data-rem="${n}"]`)?.focus({ preventScroll: true });
+}
 function settings() {
+  S.nudge.rem?.sort((a, b) => a[1] - b[1]);
   const cloud = N.cloudReady() && N.pushOk();
   sheet(`<h3>Settings</h3>
     <div class="set"><b>Marco’s jokes</b><div class="seg"><span class="${S.spicy ? 'on' : ''}" data-act="voice" data-v="1" role="button">Spicy</span><span class="${S.spicy ? '' : 'on'}" data-act="voice" data-v="0" role="button">Nice</span></div></div>
-    <div class="set"><b>Phone check-ins<i class="sub soft">Max 3 a day</i></b>${cloud
+    <div class="set"><b>Phone check-ins<i class="sub soft nmax">${maxDay()}</i></b>${cloud
       ? `<div class="seg"><span class="${S.nudge.on ? 'on' : ''}" data-act="nudge" data-v="1" role="button">On</span><span class="${S.nudge.on ? '' : 'on'}" data-act="nudge" data-v="0" role="button">Off</span></div>`
       : `<span class="soft">${N.cloudReady() && P.place() ? 'Home screen first' : 'Coming soon'}</span>`}</div>${note ? `<div class="note soft">${esc(note)}</div>` : ''}
-    ${cloud && S.nudge.on ? `<div class="times"><label><span>😴</span>How’d you sleep?${timeSel('wake', 360, 660)}</label><label><span>💪</span>Habit reminder${timeSel('mid', 660, 900)}</label><label><span>🌙</span>How did your day go?${timeSel('eve', 1080, 1290)}</label></div>` : ''}
+    ${cloud && S.nudge.on ? timesBox() : ''}
     
     ${P.place() ? '<div class="set" data-act="install" role="button"><b>Home screen<i class="sub soft">Opens like an app</i></b><span class="go">Add me</span></div>' : ''}
     ${LINK ? `<div class="set" data-act="gadget" role="button"><b>Your Marco<i class="sub soft">${gadgetLine()}</i></b><span class="go">${linked() ? 'Open' : 'Link'}</span></div>` : ''}
@@ -1179,7 +1241,7 @@ document.addEventListener('touchmove', e => { if (drag || hdrag || swiping) e.pr
 // ---------- press and hold a habit tile, then drag it to a new place in the grid (Ori, 2026-12-17) ----------
 // On its rest day a habit stands last (Ori, 2026-12-27), ticked or not, so nothing jumps under his finger. Only on home: the order he made
 // is never touched, and tomorrow it is back in its place.
-const resting = h => !h.goal && !h.paused && !dueToday(h);
+const resting = h => (!h.goal || onBreak(h)) && !h.paused && !dueToday(h);
 const shownHabits = () => { const all = S.habits.filter(h => !h.check); return [...all.filter(h => !resting(h)), ...all.filter(resting)]; };
 let hdrag = null;
 document.addEventListener('pointerdown', e => {
@@ -1239,16 +1301,16 @@ function doneHabit(h, late = false) {
   const before = doneN(), k = todayKey(), come = comebackOf(h, k), D = markDone(k, h);
   (D.t ??= {})[h.id] = mins();                           // minute of the tap (feeds the Move step later)
   if (late) (D.late ??= {})[h.id] = 1;                   // still a done: counts for Total and this week, not for the review rate
-  const all = doneN() >= live().length;
+  const all = allDone(), own = late && deadline(h) && timeOf(h) != null;
   fx = { seg: before, close: all, big: !!come }; buzz();
   if (come) { h.comeFor = come; joy(); return void toast(LOCK.comeback, false, h.id); }   // the happy face under the big burst (never a sceptic's frown)
   const sw = late ? null : swapLine(h, doneCount(h) - 1);
-  toast(late ? LOCK.late(atShort(atOf(h))) : sw || (all && (D.day === 1 || D.day === 2) ? line('allLow', spicy(), D.day - 1) : line(all ? 'all' : 'done', spicy())), false, h.id);
+  toast(late ? (own ? LOCK.late(atShort(atOf(h))) : LOCK.lateBack(nextDay(h))) : sw || (all && (D.day === 1 || D.day === 2) ? line('allLow', spicy(), D.day - 1) : line(all ? 'all' : 'done', spicy())), false, h.id);
 }
 function answer(k, v) {
   const D = day(rk(k)), before = doneN();
   D[k] = v; D.skip = D.skip.filter(i => i !== k);
-  if (k === 'day') { D.dayAt = Date.now(); fx = { seg: before, close: doneN() >= live().length }; buzz(); if (v < 3) return; }
+  if (k === 'day') { D.dayAt = Date.now(); fx = { seg: before, close: allDone() }; buzz(); if (v < 3) return; }
   toast(k !== 'gut' ? line(k, spicy(), v - 1) : D.day === 1 || D.day === 2 ? line('day', spicy(), D.day - 1) : line('gut', spicy()));      // the second tap ends it: his word on the day
 }
 
@@ -1329,7 +1391,7 @@ function chatAct(a = {}, dayKey = todayKey(), A0) {
     case 'done':
       if (!h) return no('find that habit');
       if (h.check) return no('tick the check-in: tell me how the day went');
-      { const late = norm(to) === 'late' && deadline(h);         // "late" = it was done, but after its time
+      { const late = norm(to) === 'late' && !!(deadline(h) || h.hours);         // "late" = it was done, but after its time
         if (!D.done[h.id]) { if (isToday) doneHabit(h, late); else { const Y = markDone(key, h, true); if (late) (Y.late ??= {})[h.id] = 1; } }
         return `✓ ${h.name}${late ? ' (late)' : ''}${when}`; }
     case 'undo': if (!h || !D.done[h.id]) return no('un-tick that'); unDone(D, h.id); return `↺ ${h.name} un-ticked${when}`;
@@ -1399,6 +1461,7 @@ function chatAct(a = {}, dayKey = todayKey(), A0) {
       if (at == null) { if (!/^any/i.test(newName)) return no('set that time'); if (inName) return no('do that: the time is in its name');
         replan(h, () => { delete h.at; delete h.cue; }); return `${h.name}: any time`; }
       const name = inName ? nameAt(h.name, at) : h.name; if (!name) return no('set that time');
+      const w = windowOf(S, h), m2 = wrap(at); if (w && hkind(h) !== 'no' && !within(w, m2) && !(m2 === w.to && (deadline(h) || anyTime(h)))) return no(`set that time: only ${hrsTx(h)}`);
       replan(h, () => {
         h.name = name; h.at = at; h.cue = /^By \d/.test(h.cue ?? '') ? 'By ' + atText(at) : atText(at);
         if (hkind(h) === 'no') { const [l, x] = MOMENT[at < 660 ? 0 : at < 960 ? 1 : 2]; h.at = x; h.cue = l; if (!h.tiny || autoTiny(h.tiny)) h.tiny = cleanTill(l); }   // "keep off it" has a riskiest moment, not a time
@@ -1409,6 +1472,32 @@ function chatAct(a = {}, dayKey = todayKey(), A0) {
       const w = schedOf(newName); if (!h || h.check) return no('find that habit'); if (!w) return no('set those days');
       replan(h, () => { delete h.days; delete h.goal; if (w.goal) h.goal = w.goal; else if (w.days !== 0x7F) h.days = w.days; });
       return `${h.name}: ${scheduleText(h)}`;
+    }
+    case 'habit_hours': {                                        // the only hours it is possible: to = "06:00-22:00", "-sundown"; "any" = no limit
+      if (!h || h.check) return no('find that habit');
+      if (/^(any|none|always)?$/i.test(newName.trim())) { delete h.hours; return `${h.name}: any hour`; }
+      const w = parseHours(newName); if (!w) return no('set those hours');
+      if (needsSun(w) && !S.place) return no('yet: which city?');
+      h.hours = w; return `${h.name}: ${hrsTx(h)}`;
+    }
+    case 'place': {                                              // where the sun sets: v = the city, to = "34.05,-118.24"
+      const p = placeFrom(text, newName, calDay(), marcoClock() ? S.link.tz : null); if (!p) return no('use that place');
+      S.place = p; return `Your city: ${p.n}`;
+    }
+    case 'habit_skip': {                                         // one day off, today only; to = "off" takes it back
+      if (!h || h.check) return no('find that habit');
+      if (norm(to) === 'off') { if (!skipped(h)) return no('find that skip'); unset(D, 'off', h.id); return `Back on today: ${h.name}`; }
+      if (!isToday) return no('skip another day');
+      if (F.sharedWith(h)) return no('skip it: a friend does it with you');
+      if (linked() && L.linkedHabit(h)) return no('skip it: your desk Marco counts today');
+      if (isDone(h, D)) return no('skip it: it’s done'); if (shut(h)) return no('skip it: its hours are over');
+      (keep().off ??= {})[h.id] = 1; return `Skipped today: ${h.name}`;
+    }
+    case 'todo_move': {                                          // to = its new place, 1 = first
+      if (!t) return no('find that to-do');
+      const up = todosNow(), n = Math.min(up.length, Number.parseInt(newName, 10)); if (!up.includes(t) || !(n >= 1)) return no('move it there');
+      const rest = up.filter(x => x !== t); rest.splice(n - 1, 0, t); let i = 0; S.todos = S.todos.map(x => (up.includes(x) ? rest[i++] : x));
+      return `${t.name} is ${['first', '2nd', '3rd'][n - 1] ?? `${n}th`} now`;
     }
     case 'habit_pause': case 'habit_resume': {
       if (!h || h.check) return no('find that habit');
@@ -1456,12 +1545,31 @@ function chatAct(a = {}, dayKey = todayKey(), A0) {
       const [f] = D.food.splice(i, 1); return `Removed: ${f.n}${when}`;
     }
     case 'voice': if (!['spicy', 'nice'].includes(text)) return no('change my voice'); S.spicy = text === 'spicy'; return `Voice: ${text}`;
-    case 'nudge_time': {                                         // to = "HH:MM"
-      const R = { wake: [360, 660], mid: [660, 900], eve: [1080, 1290] }[text], m = /^(\d{1,2}):(\d{2})$/.exec(newName);
+    case 'nudge_time': {                                         // to = "HH:MM"; the habit reminder: every time they want, "13:00,16:00,19:00"
+      if (text === 'mid') {
+        const T = newName.split(',').map(x => /^(\d{1,2}):(\d{2})$/.exec(x.trim())).map(m => m && Math.round((+m[1] * 60 + +m[2]) / 30) * 30); if (T.some(t => t == null)) return no('change that time');
+        if (T.some(t => t < REM.from || t > REM.to)) return no(`set it then (${clock(REM.from)} to ${clock(REM.to)})`); if (new Set(T).size > REM.max) return no(`set more than ${REM.max} habit reminders`);
+        remSet(T); const l = rems().map(r => r[1]).sort((a, b) => a - b).map(clock); return `Habit reminder${l.length > 1 ? 's' : ''}: ${l.join(', ')}`;
+      }
+      if (text === 'week' && /^off$/i.test(newName)) { S.nudge.wk = 0; return 'Weekly goal reminder: off'; }
+      const R = { wake: [360, 660], eve: [1080, 1290], week: [480, 1020] }[text], m = /^(\d{1,2}):(\d{2})$/.exec(newName);
       if (!R || !m) return no('change that time');
       const min = Math.round((+m[1] * 60 + +m[2]) / 30) * 30;
       if (min < R[0] || min > R[1]) return no(`set it then (${clock(R[0])} to ${clock(R[1])})`);
-      S.nudge[text] = min; return `${{ wake: 'Sleep check', mid: 'Habit reminder', eve: 'Day check' }[text]}: ${clock(min)}`;
+      S.nudge[text === 'week' ? 'wk' : text] = min; return `${{ wake: 'Sleep check', eve: 'Day check', week: 'Weekly goal reminder' }[text]}: ${clock(min)}`;
+    }
+    case 'reminder': {                                           // v = "r1" (its number) or "new", to = "HH:MM|days|habit|own words" ('' = as it is, "any" = none) or "off"
+      const l = rems(), n = +/^r([1-9])$/.exec(norm(v))?.[1], was = l.find(r => r[0] === n), raw = String(to ?? '').replace(/\s+/g, ' ').trim(); if (!was && norm(v) !== 'new') return no('find that reminder');
+      if (/^off$/i.test(raw)) { if (l.length < 2 || !was) return no('remove the only one. You can move it, or switch check-ins off'); setRems(l.filter(r => r !== was)); return `Reminder off: ${clock(was[1])}`; }
+      if (!was && l.length >= REM.max) return no(`add a 4th: ${REM.max} is the most. Change one?`);
+      const [tm, dy = '', hb = '', ...w] = raw.split('|').map(x => x.trim()), words = w.join('|'), any = x => /^(any|none|every ?day|daily)$/i.test(x), o = { ...was?.[2] }, m = /^(\d{1,2}):(\d{2})$/.exec(tm); if (tm ? !m || +m[1] > 24 || +m[2] > 59 : !was) return no('set that time');
+      const at = m ? Math.round((+m[1] * 60 + +m[2]) / 30) * 30 : was[1]; if (at < REM.from || at > REM.to) return no(`set ${clock(at)}: ${at < REM.from ? `${clock(REM.from)} is the earliest` : `${clock(REM.to)} is the latest`}`);
+      const taken = x => l.some(r => r !== was && r[1] === x); if (taken(at)) return no(`set ${clock(at)} twice: ${clock([30, -30, 60, -60, 90, -90].map(x => at + x).find(x => x >= REM.from && x <= REM.to && !taken(x)))} is free`);
+      if (any(dy)) delete o.d; else if (dy) { const s = schedOf(dy); if (!s?.days) return no('set those days'); if (s.days === 0x7F) delete o.d; else o.d = s.days; }
+      if (any(hb)) delete o.h; else if (hb) { const x = S.habits.find(x => !x.check && (x.id === A.h[hb] || norm(x.name) === norm(hb))); if (!x) return no('find that habit'); o.h = x.id; }
+      if (/^any$/i.test(words)) delete o.t; else if (words) { if ([...words].length > 25) return no('use those words: 25 letters at most'); o.t = words; }
+      const r = [was?.[0] ?? remNew(l), at, ...(Object.keys(o).length ? [o] : [])]; setRems(was ? l.map(x => (x === was ? r : x)) : [...l, r]);
+      const chip = `Reminder ${clock(at)}${[o.d && scheduleText({ days: o.d }), remHabit(o)?.name, o.t && `“${o.t}”`].filter(Boolean).map(x => ` · ${x}`).join('')}`; return S.nudge.on ? chip : [chip, 'Couldn’t ping: check-ins are off'];
     }
     case 'remember': {
       const note = oneRow(v, 120); if (!note) return;
@@ -1620,7 +1728,7 @@ function saveForm(f) {
       if (setup) x.setup = setup; else delete x.setup;
       delete x.setupAt; if ((x.setupN || 0) < 2) { x.setupN = 1; x.setupDay = todayKey(); }
     }
-    delete x.icon; delete x.days; delete x.goal;
+    delete x.icon; delete x.days; delete x.goal; if (f.dataset.nohrs) delete x.hours;
   }
   if (f.classList.contains('weekly')) x.goal = +document.getElementById('goal').value;
   else { const bits = [...f.querySelectorAll('.dz input')].reduce((a, i) => a | (i.checked ? 1 << +i.id.slice(1) : 0), 0); if (bits && bits !== 0x7F) x.days = bits; }
@@ -1674,13 +1782,16 @@ function act(a, el) {
       doneHabit(h); S.tapped = true;
       break;
     case 'cdone': if (h && !D.done[h.id] && !cant(h)) { if (lateNow(h)) { openCard(h, null, true, true); return; } doneHabit(h); S.tapped = true; save(); closePage(); } return;
-    case 'cby': case 'clate': if (h && !D.done[h.id]) { doneHabit(h, a === 'clate'); S.tapped = true; save(); closePage(); } return;
+    case 'cby': case 'clate': if (!h) return;
+      if (!D.done[h.id]) { doneHabit(h, a === 'clate'); S.tapped = true; } else if (a === 'clate') (D.late ??= {})[h.id] = 1; else unset(D, 'late', h.id);      // done already: ticked on the lock screen, asked now
+      save(); closePage(); F.redraw(); return;
     case 'cyday': if (h) openCard(h, el.classList.contains('sel') ? null : el.dataset.k, true, false, el.dataset.k.slice(0, 7)); return;   // select / unselect a past day, also Cancel
     case 'cymon': if (h) openCard(h, null, true, false, el.dataset.m); return;     // another month; none = this one
     case 'cydone': if (h && !cant(h, el.dataset.k)) { markDone(el.dataset.k, h, true); save(); toast(spicy() ? 'Logged. I believe you.' : 'Logged'); openCard(h, null, true, false, el.dataset.k.slice(0, 7)); } return;
     case 'cyundo': if (h) { unDone(day(el.dataset.k), h.id); save(); toast('Undone'); openCard(h, null, true, false, el.dataset.k.slice(0, 7)); } return;
     case 'cclose': case 'pgback': closePage(); return;
-    case 'hedit': if (h) page(formHtml(h)); return;
+    case 'hedit': if (h) page(formHtml(h, { hrs: hrsTx(h) })); return;
+    case 'hhours': el.closest('form').dataset.nohrs = 1; el.remove(); return;      // gone with Save, like everything on this page
     case 'hflex': { const f = el.closest('form'), on = !f.classList.contains('weekly'); f.classList.toggle('weekly', on); el.setAttribute('aria-checked', on);
       el.querySelector('.tg').classList.toggle('on', on); document.getElementById('flexTx').innerHTML = flexLine(on, +document.getElementById('goal').value); return; }
     case 'hstep': { const g = document.getElementById('goal'), n = Math.min(6, Math.max(1, +g.value + +el.dataset.v)); g.value = n;
@@ -1742,7 +1853,7 @@ function act(a, el) {
     case 'boop': {                                        // tap Marco: happy face in his own colour + one smooth squish.
       const w = document.querySelector('.mw'), box = w?.querySelector('.mbox');    // Only the face changes (no full redraw).
       if (!box) return;
-      const draw = joy => { box.innerHTML = marco(mood(), live().length, doneN(), { joy }); };
+      const draw = joy => { box.innerHTML = marco(mood(), dayN(), doneN(), { joy }); };
       boopM = 1; buzz(); clearTimeout(boopT); draw(true);
       w.classList.remove('boop', 'hop'); void w.offsetWidth; w.classList.add('boop');
       boopT = setTimeout(() => { boopM = null; w.classList.remove('boop'); if (box.isConnected) draw(false); }, 1100);
@@ -1770,6 +1881,7 @@ function act(a, el) {
     case 'friends': F.show(); return;
     case 'voice': S.spicy = el.dataset.v === '1'; save(); settings(); render(); return;
     case 'nudge': nudge(el.dataset.v === '1'); return;
+    case 'remadd': remAdd(); save(); remDraw(); return;
     case 'rm':
       if (h) S.gone = [...(S.gone || []).filter(g => g.id !== h.id), { ...h }].slice(-30);   // keep the name so history still reads right
       S.habits = S.habits.filter(x => x.id !== id); save(); settings(); render(); return;
@@ -1817,6 +1929,11 @@ async function setNudge(on, how, anew, last) {
   save(); if (!how) settings(); return ok;
 }
 
+// "Done" on the lock screen after its hours were over: the tick stays, and the app asks once whether it was in time (the card's By · Late).
+// Two of them: one after the other. A page is open: when it closes.
+let asked = [];
+const askLate = () => { if (closing || !clear()) return; asked = asked.filter(id => S.habits.some(x => x.id === id && isDone(x) && lateNow(x))); const id = asked.shift(); if (id) openCard(S.habits.find(x => x.id === id), null, false, true); };
+addEventListener('popstate', () => { if (asked.length) setTimeout(askLate, 300); });
 // Answers given on the lock screen (sw.js keeps them until the app opens).
 async function inbox() {
   try {
@@ -1827,7 +1944,7 @@ async function inbox() {
       if (m.k === 'on') continue;                         // On it (a cue push): seen only, it logs nothing (spec 2C)
       if (m.k === 'todo') { const x = S.todos.find(y => y.id === String(m.v)); if (x) x.done = true; continue; }
       const D = day(m.day);
-      if (m.k === 'done') { const x = S.habits.find(y => y.id === m.v); if (x) { markDone(m.day, x); if (linked()) L.tapped(S, x, m.day, m.at, tnum()); } else D.done[m.v] = 1; }
+      if (m.k === 'done') { const x = S.habits.find(y => y.id === m.v); if (x) { markDone(m.day, x); const w = m.day === todayKey() && windowOf(S, x), at = w && Number.isFinite(m.at) ? wall(new Date(m.at)) : null; if (at && w.to != null && (at.getHours() < 4 && !marcoClock() ? 1440 : 0) + at.getHours() * 60 + at.getMinutes() >= w.to) asked = [...asked.filter(i => i !== x.id), x.id]; if (linked()) L.tapped(S, x, m.day, m.at, tnum()); } else D.done[m.v] = 1; }
       else if (m.k === 'later') D.skip = [...D.skip.filter(i => i !== m.v), m.v];
       else if (['sleep', 'day', 'gut'].includes(m.k)) D[m.k] = m.v;
     }
@@ -1934,14 +2051,14 @@ function fitDu(p, max = 3) {
   });
   const m = p.querySelector('.du-m'); if (!m) return; m.style.setProperty('--dz', 1); const names = () => { p.querySelectorAll('.du h2').forEach(h => shrink(h, 18)); p.querySelectorAll('.pal b,.wkg > span,.fs span,.du .bc-h b,.du .o-b .habit b,.ping2 b,.du .quiet').forEach(b => shrink(b, 11, -.5)); p.querySelectorAll('.bd-top .ttl').forEach(b => shrink(b, 13, -.5));
     p.querySelectorAll('.fcd small:not(.msg),.hcd small').forEach(b => { b.classList.remove('wr'); shrink(b, 12, -.5); if (over(b, -.5)) { b.style.fontSize = ''; b.classList.add('wr'); } });
-    p.querySelectorAll('.du p,.du .stake b,.du .o-b .st b,.du .o-b .msg').forEach(b => { b.classList.remove('wr'); shrink(b, b.matches('.msg') ? 15 : 13, -.5); if (over(b, -.5)) { b.style.fontSize = ''; b.classList.add('wr'); } }); }; names();      // the longest name with the longest stake: two rows, never tiny
+    p.querySelectorAll('.du p,.du .o-b .st b,.du .o-b .msg').forEach(b => { b.classList.remove('wr'); shrink(b, b.matches('.msg') ? 15 : 13, -.5); if (over(b, -.5)) { b.style.fontSize = ''; b.classList.add('wr'); } }); }; names();      // the longest name with the longest stake: two rows, never tiny
   const css = getComputedStyle(m), have = m.clientHeight - parseFloat(css.paddingTop) - parseFloat(css.paddingBottom), t = document.createElement('i'); let z = 1;
   t.style.cssText = 'position:absolute;height:100px;zoom:.5'; m.append(t); const own = t.getBoundingClientRect().height > 60; t.remove();      // Apple's engine tells the size of a shrunk box as if it weren't
   for (let i = 0; i < 5; i++) { const all = [...m.children], need = (all.at(-1).getBoundingClientRect().bottom - all[0].getBoundingClientRect().top) * (own ? z : 1); if (need <= have + .5) break; if (max > 2 && p.querySelector('.ch.two')) return fitDu(p, 2); z = Math.max(.6, z * have / need - .004); m.style.setProperty('--dz', z.toFixed(3)); names(); }
 }
 // A photo fills its box when that costs a fifth of it at most, else it stands there whole.
 const fitShot = e => { const r = +e.style.getPropertyValue('--r'), q = e.offsetWidth / (e.offsetHeight || 1); e.classList.toggle('all', Math.min(r, q) / Math.max(r, q) < .8); };
-const fitPage = (p = pg) => { if (!p) return; const nm = p.querySelector('.cy h4'); if (nm && nm.scrollWidth > nm.clientWidth) nm.classList.add('l2'); if (p.querySelector('.du')) fitDu(p); p.querySelectorAll('.snp').forEach(fitShot); if (p.matches('.shp')) { p.querySelectorAll('.sh h3').forEach(h => shrink(h, 14)); p.querySelectorAll('.sh .go,.sh .lt').forEach(b => shrink(b, 12, 28)); p.querySelectorAll('.set b:not(.no)').forEach(b => shrink(b, 13, -.5)); } p.querySelectorAll('.open2 h4').forEach(h => shrink(h, 14)); const n = p.querySelector('#n'); if (n) shrink(n, 18); };
+const fitPage = (p = pg) => { if (!p) return; const pl = p.querySelector('.cy .plan span'); if (pl) shrink(pl, 11, -.5); const nm = p.querySelector('.cy h4'); if (nm && nm.scrollWidth > nm.clientWidth) nm.classList.add('l2'); if (p.querySelector('.du')) fitDu(p); p.querySelectorAll('.snp').forEach(fitShot); if (p.matches('.shp')) { p.querySelectorAll('.sh h3').forEach(h => shrink(h, 14)); p.querySelectorAll('.sh .go,.sh .lt').forEach(b => shrink(b, 12, 28)); p.querySelectorAll('.set b:not(.no)').forEach(b => shrink(b, 13, -.5)); } p.querySelectorAll('.open2 h4').forEach(h => shrink(h, 14)); const n = p.querySelector('#n'); if (n) shrink(n, 18); };
 // Marco's big line always stays one row: shrink the letters until it fits (never below 18px).
 // The review's lines carry shorter versions in data-alt (a line, or [line, sub] when the shorter line drops the habit's
 // name, so the sub names it). A shorter line near full size beats a long one shrunk hard: first the first version that
@@ -1976,7 +2093,7 @@ document.addEventListener('submit', e => { if (e.target.id === 'habit') { e.prev
   act('save', e.target.querySelector('[data-first]') || e.target.querySelector('[data-act=save]')); });
 document.addEventListener('input', e => { if (e.target.id !== 'n') return; const i = document.getElementById('ico'); if (i) { i.innerHTML = formIcon(e.target.value); i.classList.toggle('empty', !e.target.value.trim()); } shrink(e.target, 18); formSync(); });
 document.addEventListener('change', e => {
-  const k = e.target.dataset?.time; if (k) { S.nudge[k] = +e.target.value; save(); }
+  const k = e.target.dataset?.time, n = +e.target.dataset?.rem; if (n) { const v = e.target.value; setRems(v === 'x' ? rems().filter(r => r[0] !== n) : rems().map(r => (r[0] === n ? [n, +v, ...r.slice(2)] : r))); save(); remDraw(v === 'x' ? 0 : n); } else if (k) { S.nudge[k] = +e.target.value; save(); }
   if (e.target.dataset?.g && M) { const q = g => +document.querySelector(`[data-g=${g}]`).value, a = { bright: q('bright'), bed: q('bed'), wake: q('wake') }; M.now.screen = a; M.tell('settings', a); }
   if (e.target.id === 'wtime' && /^\d\d:\d\d/.test(e.target.value)) {     // Pick time: the phone's own time picker
     const [hh, mm] = e.target.value.split(':').map(Number), at = hh * 60 + mm, n = document.getElementById('n');
@@ -2011,9 +2128,9 @@ const askUpdate = () => navigator.serviceWorker?.getRegistration?.().then(r => r
 addEventListener('storage', e => { if (e.key === KEY && reread()) { Ik = ''; zone(); if (!layers.length && document.getElementById('sheet').hidden) render(); else drawTodos(); } });
 // Linked: hear from Marco first (2.5 s at most), so days he was ticked on the desk never look like days away.
 const heard = async () => { if (M ? linked() : hasMarco()) await Promise.race([M ? M.pull() : upAgain(), new Promise(r => setTimeout(r, 2500))]); };
-document.addEventListener('visibilitychange', async () => { if (!document.hidden && reread()) { Ik = ''; zone(); } if (!document.hidden && stale && !layers.length && document.getElementById('sheet').hidden) return location.reload();
+document.addEventListener('visibilitychange', async () => { if (!document.hidden && reread()) { Ik = ''; zone(); } if (!document.hidden && stale && !F.busy() && !layers.length && document.getElementById('sheet').hidden) return location.reload();
   if (!document.hidden) askUpdate();
-  if (!document.hidden) { await inbox(); await pipes(); await heard(); SES = uid(); opened(); save(); render(); drawTodos(); F.pull(); setTimeout(checkNew, 400); accStart(); } });
+  if (!document.hidden) { await inbox(); await pipes(); await heard(); SES = uid(); opened(); save(); render(); askLate(); drawTodos(); F.pull(); setTimeout(checkNew, 400); accStart(); } });
 // A new day while open: the review runs for it (the week's item, an early Fix).
 let revDay = todayKey();
 setInterval(() => { if (document.hidden) return; upAgain(); if (todayKey() !== revDay) { revDay = todayKey(); opened(); save(); } if (document.getElementById('sheet').hidden) render(); }, 60_000);   // new day, evening check-in
@@ -2023,7 +2140,7 @@ F.init({
   get S() { return S; }, update: HANDS.update, save, render, page, top: () => pg, closePage, clear: () => !closing && clear(),
   today: () => todayKey(), mins: () => mins(), session: () => SES, tz: () => (linked() && S.link.tz) || Intl.DateTimeFormat().resolvedOptions().timeZone, mid: () => !!marcoClock(),
   asked: () => { const q = queue()[0]; return q?.type === 'friend' && !itemUnseen() ? q.f : null; },
-  spicy: () => spicy(), cant: (h, k) => !!cant(h, k), mark: (k, h, yes) => { if (yes) markDone(k, h, k !== todayKey()); else unDone(day(k), h.id); }, done: h => { doneHabit(h); S.tapped = true; }, remove: gone, wake: h => { h.paused = false; resumed(h); },
+  spicy: () => spicy(), cant: (h, k) => !!cant(h, k), mark: (k, h, yes) => { if (yes) markDone(k, h, k !== todayKey()); else unDone(day(k), h.id); }, done: h => { if (shut(h)) { openCard(h, null, false, true); return false; } doneHabit(h); S.tapped = true; }, shut: h => shut(h), remove: gone, wake: h => { h.paused = false; resumed(h); },
   deskNow: () => (linked() && S.nudge.on ? S.secret : null),                   // what's ticked on his desk Marco counts too: the cloud finds it by this phone's reminders
   newHabit, addHabit: () => page(formHtml(null, { chat: shapeUp() })), afterSheet, home: friendHome, isNew, hi, hello: () => { if (isNew() && !closing && clear()) showHello(); },
   backup: { ok: B.codeOk, own: c => B.normCode(c) === S.bk, find: findBackup, ask: () => askRestore('close') }, desk: LINK ? gcode : null,
@@ -2051,7 +2168,7 @@ const PAIR = () => LINK && /pair=(\d{6})/.exec(location.hash + location.search)?
   else if (!invite && !F.start(from) && !code && !hasMarco() && isNew() && clear()) { if (P.askFirst()) showInstall(); else showHello(); }      // someone new
   if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
   if (S.nudge.on) N.shareConfig(S.secret);
-  F.pull();
+  askLate(); F.pull();
   accStart(true);
 })();
 document.addEventListener('contextmenu', e => { if (e.target.closest('.todo')) e.preventDefault(); });
