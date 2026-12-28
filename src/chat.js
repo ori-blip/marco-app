@@ -83,9 +83,9 @@ export function openChat(ctx) {
   cam.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); cam.onclick(); } };
   cam.onclick = () => {
     if (el.querySelector('.ch-snap')) return;
-    input.blur(); const box = document.createElement('div'); box.className = 'pg shp in ch-snap'; box.innerHTML = ui.snap({}); el.append(box); history.pushState({ ...history.state, snap: 1 }, '');
+    input.blur(); const box = document.createElement('div'), up = performance.now(); box.className = 'pg shp in ch-snap'; box.innerHTML = ui.snap({}); el.append(box); history.pushState({ ...history.state, snap: 1 }, '');
     box.onclick = e => {
-      e.stopPropagation(); const b = e.target.closest('[data-act]'); if (!b || !box.isConnected) return;
+      e.stopPropagation(); const b = e.target.closest('[data-act]'); if (!b || !box.isConnected || (b.matches('.shb') && performance.now() - up < 350)) return;      // a second quick tap, while it still slides up
       if (b.dataset.act === 'frback') return void (history.state?.snap && history.back());
       pick(b.dataset.v, async f => { let it = null; try { it = await shrink(f); } catch {} if (!el.isConnected) return; if (it) photo = it; showPhoto(); if (box.isConnected && history.state?.snap) history.back(); });
     };
@@ -110,7 +110,7 @@ export function openChat(ctx) {
   draw();
 }
 
-addEventListener('popstate', () => { if (!history.state?.snap) C?.el?.querySelector('.ch-snap')?.remove(); if (C?.el?.isConnected && !history.state?.chat) close(); });   // only when Back goes below the chat
+addEventListener('popstate', e => { const x = !history.state?.snap && C?.el?.querySelector('.ch-snap'); if (x && e.hasUAVisualTransition) x.remove(); else if (x) { x.className = 'pg shp out'; setTimeout(() => x.remove(), 200); } if (C?.el?.isConnected && !history.state?.chat) close(); });   // only when Back goes below the chat
 function close() {
   const el = C.el; C.open = false; el.classList.remove('on');
   el.remove();                                                  // gone at once, so tapping Marco again works

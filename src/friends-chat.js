@@ -156,7 +156,7 @@ function rows(f, v) {
   return out;
 }
 const put = (el, html) => { if (el._h !== html) { el.innerHTML = html; el._h = html; return true; } };
-const low = el => el.scrollHeight - el.scrollTop - el.clientHeight, down = c => { const el = c.el.querySelector('.tk-l'); el.scrollTop = el.scrollHeight; };
+const low = el => el.scrollHeight - el.scrollTop - el.clientHeight, down = c => { const el = c.el.querySelector('.tk-l'); if (el) el.scrollTop = el.scrollHeight; };      // no list: the messages were switched off meanwhile
 // friends.js, whenever something may have changed. Only what is different is touched.
 export function paint(c, v) {
   const q = s => c.el.querySelector(s), list = q('.tk-l'); if (!list) return; put(q('.tk-h'), head(v)); if (put(q('.tk-t'), top(v))) board(q('.tk-t')); const more = q('.tk-plus'), shut = more.getAttribute('aria-expanded') === 'true'; for (const [k, t] of Object.entries(plus(v))) if (t == null) more.removeAttribute(k); else if (more.getAttribute(k) !== t) more.setAttribute(k, t); if (shut && document.activeElement === document.body) more.focus({ preventScroll: true }); c.say = v.status; typing(c);

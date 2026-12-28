@@ -200,12 +200,12 @@ function totals(S, h, today) {
   return `total ${n}, best week ${Math.max(0, ...Object.values(wk))}`;
 }
 const kindOf = h => (['by', 'no'].includes(h.kind) ? h.kind : 'do');
-// The habit's plan, as set on the Add / Edit page (spec 5): when, the tiny version, the setup (and whether it's done);
-// and the review's state (spec 6): shrunk, locked in, paused.
+// The habit's plan, as set on the Add / Edit page (spec 5): when, the tiny version, the setup (and whether he said he'll do it);
+// and the review's state (spec 6): shrunk, paused.
 // The habit's memory (spec 5b: why, cue, tiny, ifThen, swap, setup), so the one chat knows every plan.
 const plan = h => [h.why && `why "${clean(h.why)}"`, h.cue && `when "${clean(h.cue)}"`, h.tiny && `tiny "${clean(h.tiny)}"`, h.ifThen && `if-then "${clean(h.ifThen)}"`,
-  h.swap && `then "${clean(h.swap)}"`, h.setup && `setup "${clean(h.setup)}" (${h.setupAt ? 'done' : 'not done yet'})`,
-  h.shrunk && 'shrunk (the tiny version is the daily ask)', h.lockedAt && 'locked in (on autopilot, no nudges)', h.paused && 'paused']
+  h.swap && `then "${clean(h.swap)}"`, h.setup && `setup "${clean(h.setup)}" (${h.setupAt ? 'agreed' : 'not done yet'})`,
+  h.shrunk && 'shrunk (the tiny version is the daily ask)', h.paused && 'paused']
   .filter(Boolean).map(x => ' ' + x).join(',');
 function weekCounts(S, h) {                                        // Mon-Sun: this week so far, last week
   const d = dayNow(), back = (d.getDay() + 6) % 7;
@@ -342,7 +342,7 @@ export const planFrom = h => h.planAt || h.startedAt || '';
 const weekOf = k => { const d = new Date(k + 'T12:00'); d.setDate(d.getDate() - (d.getDay() + 6) % 7); return dk(d); };
 export const mondayOf = weekOf;
 // One past day for the review: 'on' (done on time), 'late', 'miss' (an explicit No; for `do` a planned active day with no
-// done), or null (doesn't count). The add day only counts when done or with an explicit No (Day 1 may say "Rep 1 tomorrow.").
+// done), or null (doesn't count). The add day only counts when done or with an explicit No (Day 1 may say "Gym starts tomorrow.").
 export function dayOf(S, h, k, from = planFrom(h)) {
   if ((from && k < from) || (h.missFrom && k < h.missFrom) || (h.paused && h.pausedAt && k >= h.pausedAt)) return null;
   if (!h.goal && !onDay({ ...h, paused: false }, new Date(k + 'T12:00').getDay())) return null;
@@ -415,20 +415,15 @@ export function rungOf(S, h, today) {
 }
 // Moved later by a tip, and it still has a time (he may have taken it out since: then there's nothing to move back).
 export const movedOn = h => !!h.moved && atOf(h) != null;
-// The lock rule (spec 6.4): Autopilot twice in a row, 80%+ over the last 28 days, 42+ days old, not shrunk or moved.
-export function lockOk(S, h, today) {
-  const c = counted(S, h, today, 28);
-  return (h.autoN | 0) >= 2 && !h.shrunk && !movedOn(h) && daysFrom(h.startedAt, today) >= 42 && judged(h, c, 28) && rate(c) >= 0.8;
-}
 // The Monday item (spec 6): ONE for the whole app, the first match wins. I = insights() (for Proof).
 // fix (rate under 50%, plan 14+ days old, worst first) · proof (21+ days, a proven helpful link, once per habit) ·
-// grow (shrunk or moved, 80%+) · auto (21+ days, 50%+, asked every 2 weeks) · work (70%+). Middle (50-69%): nothing.
+// grow (shrunk or moved, 80%+) · work (70%+). Middle (50-69%): nothing.
 export function monday(S, now = new Date(), I = null) {
   const today = todayKey(now);
   // A habit with no plan start (an old save, never ticked) is never judged on an endless age (app.js gives it a fresh plan).
   const hs = S.habits.filter(h => !h.check && !h.paused && planFrom(h)).map(h => ({ h, c: counted(S, h, today, spanOf(h)), age: daysFrom(h.startedAt, today) }))
     .map(x => ({ ...x, r: rate(x.c), ok: judged(x.h, x.c, spanOf(x.h)) }));
-  const fix = hs.filter(x => x.ok && !x.h.lockedAt && x.r < 0.5 && daysFrom(planFrom(x.h), today) >= 14 && rungOf(S, x.h, today)).sort((a, b) => a.r - b.r)[0];
+  const fix = hs.filter(x => x.ok && x.r < 0.5 && daysFrom(planFrom(x.h), today) >= 14 && rungOf(S, x.h, today)).sort((a, b) => a.r - b.r)[0];
   if (fix) return { kind: 'fix', id: fix.h.id };
   const ins = (I || insights(S, now)).habits;
   for (const x of hs) {
@@ -437,9 +432,7 @@ export function monday(S, now = new Date(), I = null) {
   }
   const grow = hs.find(x => x.ok && (x.h.shrunk || movedOn(x.h)) && x.r >= 0.8);
   if (grow) return { kind: 'grow', id: grow.h.id };
-  const auto = hs.find(x => x.ok && !x.h.lockedAt && !x.h.shrunk && !movedOn(x.h) && x.age >= 21 && x.r >= 0.5 && daysFrom(x.h.autoAt, today) >= 14);
-  if (auto) return { kind: 'auto', id: auto.h.id };
-  const work = hs.filter(x => x.ok && x.r >= 0.7).sort((a, b) => b.r - a.r || !!a.h.lockedAt - !!b.h.lockedAt)[0];
+  const work = hs.filter(x => x.ok && x.r >= 0.7).sort((a, b) => b.r - a.r)[0];
   if (work) {
     const s = work.h.setupAt ? counted(S, work.h, today, 42, work.h.setupAt > planFrom(work.h) ? work.h.setupAt : planFrom(work.h)) : null;
     return { kind: 'work', id: work.h.id, a: work.c.on, n: work.c.n, ...(s && s.n >= 4 ? { sa: s.on, sn: s.n } : {}) };
@@ -450,18 +443,12 @@ export function monday(S, now = new Date(), I = null) {
 // or 4 misses in a row. Once per plan (h.fixFor = the plan it was offered for); a new plan (yes or No thanks) starts fresh.
 export function earlyFix(S, today) {
   for (const h of S.habits) {
-    if (h.check || h.paused || h.lockedAt || !planFrom(h) || h.fixFor === planFrom(h)) continue;
+    if (h.check || h.paused || !planFrom(h) || h.fixFor === planFrom(h)) continue;
     const c = counted(S, h, today), age = daysFrom(planFrom(h), today);
     const w1 = age >= 7 && age <= 13 && judged(h, c, 14, true) && c.on + c.late <= 1;
     if ((w1 || c.run >= 4) && rungOf(S, h, today)) return { kind: 'fix', id: h.id, early: w1 ? 'w1' : 'm4' };
   }
   return null;
-}
-// Slip (spec 2G, 6): a locked habit with 2 misses within the last 7 days (since it locked). Returns those habits.
-// Never a paused one (paused means off). A flexible habit has no set days, so only an explicit No is a miss.
-export function slips(S, today) {
-  const miss = (h, k) => dayOf(S, h, k, h.lockedAt) === 'miss' && (!h.goal || !!S.days[k]?.no?.[h.id]);
-  return S.habits.filter(h => !h.check && !h.paused && h.lockedAt && (() => { let n = 0; for (let i = 1; i <= 7; i++) if (miss(h, addDays(today, -i))) n++; return n >= 2; })());
 }
 // "You're back" (spec 2H): after 3+ silent days (no open, no push answer). Habits with too few counted days in the last
 // 14 get a fresh plan (planAt = today). Returns the habits it reset.
@@ -509,6 +496,13 @@ export function brainEmpty(S, I, today) {
   return n >= NEED_DAYS && (!I || !Array.isArray(I.habits) || !I.days || (S.habits.some(h => !h.check) && !I.habits.length));
 }
 
+// The autopilot question and what hung on it are gone (Ori, 2026-12-27). A save or backup from before may still say a habit is locked in,
+// or wait with that question: that goes, and the week gets another item, unless he had already answered this one.
+export function unlock(x) {
+  for (const h of Array.isArray(x.habits) ? x.habits : []) if (h) for (const f of ['lockedAt', 'autoN', 'autoAt']) delete h[f];
+  if (['auto', 'lock'].includes(x.mon?.kind)) { if (x.mon.done) x.mon = { day: x.mon.day, kind: null }; else delete x.mon; }
+  delete x.note; return x;
+}
 // Repair saved data (old versions, a bad backup, a bad AI action): no NaN, no ghosts, nothing that can crash a screen.
 export function tidy(x) {
   const ok = (v, a, b) => Number.isInteger(+v) && +v >= a && +v <= b && v !== '' && v != null;
@@ -516,11 +510,10 @@ export function tidy(x) {
   for (const h of x.habits) {                        // optional step-5 fields: resume day, pause day, the add minute
     for (const f of ['missFrom', 'pausedAt']) if (h[f] != null && !/^\d{4}-\d\d-\d\d$/.test(h[f])) delete h[f];
     if (h.addM != null && !(Number.isFinite(h.addM) && h.addM >= 0 && h.addM < 1680)) delete h.addM;
-    // the review's fields (spec 5, step 6): day keys, the ladder step 0-5, the Autopilot count
-    for (const f of ['planAt', 'setupAt', 'lockedAt', 'proofAt', 'autoAt', 'startedAt']) if (h[f] != null && !/^\d{4}-\d\d-\d\d$/.test(h[f])) delete h[f];
+    // the review's fields (spec 5, step 6): day keys, the ladder step 0-5
+    for (const f of ['planAt', 'setupAt', 'proofAt', 'startedAt']) if (h[f] != null && !/^\d{4}-\d\d-\d\d$/.test(h[f])) delete h[f];
     if (h.fixFor != null && typeof h.fixFor !== 'string') delete h.fixFor;
     if (h.step != null && !(Number.isInteger(h.step) && h.step >= 0 && h.step <= 5)) delete h.step;
-    if (h.autoN != null && !(Number.isInteger(h.autoN) && h.autoN >= 0)) delete h.autoN;
   }
   // the data health (spec 5): all optional; anything broken is dropped, never a crash
   if (x.seen != null && !isDay(x.seen)) delete x.seen;
@@ -535,7 +528,7 @@ export function tidy(x) {
     if (H.shown != null && !(typeof H.shown === 'object' && typeof H.shown.key === 'string' && typeof H.shown.ses === 'string' && (H.shown.tap == null || H.shown.tap === 1))) delete H.shown;
     for (const [k, l] of Object.entries(H.later || {})) if (!l || !Number.isFinite(l.ts) || !Number.isInteger(l.n)) delete H.later[k];
   }
-  for (const f of ['mon', 'back', 'note']) if (x[f] != null && (typeof x[f] !== 'object' || Array.isArray(x[f]) || !/^\d{4}-\d\d-\d\d$/.test(x[f].day))) delete x[f];
+  unlock(x); for (const f of ['mon', 'back']) if (x[f] != null && (typeof x[f] !== 'object' || Array.isArray(x[f]) || !/^\d{4}-\d\d-\d\d$/.test(x[f].day))) delete x[f];
   x.todos = (Array.isArray(x.todos) ? x.todos : []).filter(t => t && t.id != null && String(t.name ?? '').trim());
   for (const t of x.todos) if ((t.on != null || t.at != null) && !(isDay(t.on) && dk(new Date(t.on + 'T12:00')) === t.on && Number.isInteger(t.at) && t.at >= 0 && t.at < 1440)) { delete t.on; delete t.at; delete t.up; }
   const days = {};

@@ -35,7 +35,7 @@ export function cleanName(n) {
 // Every field of a Solo habit is in one of these two lists; the publish check stops a new one that isn't (qa/check.mjs).
 export const TO_MARCO = ['name', 'kind', 'at', 'days', 'goal', 'paused'];
 export const PHONE_ONLY = ['id', 'mid', 'solo', 'mr', 'sub', 'icon', 'check', 'voice', 'cue', 'tiny', 'why', 'ifThen', 'swap', 'setup', 'setupAt', 'setupN', 'setupDay',
-  'startedAt', 'planAt', 'addM', 'missFrom', 'pausedAt', 'comeFor', 'shrunk', 'moved', 'step', 'fixFor', 'lockedAt', 'autoN', 'autoAt', 'proofAt'];
+  'startedAt', 'planAt', 'addM', 'missFrom', 'pausedAt', 'comeFor', 'shrunk', 'moved', 'step', 'fixFor', 'proofAt'];
 export const EVENING = 1200, DAY_END = 1439;
 // Marco's time for a habit: its own time; no time = 8 PM (the old app's default, and Solo's own evening moods); a `no` habit
 // (its time is only the riskiest moment) or a time after midnight = the end of the day, so he never cries over it.

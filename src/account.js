@@ -78,7 +78,7 @@ function signSheet({ set = false, note = '', only = false } = {}) {
   sheet('Sign in', 'And it’s all back.', form('acsign', nameIn() + passIn('acp', 'Password'), 'Sign in') + links(['acforgot', 'Forgot it?'], ...(set ? [['acnew', 'New account']] : []), ['close', 'Not now']), only); if (note) wrong(note);
 }
 function joinSheet({ offer = false, set = false } = {}) {
-  sheet(offer ? 'Keep your progress safe' : 'Create account', 'New phone? Sign in and it’s all back.', form('acjoin', nameIn('') + passIn('acp', 'Password', true), 'Create account') + links(...(set ? [['backup', 'Backup code']] : []), ['acin', 'I have one'], ['close', 'Not now']));
+  sheet(offer ? 'Keep your progress safe' : 'Create account', 'New phone? Sign in and it’s all back.', form('acjoin', nameIn('') + passIn('acp', 'Password', true), 'Create account') + links(...(set ? [['backup', 'Backup code']] : []), ['acin', 'Sign in'], ['close', 'Not now']));
 }
 export const offer = () => joinSheet({ offer: true });
 const forgot = () => { if (!H.isNew()) return sheet('Forgot it?', 'Everything is still on this phone.', '<div class="acts"><div class="pri" data-act="acnew" role="button">New account</div></div>' + links(['backup', 'Backup code'], ['close', 'Not now']));
@@ -99,7 +99,7 @@ async function sign(how) {
   H.keep({ name: r.name || name, in: 1, over: undefined, tell: how === 'join' ? 1 : undefined, todo: 1, other: undefined, del: undefined, no: 1 }); H.S.acNo = 1; H.persist(); await finish({ start: how === 'join' }); clean();
 }
 // The name is taken, maybe by himself: the way in stands out.
-const mine = () => { const l = document.querySelector('#sheet [data-act="acin"]'); if (l) { l.textContent = 'Sign in'; l.classList.add('lav'); } };
+const mine = () => { const l = document.querySelector('#sheet [data-act="acin"]'); l?.classList.add('lav'); };
 let maybe = false;                                         // a new password was sent and nobody answered: it may count already
 async function change() {
   if (busy) return; const o = field('aco'), p = field('acp'); if (!o.value) return o.focus(); if (!p.value && document.activeElement === o) return p.focus(); const no = badPass(p.value); if (no) { wrong(SAY[no]); return p.focus(); }

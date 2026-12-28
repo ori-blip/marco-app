@@ -194,8 +194,8 @@ export const ERR = {
 };
 export const err = (word, name) => (word === 'busy' && name ? `${name}’s done for today.` : ERR[word] ?? (['full', 'late'].includes(word) ? ERR.gone : ERR.net));
 // Something that showed at once and didn't get through: what stands there again, and why. no = it was his "Not now" that I took off.
-const UNDONE = { no: 'Not answered.', away: 'Not taken off.', uninvite: 'Not cancelled.', clap: 'Clap not sent.', clapmsg: 'Clap not sent.', poke: 'Poke not sent.', unsay: 'Not deleted.', got: 'Not settled.', mute: 'Not changed.', push: 'Not changed.', again: 'Not asked again.' };
-export const undone = (k, word, name, no) => (word === 'busy' && k === 'poke' ? err(word, name) : `${k === 'cancel' ? (no ? 'Not taken off.' : 'Not taken back.') : UNDONE[k]} ${{ net: 'No connection.', limit: 'Try tomorrow.', stop: 'Try later.', gone: 'It’s over.', late: 'It’s over.', many: 'No room.' }[word] ?? 'Try again.'}`);
+const UNDONE = { no: 'Not answered.', away: 'Not removed.', uninvite: 'Not cancelled.', clap: 'Clap not sent.', clapmsg: 'Clap not sent.', poke: 'Poke not sent.', unsay: 'Not deleted.', got: 'Not settled.', mute: 'Not changed.', push: 'Not changed.', again: 'Not asked again.' };
+export const undone = (k, word, name, no) => (word === 'busy' && k === 'poke' ? err(word, name) : `${k === 'cancel' ? (no ? 'Not removed.' : 'Not taken back.') : UNDONE[k]} ${{ net: 'No connection.', limit: 'Try tomorrow.', stop: 'Try later.', gone: 'It’s over.', late: 'It’s over.', many: 'No room.' }[word] ?? 'Try again.'}`);
 export const sees = name => `${name} sees it in Marco.`;                                // after a poke or a clap: true with and without messages
 // No connection. What isn't sent by Monday, 6 PM doesn't count: said on the last day and while the winner is awaited, but only while
 // something of mine can still change that week. more = it isn't all sent yet. Where nothing counts (a break, an invite, over) nothing is promised.

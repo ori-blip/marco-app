@@ -22,6 +22,8 @@ const L = {
           nice: ['Yes! Nice one', 'Marco is so happy', 'Proud of you'] },
   all: { spicy: ['Clean sweep. Unbearable.', 'Perfect day. Framing it.', 'Nothing left. I’m bored.', 'Legend behaviour.'],
          nice: ['All done. Perfect day.', 'All done. Rest easy.'] },
+  allLow: [{ spicy: ['All done, even on a rough day.'], nice: ['All done, even on a rough day.'] },      // the last one of a day he called Rough, or Meh
+    { spicy: ['All done, even on a meh day.'], nice: ['All done, even on a meh day.'] }],
   later: { spicy: ['Fair. I’ll be here.', 'Tomorrow-you is mad.', 'Bold strategy. Respect.', 'I’ll just wait. Forever.'],
            nice: ['Okay, later then', 'No rush. I’ll be back.'] },
   todo: { spicy: ['Look at you. Adulting.', 'Crossed off'], nice: ['Done. One less thing.', 'Crossed off'] },
@@ -33,11 +35,11 @@ const L = {
     { spicy: ['Great sleep? Show-off.'], nice: ['Great sleep! Love that.'] },
   ],
   day: [
-    { spicy: ['Sorry. I’m here.'], nice: ['Sorry. I’m here.'] },
-    { spicy: ['Meh days count too.'], nice: ['Meh days count too.'] },
+    { spicy: ['Sorry it was rough.'], nice: ['Sorry it was rough.'] },
+    { spicy: ['Meh days happen.'], nice: ['Meh days happen.'] },
     { spicy: ['Good day? Called it.'], nice: ['Good day! Love that.'] },
   ],
-  gut: { spicy: ['Noted. Thanks.'], nice: ['Noted. Thanks.'] },
+  gut: { spicy: ['Got it.'], nice: ['Got it.'] },                 // only without a Rough or Meh: else what he says to that (app.js answer())
 };
 
 const last = {};
@@ -82,13 +84,14 @@ const MAX = 28;
 const up1 = s => s ? s[0].toUpperCase() + s.slice(1) : s;
 const first = list => list.find(s => s && s.length <= MAX) ?? list[list.length - 1];
 export const LOCK = {
-  rep1: w => `Rep 1 ${w}.`,                                 // day 1: tonight / today / tomorrow / Monday
+  rep1: (w, n) => (n ? `${n} starts ${w}.` : `Starts ${w}.`),   // day 1: tonight / today / tomorrow / Monday. n = startName(h); without it when the line is too long
   miss1: w => `Missed one. ${up1(w)} counts.`,              // 1 miss: calm, the yellow subline stays
   slip1: 'One slip. Today’s clean.',                        // 1 miss of a `no` habit
   miss2: (w, t) => first([t && `Just ${t} ${w}.`, t && `Just ${t}.`, `Easy does it ${w}.`]),   // 2 in a row: the bad-day step, no count                   // 2 in a row: shrink the ask (3 in a row: nothing new)
   comeback: 'COMEBACK. The real skill.',                    // first done after a miss, once per miss (with the big burst)
-  rough: t => first([t && `Go easy. Just ${t}.`, t && `Just ${t}.`, 'Go easy. Late still counts.']),                         // a low day rating or after 22:00, an open `by` habit
+  rough: t => first([t && `Go easy. Just ${t}.`, t && `Just ${t}.`, t ? 'Go easy today.' : 'Go easy. Late still counts.']),                         // a low day rating or after 22:00, an open `by` habit
   late: t => `Late counts. ${t} tomorrow.`,                 // a `by` habit logged Late
+  setupYes: 'Good plan.',                                   // "Set an alarm for 8pm?" I’ll do it
   logged: spicy => (spicy ? 'Logged. I believe you.' : 'Logged'),   // "Last night?" Yes
   noted: 'Noted.',                                          // "Last night?" No after 3+ in a row, or no ask today
   quiet: 'All quiet. I’m here.',                            // only `by` / `no` habits open, nothing to push now
@@ -117,16 +120,19 @@ export const REV = {
   proof: (n, to) => (to === 'sleep' ? [`${n} nights: you sleep better.`, `${n}: you sleep better.`, `${n}: better sleep.`]
     : [`${n} days: you feel better.`, `${n}: you feel better.`, `${n}: better days.`]),
   proofSub: (w, a, b) => `${w}: ${a} of 10 vs ${b} of 10.`,
-  auto: n => [`${n}: autopilot yet?`, `${n}: autopilot?`, 'Autopilot yet?'],
-  lock: 'It’s yours now.',
-  // The comparison only while it's a win (Lally: 18-254 days); later locks get no "slower than most".
-  lockSub: w => (w <= 8 ? `${w} weeks. Most take 2 months.` : `${w} weeks of reps. It stuck.`),
   work: (n, a, c) => [`${n}: ${a} of ${c}. Changing nothing.`, `${n}: ${a} of ${c}.`, `${a} of ${c}. Changing nothing.`],
   workSetup: (a, c) => `Since the setup: ${a} of ${c}.`,
   said: w => `You said: ${w}.`,
-  slip: n => [`${n} slipped twice. Nudges back on.`, 'Slipped twice. Nudges back on.'],
 };
 export const shortName = h => bare(h?.name);
+// "Read starts tonight.": the name exactly as he typed it, or '' when it wouldn't read well: with a time in it ("Be in bed by 11pm"), a stop at its end, or
+// "start" itself. Then Marco says "Starts tonight." and the whole name stands below. Only his own cue behind a comma goes ("Read, after dinner").
+const TIMED = /\d|\b(after|before|by|until|till|at|in|on|during|every|each)\s+((the|my|a)\s+)?(breakfast|lunch|dinner|supper|work|school|bed(time)?|sleep|waking|wake|mornings?|afternoons?|evenings?|nights?|noon|midday|midnight|days?|weekdays?|weekends?|(mon|tues|wednes|thurs|fri|satur|sun)days?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b|\b(today|tonight|tomorrow|daily|nightly|weekly)\b|\bstart|[.!?:;,…·–-]\s*$/i;
+export const startName = h => { let n = String(h?.name ?? '').trim(); const at = n.lastIndexOf(','), tail = n.slice(at + 1).trim().toLowerCase();
+  if (h?.kind !== 'no' && at > 0 && tail && ['after work', 'after dinner', String(h?.cue ?? '').trim().toLowerCase()].includes(tail)) n = n.slice(0, at).trim();
+  return !n || TIMED.test(n) ? '' : /^[a-z]+(?=\s|$)/.test(n) ? up1(n) : n; };
+// The whole name, times and all, for a small line: cut at a word, and seen to be, only when it is longer than that.
+export const wholeName = (h, max) => { const n = String(h?.name ?? '').trim(); return n.length <= max ? n : `${clip18(n, max - 1)}…`; };
 // A sub that names the habit, for a big line that doesn't ("4 of 5. Changing nothing." / "Floss: since the setup, 3 of 4.").
 const lc0 = s => (/^[A-Z][a-z]/.test(s) ? s[0].toLowerCase() + s.slice(1) : s);
 // A name longer than the Add page allows (18, chat has no cap) is cut at a word, so the fix itself stays readable.

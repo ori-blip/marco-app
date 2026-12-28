@@ -10,7 +10,7 @@
 import { CLOUD, CONTACT, FN_FRIENDS, FRIENDS } from './config.js';
 import { cut, hkind } from './habit.js';
 import { address, place } from './install.js';
-import { ui, SHEETS, headFace, visitor, guest as guestHtml, badge } from './friends-ui.js';
+import { ui, ownSays, SHEETS, headFace, visitor, guest as guestHtml, badge } from './friends-ui.js';
 import * as chat from './friends-chat.js';
 import * as photo from './friends-photo.js';
 import { undone, stop, codeText, pair, week, friend as says, talk as talkTop, dayLine, clock, cardLine, starts, perWeek, news as words, stopping, removing, and, invitation, share, sees, err, ERR, offline, UNHEARD, dayName, startDay, dated, hour } from './friends-words.js';
@@ -221,20 +221,24 @@ const behind = id => { const a = C.acts.find(q => q.id === id); return !!a && (a
 function quick(a) { load(); const it = { ...a, id: uuid(), made: today() }; waitsNow([...C.acts.filter(q => q.k !== 'mute' || a.k !== 'mute' || q.f !== a.f), it]); carry(it.id).catch(oops); }
 // "Take it back" after "ask again" means the new question: it waits until that one is through and has its id (carryOn, below).
 const tiedUp = a => C.acts.slice(0, C.acts.findIndex(q => q.id === a.id)).some(q => q.k === 'again' && !q.done && q.race === a.race);
+// One that is over, read, with nothing owed or open: once its page is closed the server hears that too, quietly, or it would be news again on his next phone.
+// Not while another tap on it is on its way. Nobody tapped for it: never while the server rests, and once per race and start of the app.
+const swept = new Set();
+function tidyOver() { if (!auto()) return; tidyPages(); const here = new Set(pages.map(c => c.race)); for (const r of races()) if (done(r) && !here.has(r.id) && !swept.has(r.id) && !C.acts.some(a => a.race === r.id)) { swept.add(r.id); quick({ k: 'away', race: r.id, quiet: 1 }); } }
 const nextTap = () => { if (!document.hidden && may() && C.acts.some(a => !a.done && !hurry.has(a.id))) carryOn(); };
 async function carry(id) {
   if (hurry.has(id)) return; const was = hid, now = () => C.acts.find(a => a.id === id); let going = null;
   const once = async () => {
-    const a = now(); if (!a || tiedUp(a)) return null; if (a.k === 'mute') job.f = a.f; const go = () => (may() ? post(BODY[a.k](a), { keepalive: true, before: got => moveOn(a, got) }) : { a: {}, word: 'net' }), t = Date.now(); let r = await go();
-    if (r.word === 'net' && lost && navigator.onLine !== false && !document.hidden && Date.now() - t < 4000) { await new Promise(ok => setTimeout(ok, 700)); if (now()) r = await go(); } return r;      // a hiccup: once more. Every one of these can be sent twice
+    const a = now(); if (!a || tiedUp(a)) return null; if (a.k === 'mute') job.f = a.f; const go = () => ((a.quiet ? auto() : may()) ? post(BODY[a.k](a), { keepalive: true, before: got => moveOn(a, got) }) : { a: {}, word: 'net' }), t = Date.now(); let r = await go();
+    if (r.word === 'net' && !a.quiet && lost && navigator.onLine !== false && !document.hidden && Date.now() - t < 4000) { await new Promise(ok => setTimeout(ok, 700)); if (now()) r = await go(); } return r;      // a hiccup: once more. Every one of these can be sent twice
   }, job = () => (going ??= once());
   hurry.set(id, job); let r; try { r = await inLine(job, true); } finally { hurry.delete(id); }
   const a = now(); if (!r || !a) return; const word = r.word ?? ((BARE.has(a.k) ? r.a.ok : r.state) ? null : 'net');
-  if (word === 'net' && (document.hidden || hid !== was)) return nextTap();               // the app was put away meanwhile: the next time it is open it goes out (resume), or now when he is back already
+  if (word === 'net' && !a.quiet && (document.hidden || hid !== was)) return nextTap();               // the app was put away meanwhile: the next time it is open it goes out (resume), or now when he is back already
   const rest = C.acts.filter(q => q !== a && q.id !== id), before = JSON.stringify(C.st), good = !word || (['gone', 'late'].includes(word) && GONE.has(a.k));
   if (good) waitsNow(!word && r.state && C.nth === r.nth ? rest : C.acts.map(q => (q.id === id ? { ...q, done: C.nth } : q))); else waitsNow(rest);
   const next = (good ? DONE : BACK)[a.k]?.(a, r, word); if (good && !BARE.has(a.k)) ctx.save(); if (word === 'gone' || word === 'late') send().catch(oops);
-  if (!good && next !== false && !rest.some(q => q.k === a.k && q.race === a.race && q.f === a.f)) tell(undone(a.k, word, a.name, a.no)); else if (JSON.stringify(C.st) !== before || next === true) refresh();      // tapped again since: that one counts
+  if (!good && next !== false && !a.quiet && !rest.some(q => q.k === a.k && q.race === a.race && q.f === a.f)) tell(undone(a.k, word, a.name, a.no)); else if (JSON.stringify(C.st) !== before || next === true) refresh();      // tapped again since: that one counts
   nextTap();
 }
 // Asked again is a new question: what was tapped on it meanwhile means that one, and so does the page that shows it.
@@ -344,7 +348,7 @@ export function sync() {
 function leave() { clearTimeout(timer); timer = 0; if (!auto() || !plays() || !unsent()) return; const [body, o] = telling(); post(body, { ...o, keepalive: true }).then(told).catch(oops); }
 // Ask what's new: on start, on return, when a page opens. now = a tap needs it.
 export function pull(now = false) {
-  if (!ctx || document.hidden) return; stale(); if (may()) carryOn(); chat.retry(); chat.back(); if (!(now ? may() : auto())) return; const ago = t => Math.abs(Date.now() - (t || 0));
+  if (!ctx || document.hidden) return; stale(); if (may()) { carryOn(); tidyOver(); } chat.retry(); chat.back(); if (!(now ? may() : auto())) return; const ago = t => Math.abs(Date.now() - (t || 0));
   if (!now && ago(C.at) < MIN) return void sync(); if (!now && ago(tried) < MIN / 3) return;
   const first = chat.heard(); if (first) first.then(() => send()).catch(oops); else send().catch(oops);
 }
@@ -396,7 +400,7 @@ function draw(c) {
 // A page left open over midnight still shows yesterday. Answers whether it did.
 function stale() { const c = cur(); if (!c?.day || c.day === today() || typing(c)) return false; c.undo = c.fresh = null; refresh(); return true; }
 function open(name, o = {}) {
-  const c = { ...o, name, d: o.d ?? {} }, was = document.activeElement; if (name !== 'plus') was?.blur?.(); ctx.page(html(c), SHEETS.has(name) ? 'pg shp' : name === 'talk' ? 'pg now tkp' : o.now ? 'pg now' : 'pg'); c.el = ctx.top(); c.el.classList.add('up'); setTimeout(() => c.el.classList.remove('up'), 300); pages.push(c); hush(c, QUICK.has(name) ? 300 : 450); watch(); hear(true); if (['name', 'own', 'paste'].includes(name)) c.el.querySelector('input')?.focus(); if (name === 'talk' && c.el.querySelector('.tk')) { chat.dress(c); draw(c); } if (name === 'plus') chat.menu(c, under(c)); return c;
+  const c = { ...o, name, d: o.d ?? {} }, was = document.activeElement; if (name !== 'plus') was?.blur?.(); ctx.page(html(c), SHEETS.has(name) ? 'pg shp' : name === 'talk' ? 'pg now tkp' : o.now ? 'pg now' : 'pg'); c.el = ctx.top(); c.el.classList.add('up'); setTimeout(() => c.el.classList.remove('up'), 300); pages.push(c); hush(c, QUICK.has(name) ? 300 : 450); watch(); hear(true); if (['name', 'own', 'paste'].includes(name)) c.el.querySelector('input')?.focus({ preventScroll: true }); if (name === 'talk' && c.el.querySelector('.tk')) { chat.dress(c); draw(c); } if (name === 'plus') chat.menu(c, under(c)); return c;
 }
 // The same layer shows another page.
 function swap(c, name, o = {}) { const i = pages.indexOf(c); if (i < 0) return null; const it = { ...o, name, d: o.d ?? {}, el: c.el }; pages[i] = it; it.el.classList.toggle('shp', SHEETS.has(name)); it.el.classList.toggle('tkp', name === 'talk'); if (it === cur()) draw(it); else it.el.innerHTML = html(it); return it; }
@@ -429,7 +433,7 @@ function after(go) {
 // After a step back what lies on top now shows the newest, and home as well.
 let resume = null;                                         // Add a habit was opened while asking a friend: saving it closes everything, then those two pages stand there again, with it chosen
 function settled() {
-  if (leaving) return; const c = cur(), had = emptied; if (c) { resume = null; hush(c, c.name === 'talk' ? 300 : 900); return void refresh(); } if (!had || !ctx.clear()) return; emptied = false;
+  if (leaving) return; tidyOver(); const c = cur(), had = emptied; if (c) { resume = null; hush(c, c.name === 'talk' ? 300 : 900); return void refresh(); } if (!had || !ctx.clear()) return; emptied = false;
   const r = resume; resume = null; if (r && habits().length > r.had) { const f = habits().at(-1), fits = fitting(person1(r.f)).includes(f), d = fits ? { ...r.d, habit: f.id, goal: weekPlan(f) } : r.d; if (r.f) open(chatOn() ? 'talk' : 'friend', { f: r.f, now: 1 }); return void open('habit', { f: r.f, now: 1, d, status: fits ? '' : plain(f) ? ERR.twice : 'Only habits you do can be shared.' }); } hush({ el: document.getElementById('app') }, 700); ctx.render(); if (ctx.isNew()) ctx.hello();
 }
 
@@ -486,7 +490,7 @@ function view(c) {
     case 'pair': {
       const A = r.people.find(p => p.me), B = r.people.find(p => !p.me), f = habitOf(r), y = addDays(today(), -1), at = (p, o) => (p?.cheers ?? []).filter(it => it.n === o?.n).map(it => gap(m.from, it.day));
       const fix = m.kind === 'off' || !f || m.me.out ? [] : [y, today()].filter(day => day >= m.from && gap(m.from, day) < 7 && (m.kind !== 'warm' || day === today()) && (ctx.S.days[day]?.done?.[f.id] || !ctx.cant(f, day))).map(day => gap(m.from, day));
-      const links = { off: c.sureOf === 'fraway' ? [['fraway', m.gives ? `Tap again. You give up ${m.gives.includes(' and ') ? 'both' : m.gives}.` : 'Tap again to remove']] : [['fraway', 'Take it off'], ...(B?.friend ? [] : [['frreport', 'Report']])] }[m.kind] ?? (c.undo != null && fix.includes(c.undo) && m.me.days[c.undo] === '1' ? [['frday', 'Undo', { k: c.undo }]] : m.kind === 'on' && m.counts && m.owed && m.stake ? [['', `This week: ${m.stake.line[0].toLowerCase()}${m.stake.line.slice(1)}`]] : m.won ? [['', m.won]] : m.kind === 'on' && m.me.n < m.goal && fix.includes(m.k - 1) && m.me.days[m.k - 1] !== '1' ? [['', `Forgot ${dayName(y)}? Tap its ring.`]] : []);
+      const links = { off: (r.owed || r.waits) && c.sureOf === 'fraway' ? [['fraway', m.gives ? `Tap again. You give up ${m.gives.includes(' and ') ? 'both' : m.gives}.` : 'Tap again to confirm']] : [...(r.owed || r.waits ? [['fraway', 'Don’t show again']] : []), ...(B?.friend ? [] : [['frreport', 'Report']])] }[m.kind] ?? (c.undo != null && fix.includes(c.undo) && m.me.days[c.undo] === '1' ? [['frday', 'Undo', { k: c.undo }]] : m.kind === 'on' && m.counts && m.owed && m.stake ? [['', `This week: ${m.stake.line[0].toLowerCase()}${m.stake.line.slice(1)}`]] : m.won ? [['', m.won]] : m.kind === 'on' && m.me.n < m.goal && fix.includes(m.k - 1) && m.me.days[m.k - 1] !== '1' ? [['', `Forgot ${dayName(y)}? Tap its ring.`]] : []);
       return { ...v, status: v.status || (lost && !(c.undoTill > Date.now()) ? offline(m, toSend(r)) : ''), m: Object.assign(m, { done: !!ctx.S.days[today()]?.done?.[f?.id] }), fix, fresh: c.fresh, claps: { me: at(A, B), him: at(B, A) }, links };
     }
     case 'week': return { w: week(r, r.past.at(-1)) };
@@ -915,7 +919,7 @@ function named(c) {
   return ask(c, { up: { name, adult: true, terms: 1, tz: ctx.tz(), mid: ctx.mid(), ...(C.code && !mine().ok ? { code: C.code } : {}) } }).then(a => { if (!a || !here(c)) return; return c.go ? c.go(c) : ctx.closePage(); });
 }
 // What is being typed stays, also when the page is drawn again.
-function typed(e) { const c = cur(), t = e.target; if (!c || !t?.name || !c.el.contains(t)) return; c.d[{ code: 'text', own: 'own' }[t.name] ?? t.name] = t.value; if (t.name === 'own') c.d.text = t.value; tapped = Date.now(); }
+function typed(e) { const c = cur(), t = e.target; if (!c || !t?.name || !c.el.contains(t)) return; c.d[{ code: 'text', own: 'own' }[t.name] ?? t.name] = t.value; if (t.name === 'own') { c.d.text = t.value; const p = c.el.querySelector('.sp'); if (p) p.textContent = ownSays(t.value); } tapped = Date.now(); }
 
 // ---------- on home ----------
 // One piece of news per open of the app, except Sunday's question. What happens once (who won, he's in, he stopped) comes before
@@ -950,9 +954,10 @@ async function answer(it, yes) {
   if (it.kind === 'friends') { read(); return yes && goFriend(it.friend) ? undefined : ctx.render(); }
   if (!r) { read(); return ctx.render(); }
   if (it.kind === 'asked') { if (yes) return void goAsked(r.id); later('asked:' + r.id, today()); return ctx.render(); }
+  if (yes && it.kind === 'week') return void goPair(r.id);      // the week's page first: what came after it ("Sam stopped.") is only read once it has been shown
   if (it.kind === 'sure') { sure(null, r.id, sunday(r, yes)).catch(oops); return ctx.render(); }
   if (yes && it.kind === 'joined' && them(r)?.friend && goFriend(them(r).friend)) return void read();      // its page says who's in, so it is read there
-  read(); if (!yes || it.kind === 'cheer') return ctx.render(); if (['week', 'joined', 'off'].includes(it.kind)) { if (it.kind === 'week') swap(goPair(r.id), 'week', { race: r.id }); else goPair(r.id); return; }
+  read(); if (!yes || it.kind === 'cheer') return ctx.render(); if (['joined', 'off'].includes(it.kind)) return void goPair(r.id);
   const m = look(r); if (m.main?.[0] === 'frtick' && tick(r)) return ctx.render(); if (it.kind === 'did' && m.main?.[0] === 'frclap') { clapFor(r, m.main[2].day); return ctx.render(); } goPair(r.id);
 }
 const guard = (job, no) => { try { return on() && !C.moved && C.st ? job() : no; } catch (e) { oops(e); return no; } };
