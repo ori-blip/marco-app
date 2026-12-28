@@ -6,7 +6,7 @@
 // This page is written once and then only touched where something changed (paint): nobody loses his place, his word or his keyboard.
 // The pictures themselves are in friends-photo.js and never kept: one that wasn't sent when the app was closed has to be taken again.
 import { pairFace } from './friends-face.js';
-import { ui, esc, svg, tap, ib, pts, dots3, IC, DUSK } from './friends-ui.js';
+import { ui, esc, svg, tap, ib, pts, dots3, IC, DUSK, EXTRA } from './friends-ui.js';
 import { dayLine, clock, short } from './friends-words.js';
 import * as photo from './friends-photo.js';
 
@@ -25,9 +25,10 @@ const all = f => [...(older[f] ?? []), ...boxOf(f).msgs];
 export const unread = f => { const b = boxOf(f.id); return !(f.unread > 0) || (f.last?.n ?? Infinity) <= b.read ? 0 : Math.max(1, Math.min(99, f.unread - b.msgs.filter(m => !m.me && m.n > (b.knows ?? 0) && m.n <= b.read).length)); };
 export const find = (f, id) => { const b = boxOf(f), out = b.out.find(m => m.id === id); return out ? { ...out, me: true, out: true } : all(f).find(m => m.id === id) ?? null; };
 
-// The newest 60 are what the server says now. What is older stays only if nothing can be missing in between.
+// What I have just deleted or clapped for stays so, whatever an answer from before that says (friends.js, "at once"). The newest 60 are what the server says now. What is older stays only if nothing can be missing in between.
 function merge(f, list, rest, since) {
-  const b = boxOf(f), off = m => m.me && (dropped.has(m.id) || b.del.includes(m.id)), still = list.filter(m => off(m) && !b.del.includes(m.id)).map(m => m.id), had = all(f), was = JSON.stringify([had.length, b.msgs]), first = list[0]?.n ?? Infinity, last = list.at(-1)?.n ?? 0, joins = rest && (had.at(-1)?.n ?? 0) >= first, old = joins ? had.filter(m => m.n < first) : [];
+  list = list.map(m => (!m.clap && H.clap(m.id) ? { ...m, clap: true } : m));
+  const b = boxOf(f), off = m => m.me && (dropped.has(m.id) || b.del.includes(m.id) || H.leaving(m.id)), still = list.filter(m => off(m) && !b.del.includes(m.id) && !H.going(m.id)).map(m => m.id), had = all(f), was = JSON.stringify([had.length, b.msgs]), first = list[0]?.n ?? Infinity, last = list.at(-1)?.n ?? 0, joins = rest && (had.at(-1)?.n ?? 0) >= first, old = joins ? had.filter(m => m.n < first) : [];
   const now = [...old, ...list, ...had.filter(m => m.n > last && (sent.get(m.id) ?? 0) > since)].filter(m => !off(m)), ids = new Set(now.map(m => m.id));      // sent while this answer was on its way: not in it yet
   for (const m of b.out) if (m.pic && ids.has(m.id)) photo.moved(m.id, now.find(it => it.id === m.id).photo);
   more[f] = old.length ? more[f] ?? true : rest; older[f] = now.slice(0, -MOST); keep(f, { msgs: now.slice(-MOST), out: b.out.filter(m => !ids.has(m.id)), del: [...b.del, ...still] }); if (still.length) takeBack(f);      // I deleted it, and the server has it
@@ -43,7 +44,7 @@ function get(f) {
 let reaching = false;
 async function reach(c) {                                  // further back, when he scrolls there. What he looks at stays where it is
   const f = c.f, first = all(f)[0]; if (reaching || !more[f] || !first) return; reaching = true;
-  try { const { a, word } = await H.post({ chat: { friend: f, before: first.n } }); if (word || !Array.isArray(a.msgs) || all(f)[0]?.id !== first.id) return; older[f] = [...a.msgs.filter(m => isMsg(m) && m.n < first.n && !dropped.has(m.id) && !boxOf(f).del.includes(m.id)), ...(older[f] ?? [])]; more[f] = !!a.more; show(f); } finally { reaching = false; }
+  try { const { a, word } = await H.post({ chat: { friend: f, before: first.n } }); if (word || !Array.isArray(a.msgs) || all(f)[0]?.id !== first.id) return; older[f] = [...a.msgs.filter(m => isMsg(m) && m.n < first.n && !dropped.has(m.id) && !H.leaving(m.id) && !boxOf(f).del.includes(m.id)), ...(older[f] ?? [])]; more[f] = !!a.more; show(f); } finally { reaching = false; }
 }
 
 // ---------- photos ----------
@@ -56,7 +57,7 @@ export const label = m => { const d = dayLine(dayOf(m.at), dayOf(Date.now())); r
 export function large(f, id) { const m = find(f, id); if (!m || !stands(m)) return null; const p = picOf(m); if (!p && m.photo) photo.want(m.photo); return { src: p?.src ?? '', w: p?.w ?? 4, h: p?.h ?? 5, me: !!m.me, out: !!m.out, clap: !!m.clap, title: label(m), no: p ? '' : photo.lost(m.photo) }; }
 export const seeAgain = (f, id) => { const m = find(f, id); if (m?.photo) photo.again(m.photo); };
 const change = (f, id, patch) => { const on = l => l.map(m => (m.id === id ? { ...m, ...patch } : m)), b = boxOf(f); older[f] = on(older[f] ?? []); keep(f, { msgs: on(b.msgs) }); show(f); };
-export const clapped = (f, id) => change(f, id, { clap: true }), hide = (f, id) => { const m = find(f, id); if (m?.photo) { photo.forget(m.photo, true); change(f, id, {}); } };
+export const clapped = (f, id, clap = true) => change(f, id, { clap }), hide = (f, id) => { const m = find(f, id); if (m?.photo) { photo.forget(m.photo, true); change(f, id, {}); } };
 // c = the page with the messages, which lies under the one with the photo.
 export function sendPhoto(f, p, r, c) { const id = H.uuid(); photo.hold(id, p); keep(f, { out: [...boxOf(f).out, { id, pic: 1, ...(r ? { race: r.id, habit: r.habit.name } : {}), at: new Date().toISOString() }] }); if (c) c.low = true; active = Date.now(); retry(f, true); }
 // What stands on the screen, or nearly, is fetched.
@@ -94,6 +95,8 @@ export function say(c) {
 }
 // Off this phone at once. Of a message that is on its way: it is taken back as soon as that is over.
 export function drop(f, id) { const m = find(f, id); photo.forget(m?.photo ?? id); dropped.add(id); mineAt = Date.now(); const b = boxOf(f), late = b.out.some(m => m.id === id && m.tried); older[f] = (older[f] ?? []).filter(m => m.id !== id); keep(f, { ...(b.got ? { msgs: b.msgs.filter(m => m.id !== id) } : {}), out: b.out.filter(m => m.id !== id), del: late ? [...b.del, id] : b.del }); if (late) takeBack(f); show(f); }
+// The server never heard that: it stands where it stood.
+export function undrop(f, m) { if (!m || !H.C.chat?.[f]) return; dropped.delete(m.id); const put1 = l => [...l.filter(q => q.id !== m.id), m].sort((a, b) => a.n - b.n), old = older[f] ?? []; if (old.length && m.n < (boxOf(f).msgs[0]?.n ?? 0)) older[f] = put1(old); else keep(f, { msgs: put1(boxOf(f).msgs) }); show(f); }
 
 // ---------- how fresh ----------
 // While the page is in view: a light question every 4 seconds, slower when nothing happens. Only when its answer changes are the messages asked for, and if
@@ -120,20 +123,22 @@ function tellRead(f, beat) {
   const st = H.friend(f), b = boxOf(f), upTo = b.msgs.findLast(m => !m.me && m.n <= b.read)?.n ?? 0; if (!st) return;
   if (told[f] === undefined) { told[f] = b.knows ?? (st.unread > 0 || !(st.last?.n >= upTo) ? 0 : upTo); if (b.knows === null && told[f]) keep(f, { knows: told[f] }); } if (!beat && upTo <= told[f]) return;
   const was = told[f]; told[f] = Math.max(was, upTo); here[f] = mineAt = Date.now(); const p = saying = H.post({ readto: { friend: f, n: upTo } }, { keepalive: true }).then(({ word }) => {
-    if (word) { told[f] = was; here[f] = 0; return; } if (!H.C.chat?.[f] || upTo <= (boxOf(f).knows ?? 0)) return; const it = H.friend(f), n = it && unread(it); keep(f, { knows: upTo }); if (it && n !== it.unread) H.put({ st: { ...H.C.st, friends: H.C.st.friends.map(q => (q.id === f ? { ...q, unread: n } : q)) } });
+    if (word) { told[f] = was; here[f] = 0; return; } if (!H.C.chat?.[f] || upTo <= (boxOf(f).knows ?? 0)) return; const it = H.friend(f), n = it && unread(it); keep(f, { knows: upTo }); if (it && n !== it.unread) H.patch(s => ({ ...s, friends: s.friends.map(q => (q.id === f ? { ...q, unread: n } : q)) })), H.came();
   }).catch(H.oops).finally(() => { if (saying === p) saying = null; });
 }
 
 // ---------- the page ----------
-// v: name, f { me, him } faces, sub = the lavender line under the name, board = the habits [{ name, me, him, score, warm, on }], or row = [action, words, button, data] instead of it.
+// v: name, f { me, him } faces, sub = the lavender line under the name, board = the habits [{ name, me, him, score, won, no = what stands there without a score }], or row = [action, words, button, data] instead of it.
 const head = v => (v.sub ? tap('tk-n', 'frwk', `<b>${esc(v.name)}</b><small>${esc(v.sub)}${svg(IC.go, 12, 3)}</small>`) : `<div class="tk-n"><b>${esc(v.name)}</b></div>`);
 const seat = (f, name) => `<span class="tk-f"><i${f === 'zz' ? ' class="zz"' : ''}>${pairFace(f)}</i><em>${esc(short(name))}</em></span>`;
 const top = v => (v.row ? tap(`tk-b tk-r${v.row[2] || v.row[4] ? '' : ' mid'}`, v.row[0], `<b>${esc(v.row[1])}</b>${v.row[2] ? `<span>${esc(v.row[2])}</span>` : v.row[4] ? svg(IC.go, 18, 2.2) : ''}`, v.row[3])
   : `<div class="tk-b" data-act="frwk">${seat(v.f.me, 'You')}<span class="tk-c">${v.board.map(h => `<span>${h.score ? pts(h) : `<b class="pt no${h.won ? ' won' : ''}">${esc(h.no)}</b>`}<em>${esc(h.name)}</em></span>`).join('')}</span>${seat(v.f.him, v.name)}</div>`);
-const to = v => esc(`Message ${v.name.replace(/\.$/, '')}`), hint = v => (v.photos && v.name.length > 10 && innerWidth < 350 ? 'Message' : to(v));      // a long name beside the camera on the smallest phone
+const to = v => esc(`Message ${v.name.replace(/\.$/, '')}`), hint = v => (v.name.length > 10 && innerWidth < 350 ? 'Message' : to(v));      // a long name beside the plus on the smallest phone
+// Says what a tap does: with one thing to choose it is that one, else a menu opens over it.
+const plus = v => { const n = v.plus.length > 1; return { 'aria-label': n ? 'Start a habit or send a photo' : EXTRA[v.plus[0] ?? 'fradd'][1], 'aria-haspopup': n ? 'menu' : null, 'aria-expanded': n ? 'false' : null }; };
 ui.talk = v => `<div class="wash" style="${DUSK}"></div><div class="bd du tk"><div class="bd-top">${ib('frback', 'Back', 'back')}<div class="tk-h">${head(v)}</div>${dots3}</div><div class="tk-t">${top(v)}</div>
   <div class="tk-w"><div class="tk-l" role="log" aria-label="Messages" tabindex="-1"></div>${tap('tk-p', 'frnewest', `${svg('<path d="M12 5v14M5.5 12.5 12 19l6.5-6.5"/>', 16, 2.6)}New message`, {}, { hidden: true })}<div class="tk-ok" role="status"></div></div><div class="tk-st" role="status"></div>
-  <form class="tk-i" data-form="frsay">${tap('tk-cam', 'frcam', svg(IC.cam, 21, 1.9), {}, { 'aria-label': 'Send a photo', hidden: !v.photos })}<textarea rows="1" name="say" dir="auto" autocomplete="off" enterkeyhint="send" placeholder="${hint(v)}…" aria-label="${to(v)}"></textarea><button type="submit" class="tk-go" aria-label="Send" disabled>${svg('<path d="M12 19V5M5.5 11.5 12 5l6.5 6.5"/>', 20, 2.4)}</button></form></div>`;
+  <form class="tk-i" data-form="frsay">${tap('tk-plus', 'frplus', svg(IC.plus, 21, 2.2), {}, plus(v))}<textarea rows="1" name="say" dir="auto" autocomplete="off" enterkeyhint="send" placeholder="${hint(v)}…" aria-label="${to(v)}"></textarea><button type="submit" class="tk-go" aria-label="Send" disabled>${svg('<path d="M12 19V5M5.5 11.5 12 5l6.5 6.5"/>', 20, 2.4)}</button></form></div>`;
 
 const GONE = 'This photo is gone.', CLAP = '<em class="cl">👏</em>';
 // A photo: its picture, under it what it is for. The box has its size before the picture is here, so nothing jumps.
@@ -154,7 +159,7 @@ const put = (el, html) => { if (el._h !== html) { el.innerHTML = html; el._h = h
 const low = el => el.scrollHeight - el.scrollTop - el.clientHeight, down = c => { const el = c.el.querySelector('.tk-l'); el.scrollTop = el.scrollHeight; };
 // friends.js, whenever something may have changed. Only what is different is touched.
 export function paint(c, v) {
-  const q = s => c.el.querySelector(s), list = q('.tk-l'); if (!list) return; put(q('.tk-h'), head(v)); if (put(q('.tk-t'), top(v))) board(q('.tk-t')); q('.tk-cam').hidden = !v.photos; c.say = v.status; typing(c);
+  const q = s => c.el.querySelector(s), list = q('.tk-l'); if (!list) return; put(q('.tk-h'), head(v)); if (put(q('.tk-t'), top(v))) board(q('.tk-t')); const more = q('.tk-plus'), shut = more.getAttribute('aria-expanded') === 'true'; for (const [k, t] of Object.entries(plus(v))) if (t == null) more.removeAttribute(k); else if (more.getAttribute(k) !== t) more.setAttribute(k, t); if (shut && document.activeElement === document.body) more.focus({ preventScroll: true }); c.say = v.status; typing(c);
   const want = rows(c.f, v), was = new Map([...list.children].map(el => [el._k, el])), any = was.size > 0, at0 = list.scrollTop, held = c.low === false && [...list.querySelectorAll('.tk-m')].find(el => el.offsetTop + el.offsetHeight > at0), was0 = held ? held.offsetTop : 0; let at = list.firstElementChild, grew = false, early = true;
   for (const r of want) {
     let el = was.get(r.k); if (el) early = false; else { el = document.createElement('div'); el._k = r.k; if (any && !early && r.c.startsWith('tk-m')) { r.c += ' new'; if (r.c.includes('him')) grew = true; } } was.delete(r.k);
@@ -186,7 +191,7 @@ export function newest(c) { c.low = true; c.el.querySelector('.tk-p').hidden = t
 export function dress(c) {
   const el = c.el, tk = el.querySelector('.tk'), list = tk.querySelector('.tk-l'), box = tk.querySelector('textarea'), form = tk.querySelector('form'), vv = window.visualViewport; c.low = true; let hold = 0, x = 0, y = 0, held = false, high = list.clientHeight, wide = innerWidth;
   box.value = drafts[c.f] ?? ''; box.addEventListener('input', () => { drafts[c.f] = box.value; active = Date.now(); typing(c); });
-  box.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); form.requestSubmit(); } }); tk.querySelector('.tk-go').addEventListener('mousedown', e => e.preventDefault());      // the keyboard stays open
+  box.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); form.requestSubmit(); } }); for (const it of ['.tk-go', '.tk-plus']) tk.querySelector(it).addEventListener('mousedown', e => e.preventDefault());      // the keyboard stays open
   const stop = () => { clearTimeout(hold); hold = 0; }, menu = b => { stop(); const id = b?.parentElement._k; if (id && H.cur() === c) H.menu(c, id); }, look = b => { const id = b.parentElement._k; if (H.cur() === c) H.large(c, id); };
   list.addEventListener('scroll', () => { stop(); nearby(list); if (list.clientHeight !== high) { high = list.clientHeight; if (c.low) return down(c); } const n = low(list);      // the keyboard came or went, that was no finger: the newest stays in view
      c.low = n < 60; if (c.low) { tk.querySelector('.tk-p').hidden = true; read(c); } if (list.scrollTop < 300 && n > 60) reach(c).catch(H.oops); }, { passive: true });
@@ -198,6 +203,16 @@ export function dress(c) {
     const s = kb && innerHeight - h > 1; tk.style.top = s ? vv.offsetTop + 'px' : ''; tk.style.bottom = s ? 'auto' : ''; tk.style.height = s ? h + 'px' : ''; tk.classList.toggle('low', list.clientHeight < 170); }, eye = new ResizeObserver(() => { if (!tk.isConnected) return fit(); if (c.low) down(c); });
   for (const it of ['resize', 'scroll']) vv?.addEventListener(it, fit); for (const it of ['focus', 'blur']) box.addEventListener(it, () => setTimeout(fit, 0)); eye.observe(list); fit();
   get(c.f).catch(H.oops); listen(true);
+}
+// The menu of the plus, right over the bar, wherever the keyboard has put it. below = the page with the messages. Whoever was writing keeps the keyboard and his
+// place; for everybody else the menu itself has the focus (a line would look chosen). It is a layer like every sheet, so Back closes it.
+export function menu(c, below) {
+  const el = c.el, m = el.querySelector('.tk-mn'), bar = below?.el.querySelector('.tk-i'); if (!m || !bar) return; const all = [...m.children], vv = window.visualViewport, open = () => el.isConnected && !el.classList.contains('out');
+  const place = () => { if (!open()) return stop(); const q = bar.getBoundingClientRect(), p = el.getBoundingClientRect(); m.style.left = q.left - p.left + 'px'; m.style.bottom = p.bottom - q.top + 10 + 'px'; };
+  const keys = e => { if (!open()) return stop(); const i = all.indexOf(document.activeElement), to = { ArrowDown: i + 1, ArrowUp: i < 0 ? -1 : i - 1, Tab: !e.shiftKey ? i + 1 : i < 0 ? -1 : i - 1, Home: 0, End: -1 }[e.key]; if (e.key === 'Escape') { e.preventDefault(); H.shut(); } else if (to !== undefined) { e.preventDefault(); all.at(to % all.length).focus(); } };
+  const stop = () => { document.removeEventListener('keydown', keys, true); removeEventListener('resize', place); for (const it of ['resize', 'scroll']) vv?.removeEventListener(it, place); };
+  document.addEventListener('keydown', keys, true); addEventListener('resize', place); for (const it of ['resize', 'scroll']) vv?.addEventListener(it, place); el.addEventListener('mousedown', e => e.preventDefault());
+  bar.querySelector('.tk-plus').setAttribute('aria-expanded', 'true'); place(); if (document.activeElement !== bar.querySelector('textarea')) m.focus({ preventScroll: true });
 }
 // app.js calls this on every return to the app.
 export const back = () => { const c = talking(); if (c) { active = Date.now(); get(c.f).catch(H.oops); } };

@@ -199,7 +199,7 @@ const ARROW = l => `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" 
 export function cardHtml(h, S, today, { icon, pick, late, can = () => true, no = '', month } = {}) {
   const list = states(h, S, today), last = list[list.length - 1], tk = dk(today), cur = tk.slice(0, 7);
   const total = Object.entries(S.days).filter(([k, D]) => k <= tk && D?.done?.[h.id]).length;
-  // Forgot a day (Ori, 2026-12-18): tap one of the last 7 days, then confirm with the main button ("Mark Tue").
+  // A day he forgot (Ori, 2026-12-18): tap one of the last 7 days, then confirm with the main button ("Mark Tue"). Only its ring says so (Ori, 2026-12-27).
   const past = h.paused ? [] : list.slice(-8, -1).filter(x => can(x.date)), sel = past.find(x => x.date === pick), selOn = sel?.state === 'done';
   const lost = past.filter(x => x.state !== 'done' && !x.no && onDay(h, x.d.getDay()) && !(h.startedAt && x.date < h.startedAt));
   const wd = x => x.d.toLocaleDateString('en-US', { weekday: 'short' }), dname = x => (x === list[list.length - 2] ? 'yesterday' : wd(x));
@@ -220,8 +220,7 @@ export function cardHtml(h, S, today, { icon, pick, late, can = () => true, no =
     if (past.includes(x)) cls.push('yd', x === sel ? 'sel' : !h.goal && lost.includes(x) ? 'lost' : '');
     cal += `<i class="${cls.filter(Boolean).join(' ')}"${past.includes(x) ? ` data-act="cyday" data-id="${h.id}" data-k="${k}" role="button" aria-label="${dname(x)}: ${st === 'done' ? 'done' : 'not done'}"` : ''}><u>${n}</u></i>`;
   }
-  const miss = sel || late ? [] : now ? lost : lost.filter(x => x.date.startsWith(M)), ask = sel ?? miss[miss.length - 1];
-  const link = ask ? `<button type="button" class="cy-f${sel ? ' sel' : ''}" data-act="cyday" data-id="${h.id}" data-k="${ask.date}">${sel ? 'Cancel' : miss.length > 1 ? 'Forgot a day?' : `Forgot ${wd(ask)}?`}</button>` : '';
+  const link = sel ? `<button type="button" class="cy-f sel" data-act="cyday" data-id="${h.id}" data-k="${sel.date}">Cancel</button>` : '';
   const arrow = (l, k, on) => `<button type="button" class="cy-a"${on ? ` data-act="cymon" data-id="${h.id}" data-m="${k}" aria-label="${mName(k)}"` : ` disabled aria-label="${l ? 'Earlier' : 'Later'}"`}>${ARROW(l)}</button>`;
   const by = atOf(h), edit = `<button class="btn2" data-act="hedit" data-id="${h.id}">Edit habit</button>`;
   const acts = sel ? `<button class="btn2${selOn ? '' : ' main'}" data-act="${selOn ? 'cyundo' : 'cydone'}" data-id="${h.id}" data-k="${sel.date}">${selOn ? 'Undo' : 'Mark'} ${dname(sel)}</button>${edit}`

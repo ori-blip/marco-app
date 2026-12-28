@@ -9,12 +9,18 @@ const line = (d, c = 'currentColor') => `<svg viewBox="0 0 24 24" fill="none" st
 const BED = line('<path d="M3 19V6M3 15h18v4M21 15v-2.5A3.5 3.5 0 0 0 17.5 9H11v6"/><circle cx="7" cy="11.5" r="1.8"/>');
 const SUN = line('<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/>');
 
+// "by 11pm" and "10 pages" stay together when a name takes two lines (like on the home tiles).
+const glue = n => n.replace(/\b(by|at|before|after|until|till) (\d)/gi, '$1\u00a0$2').replace(/(\d[\d,.:]*(?:[ap]m)?) (?=[A-Za-z])/gi, '$1\u00a0');
 let el = null;
 // The line under the title stays one line, no "…", and each column's words fit their column (3 habits on a small phone): smaller
 // letters, one size for a whole row. Measured from the full size as the page opens, and again when the app's own letters have
 // arrived: on slow internet the page can be open before them, and they are wider than the ones shown meanwhile.
 function fitWorks() {
   if (!el?.isConnected) return;
+  // A long name takes two lines, and then every column gets the same room, so the rows below stay level.
+  const bs = [...document.querySelectorAll('.wk-c b')]; for (const b of bs) b.style.minHeight = ''; const tall = Math.max(0, ...bs.map(b => b.offsetHeight)); for (const b of bs) b.style.minHeight = tall + 'px';
+  // The line at the bottom drops its last part before it would be cut.
+  const ft = document.querySelector('.wk-foot'); if (ft) { const all = ft.dataset.all.split(' · '); do ft.textContent = all.join(' · '); while (ft.scrollWidth > ft.clientWidth && all.length > 1 && all.pop()); }
   for (const [q, min] of [['.wk>.wk-sub', 12], ['.wk-n', 18], ['.wk-c>span', 11]]) {
     const ns = [...document.querySelectorAll(q)]; if (!ns.length) continue; for (const n of ns) n.style.fontSize = '';
     let f = parseFloat(getComputedStyle(ns[0]).fontSize);
@@ -37,7 +43,7 @@ export function openWorks({ I, icon, onClose }) {
     const big = lit ? h.big : h.flat ? (h.flat === 'all' ? 'Daily' : 'Too few') : h.days >= NEED_DAYS ? 'Not yet' : h.days ? `Day ${h.days}` : 'New';
     const small = lit ? h.small : h.flat ? (h.flat === 'all' ? 'no other days' : 'to compare') : h.days >= NEED_DAYS ? 'no clear effect' : h.days ? `of ~${NEED_DAYS}` : 'tick it to start';
     return `<div class="wk-c${lit ? ' on' : ''}${warm ? ' warm' : ''}">
-      <div class="wk-b">${icon(h.id)}</div><b>${esc(h.name)}</b><i class="wk-l"></i>
+      <div class="wk-b">${icon(h.id)}</div><b>${glue(esc(h.name))}</b><i class="wk-l"></i>
       <div class="wk-n serif">${esc(big)}</div><span>${esc(small)}</span>
       ${!lit && !h.flat && h.days && left ? `<div class="wk-p"><i style="width:${Math.round(h.days / NEED_DAYS * 100)}%"></i></div>` : ''}</div>`;
   };
@@ -54,7 +60,7 @@ export function openWorks({ I, icon, onClose }) {
       ${I.chain ? `<i style="flex:.43"></i><div class="wk-chain"><div class="wk-m">${BED}</div><span class="wk-ar">→</span><div class="wk-m">${SUN}</div>
         <div><b>${I.chain.night} nights, good days</b><span><em>${esc(I.chain.big)}</em> ${esc(I.chain.small)}</span></div></div><i style="flex:1.57"></i>` : '<i style="flex:1"></i>'}
     </div>
-    <div class="wk-foot">${foot}</div>`;
+    <div class="wk-foot" data-all="${foot}">${foot}</div>`;
   document.body.appendChild(el);
   fitWorks(); document.fonts?.ready.then(fitWorks);
   requestAnimationFrame(() => el.classList.add('on'));

@@ -16,7 +16,7 @@
 // ago are ignored (a double tap never hits the next row).
 // A phone linked to a real Marco brings its own Claude key (Ori, 2026-12-23): Ori's credit is never used for it, so without a
 // key the chat is off and says where to add one. The key lives only in KEYS below: not in the app's data, never in a backup.
-import { FN_CHAT } from './config.js'; import { cut } from './habit.js';
+import { FN_CHAT } from './config.js'; import { cut } from './habit.js'; import { ui } from './friends-ui.js'; import { pick } from './friends-photo.js';
 
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const BACK = `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="rgba(246,238,243,.8)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>`;
@@ -59,7 +59,7 @@ export function openChat(ctx) {
     <div class="ch-top"><a class="ch-bk" role="button" aria-label="Back">${BACK}</a><div class="ch-o"></div><div><b>Marco</b><span class="ch-st"></span></div></div>
     ${C.shape ? `<div class="ch-shp">Shaping: ${esc(C.shape.name)}</div>` : ''}<div class="ch-ms"></div>
     <div class="ch-pv" hidden><img alt=""><a role="button" aria-label="Remove photo">✕</a></div>
-    <form class="ch-in"><label class="ch-cam" aria-label="Add a photo">${CAM}<input type="file" accept="image/*" hidden></label><input class="ch-tx" maxlength="500" autocomplete="off" enterkeyhint="send" placeholder="Tell Marco anything…"><button type="submit" aria-label="Send">${SEND}</button></form>`;
+    <form class="ch-in"><a class="ch-cam" role="button" tabindex="0" aria-label="Send a photo">${CAM}</a><input class="ch-tx" maxlength="500" autocomplete="off" enterkeyhint="send" placeholder="Tell Marco anything…"><button type="submit" aria-label="Send">${SEND}</button></form>`;
   document.body.appendChild(el); C.el = el;
   requestAnimationFrame(() => el.classList.add('on'));
   history.pushState({ chat: 1, pg: window.soloDepth?.() || 0 }, '');
@@ -76,14 +76,19 @@ export function openChat(ctx) {
     m.sugDone = 1; m.chips = [...(m.chips || []), (chip || '').replace(/^\+ Habit:/, '✓ Added:')];
     C.save(); draw(); C.refresh?.();
   };
-  const input = el.querySelector('.ch-tx'), btn = el.querySelector('button'), file = el.querySelector('input[type=file]'), pv = el.querySelector('.ch-pv');
+  const input = el.querySelector('.ch-tx'), btn = el.querySelector('form button'), cam = el.querySelector('.ch-cam'), pv = el.querySelector('.ch-pv');
   const setBtn = () => { btn.disabled = busy || !!C.noKey?.() || (!input.value.trim() && !photo); };
   const showPhoto = () => { pv.hidden = !photo; if (photo) pv.querySelector('img').src = photo.thumb; input.placeholder = photo ? 'Add a note (optional)' : 'Tell Marco anything…'; setBtn(); scrollEnd(); };
-  file.onchange = async () => {
-    const f = file.files[0]; file.value = '';
-    if (!f) return;
-    try { photo = await shrink(f); } catch { photo = null; }
-    showPhoto();
+  // The camera or my photos: the same sheet as in the chat with a friend (Ori, 2026-12-27). It stays until a photo is there; Back closes only the sheet.
+  cam.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); cam.onclick(); } };
+  cam.onclick = () => {
+    if (el.querySelector('.ch-snap')) return;
+    input.blur(); const box = document.createElement('div'); box.className = 'pg shp in ch-snap'; box.innerHTML = ui.snap({}); el.append(box); history.pushState({ ...history.state, snap: 1 }, '');
+    box.onclick = e => {
+      e.stopPropagation(); const b = e.target.closest('[data-act]'); if (!b || !box.isConnected) return;
+      if (b.dataset.act === 'frback') return void (history.state?.snap && history.back());
+      pick(b.dataset.v, async f => { let it = null; try { it = await shrink(f); } catch {} if (!el.isConnected) return; if (it) photo = it; showPhoto(); if (box.isConnected && history.state?.snap) history.back(); });
+    };
   };
   pv.querySelector('a').onclick = () => { photo = null; showPhoto(); };
   C.setBtn = setBtn;
@@ -105,7 +110,7 @@ export function openChat(ctx) {
   draw();
 }
 
-addEventListener('popstate', () => { if (C?.el?.isConnected && !history.state?.chat) close(); });   // only when Back goes below the chat
+addEventListener('popstate', () => { if (!history.state?.snap) C?.el?.querySelector('.ch-snap')?.remove(); if (C?.el?.isConnected && !history.state?.chat) close(); });   // only when Back goes below the chat
 function close() {
   const el = C.el; C.open = false; el.classList.remove('on');
   el.remove();                                                  // gone at once, so tapping Marco again works

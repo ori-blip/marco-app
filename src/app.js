@@ -4,7 +4,7 @@ import { marco, ORB_DARK, ICONS, ICON_WORDS } from './face.js';
 import { line, say, kind, LOCK, REV, HEALTH, HELLO, shortName, tipName, clipName, named, swapLine, cueLine, generic } from './voice.js';
 import * as N from './nudge.js';
 import { openChat, KEYS } from './chat.js';
-import { digest, aliases, todayKey, dayNow, insights, tidy, monday, earlyFix, slips, back as backReset, rungOf, lockOk, movedOn, mondayOf, daysFrom, planFrom,
+import { digest, seenDue, aliases, todayKey, dayNow, insights, tidy, monday, earlyFix, slips, back as backReset, rungOf, lockOk, movedOn, mondayOf, daysFrom, planFrom,
   health, snoozed, brainEmpty, counted, rate, setClock, marcoClock, wall, clock, calDay, ahead, byTime, whenTx } from './brain.js';
 import * as L from './link.js';
 import { openWorks } from './works.js';
@@ -31,7 +31,7 @@ const fresh = () => ({
 let S;
 try { S = JSON.parse(localStorage.getItem(KEY)) || fresh(); } catch { S = fresh(); }
 tidy(S);
-S.v ??= 1; S.notes ??= []; S.gone ??= []; S.nudge ??= { on: false, wake: 510, mid: 780, eve: 1230 }; S.bk ??= B.newCode(); S.known ??= [];
+S.v ??= 1; S.spicy ??= true; S.notes ??= []; S.gone ??= []; S.nudge ??= { on: false, wake: 510, mid: 780, eve: 1230 }; S.bk ??= B.newCode(); S.known ??= [];
 S.tapped ??= Object.values(S.days).some(D => Object.keys(D.done || {}).length > 0);   // has ticked a habit before                // older saves: add the newer fields
 // Habit-lock fields (design/solo/habit-lock-spec.md, section 5), all optional so old saves keep working:
 // kind (do / by / no, from the name), startedAt (the add day; for old habits the first done day).
@@ -138,8 +138,18 @@ const doneN = () => S.habits.filter(h => !h.check && isDone(h)).length;
 // Done = proud. A phone with a desk Marco: always the gadget's face instead (Ori, 2026-12-23). Only the words stay kind.
 let missed = false;                                      // set at start when you were away 2+ days
 const wrap = at => (at < 240 ? (marcoClock() ? L.DAY_END : at + 1440) : at);          // a time after midnight belongs to the evening before (like mins())
+// Not yet (Ori, 2026-12-27): a habit whose time is still more than an hour away can't be done now, so it isn't "left" and Marco doesn't wait for it.
+// A `no` habit without a time can only be answered in the evening: from 18:00.
+// "By 8pm" on something to do (every time from a desk Marco) is a last moment, not a start: it can be done all day, so it is left.
+const anyTime = h => hkind(h) === 'do' && /^By \d/.test(h.cue ?? '');
+const notYet = (h, m = mins()) => { const at = atOf(h); return at != null ? !anyTime(h) && m < wrap(at) - 60 : hkind(h) === 'no' && m < 18 * 60; };
+// "3 left today", or "1 left · 2 tonight" (yellow = now, grey = later), or only "2 tonight".
+function leftText(m = mins()) {
+  const open = live().filter(h => !isDone(h)), later = open.filter(h => notYet(h, m)), now = open.length - later.length; if (!later.length) return `<b>${now} left today</b>`;
+  return `${now ? `<b>${now} left</b> · ` : ''}${later.length} ${later.every(h => atOf(h) == null || wrap(atOf(h)) >= 17 * 60) ? 'tonight' : 'later'}`;
+}
 function habitMood(h, m) {
-  const k = hkind(h), at = atOf(h), noon = m >= 12 * 60 ? 1 : 0;
+  const k = hkind(h), at = atOf(h), noon = m >= 12 * 60 && !notYet(h, m) ? 1 : 0;
   if (at == null) { const clock = m >= 21 * 60 ? 2 : noon; return k === 'do' ? clock : Math.min(clock, 1); }
   const a = wrap(at);
   if (k !== 'do') return m >= a ? 1 : m >= a - 30 ? 2 : noon;
@@ -186,7 +196,7 @@ function dayState(h, k) {
   if (D?.no?.[h.id]) return 'miss';
   if (k === h.startedAt) return null;
   if (unsure(h) || h.goal || !onDay({ ...h, paused: false }, new Date(k + 'T12:00').getDay())) return null;
-  return active(D) ? 'miss' : null;
+  return active(D) || seenDue(h, D) ? 'miss' : null;
 }
 // The misses before day k, newest first, over 14 days: n = misses in a row (days that don't count are skipped), last = the
 // newest miss, fresh = the newest planned day was a miss (so "Missed one" never talks about last week).
@@ -503,7 +513,7 @@ function snapshot() {
     day: k, tz: (linked() && S.link.tz) || Intl.DateTimeFormat().resolvedOptions().timeZone, spicy: spicy(), times: S.nudge,
     habits: S.habits.filter(h => !h.check && !h.paused).map(h => plan(h, k)),
     sleep: D.sleep != null, feel: D.day != null, seen: S.seen, v: VERSION,     // seen: the silent days (spec 2H, solo-nudges); v: the version this phone runs
-    act: active(D), mat: linked() ? S.link.at : undefined, uids: linked() ? S.link.uids : undefined,      // how new Marco's own state was when the phone last read it, and the habits he had
+    act: active(D) || (open => !!open.length && open.every(h => seenDue(h, D)))(live().filter(h => !h.check && !unsure(h) && !isDone(h))), mat: linked() ? S.link.at : undefined, uids: linked() ? S.link.uids : undefined,      // how new Marco's own state was when the phone last read it, and the habits he had
     todos: S.todos.filter(t => !t.done && ahead(t, new Date(Date.now() - 36e5))).sort(byTime).slice(0, 20).map(({ id, name, on, at }) => ({ id, name, on, at })),   // pings still to come (and the last hour's, if one is late)
   };
 }
@@ -595,9 +605,10 @@ const itemKey = q => (q ? `${q.type}:${q.h?.id ?? q.hs?.map(h => h.id).join(',')
 const itemUnseen = () => itemKey(queue()[0]) !== shownItem || Date.now() - itemAt < 450;
 function home() {
   const q = queue(), now = q[0], n = doneN(), tot = live().length, D = day(), ann = announcing();
+  if (!document.hidden) { const m = mins(), was = { op: D.op }; if (!(D.op >= m)) { D.op = m; if (S.habits.some(h => seenDue(h, D) && !seenDue(h, was))) setTimeout(save); } }      // home was open at this time (seenDue(), brain.js)
   if (!said && itemKey(now) !== shownItem) { shownItem = itemKey(now); itemAt = Date.now(); }
   if (!now && hadItem) barAt = Date.now(); hadItem = !!now;
-  const wait = waiting(), left = wait ? `<b>${wait}</b>` : S.tapped ? `<b>${tot - n} left today</b>` : '<b>Tap the circle when it’s done</b>';
+  const wait = waiting(), left = wait ? `<b>${wait}</b>` : S.tapped ? leftText() : '<b>Tap the circle when it’s done</b>';
   const tail = x => (S.tapped && checkPill() ? '' : x);                                 // the check-in pill needs the room: both don't fit a phone
   let title, sub, l2 = '', acts = ASKBAR, miss, d1, alt = [], rev = false, bd = '';   // bd: tap the line to change the bad-day step
   const yn = (a, b, x = '') => `<div class="pick3 yn" data-act="${a[0]}"${x} role="button">${a[1]}</div><div class="pick3 yn" data-act="${b[0]}"${x} role="button">${b[1]}</div>`;
@@ -672,13 +683,13 @@ function home() {
     // it." after the deadline (unknown is not failure, 2E). Else the all-quiet line. While any open habit is in a miss run
     // (3+ included: no new line, 2D), the kind voice: no roast.
     const open = live().filter(x => !x.check && !isDone(x)), m = mins(), c = cueNow();
-    const h = open.find(x => hkind(x) === 'do') || open.find(x => !generic(x) && (atOf(x) == null || m < wrap(atOf(x))));
+    const can = open.filter(x => !notYet(x, m)), h = can.find(x => hkind(x) === 'do') || can.find(x => !generic(x) && (atOf(x) == null || m < wrap(atOf(x))));
     if (roughBy() && bad(roughH())) { bd = roughH().id; sub = '<b>Small still counts today</b>'; }
     title = roughBy() ? esc(LOCK.rough(bad(roughH())))
-      : c ? esc(cueSay(c)) : h ? esc(say(h, spicy() && !open.some(x => misses(x).n), todayKey())) : open.length ? esc(LOCK.quiet) : 'Almost there';
+      : c ? esc(cueSay(c)) : open.length && !can.length ? (n ? 'Done for now' : 'Nothing due yet') : h ? esc(say(h, spicy() && !open.some(x => misses(x).n), todayKey())) : open.length ? esc(LOCK.quiet) : 'Almost there';
     sub = bd ? sub : left;
   }
-  const tiles = S.habits.filter(h => !h.check).map(h => {
+  const tiles = shownHabits().map(h => {
     const ok = isDone(h, D);                                 // same look for every tile, the Feel check-in too (Ori, 2026-12-17)
     const rest = !ok && !dueToday(h), wc = weekCount(h);
     // Never a 0 (spec 2C): the time ("At 8pm") or the schedule until the week's first rep, then the count. Locked in in 75% white.
@@ -687,7 +698,8 @@ function home() {
     const line = h.paused ? 'Paused' : h.lockedAt ? 'Locked in' : rest && !h.goal ? 'Rest day'
       : wc ? (h.goal ? `<em>${wc}</em>/${h.goal} this week` : `<em>${wc}</em> this week`)
       : (at != null && nameTime(h.name) === at ? '' : when) || tileSched(h), fr = F.tile(h);   // the time is in the name: say it once (Ori, 2026-12-21); fr: a friend does it too, his letter and the score
-    return `<div class="tile${ok ? ' ok' : ''}${rest ? ' rest' : ''}" data-act="habit" data-id="${h.id}" role="button">
+    const hit = ok && said && just === h.id;
+    return `<div class="tile${ok ? ' ok' : ''}${rest ? ' rest' : ''}${hit ? ' just' : ''}"${hit ? ` style="--ago:-${Date.now() - justAt}ms"` : ''} data-act="habit" data-id="${h.id}" role="button">
       <div class="ring" data-act="tick" data-id="${h.id}" role="button">${ok ? chk() : iconOf(h)}</div><b>${glue(esc(h.name))}</b><span>${fr?.line && !h.paused ? esc(fr.line) : line}</span>${fr ? `<em class="wth">${esc(fr.letter)}</em>` : ''}</div>`;
   }).join('');
   // Up to 3 to-dos between the habits and the buttons (Ori, 2026-12-17). 1-2 sit centred in the free space,
@@ -728,6 +740,7 @@ const closeSheet = () => {
 addEventListener('popstate', () => {
   if (shSkip) { shSkip--; return; }
   const o = document.getElementById('sheet'); if (o.hidden) return;
+  if (listUp()) half = document.getElementById('nm').value;
   if (shBack.length) o.querySelector('.sh').innerHTML = shBack.pop(); else { o.hidden = true; afterReply(); }
 });
 const picks = k => ASK[k].o.map(([e, w], i) =>
@@ -784,11 +797,12 @@ if (history.state && (history.state.pg || history.state.sheet || history.state.c
 const cantTx = h => { const w = cant(h); return w && !(day().done[h.id]) ? { rest: 'Rest day', paused: 'Paused', goal: `${weekCount(h)}/${h.goal} this week` }[w] || '' : ''; };
 const openCard = (h, pick, again, late, month) => page(cardHtml(h, S, dayNow(), { pick, late, month, can: k => !cant(h, k), no: cantTx(h) }), 'ov', !again);
 const afterSheet = go => { if (!document.getElementById('sheet').hidden) { addEventListener('popstate', () => setTimeout(go, 30), { once: true }); closeSheet(); } else go(); };
-// What's working: proven links from brain.js, worked out once per day (or when habits change).
+// What's working: proven links from brain.js, worked out again when a new day starts, or when a past day or a habit changes.
+// Of today only the sleep answer counts (it belongs to yesterday's habits). Working it out takes a moment, so a tick must not wait for it.
 let I = null, Ik = '';
 // A snag in the pattern brain never breaks a screen (spec 5d rule 4): an empty answer, brainErr = the day, the alert.
 function getI() {
-  const k = `${todayKey()}|${Object.keys(S.days).length}|${S.habits.map(h => h.id + h.name).join()}`;
+  const k = todayKey() + JSON.stringify([{ ...S.days, [todayKey()]: S.days[todayKey()]?.sleep ?? 0 }, S.habits.map(h => [h.id, h.name, h.kind, h.days, h.goal, h.paused, h.startedAt, h.check])]);
   if (k !== Ik) {
     Ik = k;
     try { I = insights(S); if (S.health?.brainErr) delete S.health.brainErr; }
@@ -810,10 +824,6 @@ function showWorks() {
   const go = () => openWorks({ I: getI(), icon: id => iconOf(S.habits.find(h => h.id === id) || { name: '?' }), onClose: () => render() });
   if (!document.getElementById('sheet').hidden) { addEventListener('popstate', () => setTimeout(go, 30), { once: true }); closeSheet(); } else go();
 }
-const nameSheet = (what) => {
-  sheet(`<h3>${what === 'todo' ? 'Add a to-do' : 'New habit'}</h3><form data-form="${what}"><input id="nm" maxlength="38" autocomplete="off" placeholder="${what === 'todo' ? 'Call the bank' : 'Read 10 pages'}">${what === 'todo' ? `<div class="acts"><div class="pri" data-act="save" data-k="todo" data-first="1" role="button">Do first</div><div class="lt wide" data-act="save" data-k="todo" role="button">Later</div></div>` : `<div class="pri" data-act="save" data-k="habit" role="button">Add</div>`}</form><div class="lnk" data-act="close" role="button">Cancel</div>`);
-  setTimeout(() => document.getElementById('nm')?.focus(), 60);
-};
 const fmt = m => { const h = Math.floor(m / 60), h12 = h % 12 || 12; return `${h12}${m % 60 ? ':' + pad(m % 60) : ''} ${h < 12 ? 'AM' : 'PM'}`; };
 const timeSel = (k, from, to) => {
   let o = '';
@@ -1038,45 +1048,96 @@ function askRestore(cancel = 'backup') {
   sheet(`<h3>Replace this phone’s data?</h3><div class="soft bk-note">${n} day${n === 1 ? '' : 's'} of history, ${m} habit${m === 1 ? '' : 's'}. What’s on this phone now is replaced.${F.on() && S.fr?.key ? ' Your friends here go too.' : ''}</div>
     <div class="acts"><div class="pri" data-act="bkyes" role="button">Replace</div></div><div class="lnk" data-act="${cancel}" role="button">Cancel</div>`);
 }
-const UP = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#C3B1FF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>`;
-function todoList() {                                     // today's in their order, then the ones waiting for their day
-  const now = todosNow(), next = S.todos.filter(x => !x.done && !now.includes(x)).sort(byTime);
-  sheet(`<h3>To-dos</h3><div class="tl">${[...now, ...next].map((x, i) => `<div class="todo" data-act="todo" data-id="${x.id}" role="button"><div class="bx"></div><b>${esc(x.name)}</b>${ahead(x) ? `<span class="tm">${whenTx(x)}</span>` : ''}${next.includes(x) ? '' : i ? `<a class="up" data-act="up" data-id="${x.id}" role="button" aria-label="Do first">${UP}</a>` : '<span class="soft first">first</span>'}</div>`).join('')}</div><div class="hint soft">Hold to move · swipe left to delete</div><div class="lnk" data-act="close" role="button">Close</div>`);
+// The to-do list: one sheet, he adds, ticks, moves and deletes without leaving it. Only the rows scroll; the head and the add line stay.
+// Today's come in his order, then the ones waiting for their day. What he ticks here stays, crossed out, until the list closes: a
+// second tap takes it back. New ones go to the end, as on paper. Hold = move (swipe left = delete); a screen reader and a keyboard
+// get the same from the hidden buttons, Alt + up / down and Delete.
+let ticked = new Set(), half = '';                         // half = typed, then Back: it stands there the next time
+const CLOSE = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+const listUp = () => (document.getElementById('sheet').hidden ? null : document.querySelector('#sheet .tl'));
+function todoRows() {
+  todosNow(); const k = calDay(), show = S.todos.filter(x => !x.done || ticked.has(x.id)), now = show.filter(x => !(x.on > k)), wait = show.filter(x => x.on > k).sort(byTime);
+  if (!show.length) return '<p class="tl0">Nothing to do. Enjoy it.</p>';
+  const hid = (a, x, w) => `<i class="vh" data-act="${a}" data-id="${x.id}" role="button" aria-label="${w} ${esc(x.name)}"></i>`;
+  return [...now, ...wait].map((x, i) => { const w = i >= now.length, tm = ahead(x) ? whenTx(x) : '';
+    return `<div class="todo${x.done ? ' ok' : ''}${w ? ' wait' : ''}" data-act="todo" data-id="${x.id}" role="listitem"><div class="bx" role="checkbox" tabindex="0" aria-checked="${!!x.done}" aria-label="${esc(x.name)}${tm && ', ' + tm}">${x.done ? chk() : ''}</div><b aria-hidden="true">${esc(x.name)}</b>${tm && `<span class="tm" aria-hidden="true">${tm}</span>`}${!w && i ? hid('tup', x, 'Move up') : ''}${!w && i < now.length - 1 ? hid('tdown', x, 'Move down') : ''}${hid('tdel', x, 'Delete')}</div>`; }).join('');
 }
+function todoList(add) {                                  // add = he came to write one: the keyboard is up at once
+  const v = listUp() ? document.getElementById('nm').value : half; if (!listUp()) ticked = new Set(); half = '';
+  sheet(`<h3>To-dos</h3><a class="shx" data-act="close" role="button" aria-label="Close">${CLOSE}</a><div class="tl" role="list">${todoRows()}</div><div class="hint soft">Hold to move · swipe left to delete</div><i class="vh" role="status"></i>
+    <form class="tds" data-form="todo"><input id="nm" value="${esc(v)}" maxlength="80" autocomplete="off" enterkeyhint="go" placeholder="Add a to-do" aria-label="Add a to-do"><div class="tds-go" data-act="save" data-first="1" role="button" aria-label="Add">${PLUS}</div></form>`); edges();
+  if (add) { document.getElementById('nm').focus({ preventScroll: true }); seeTodo(); }          // inside the tap itself: an iPhone only opens the keyboard then
+}
+// The rows again, in place: the field keeps its text and the keyboard, the list its scroll, a keyboard user his row.
+function drawTodos(say) {
+  const l = listUp(); if (!l) return; if (drag || swiping) { undrawn = true; return; } undrawn = false;
+  const top = l.scrollTop, all = () => [...l.querySelectorAll('.todo')], a = l.contains(document.activeElement) && document.activeElement.closest('.todo'), i = all().indexOf(a);
+  l.innerHTML = todoRows(); l.scrollTop = top; edges();
+  if (a) { const r = all(), x = r.find(y => y.dataset.id === a.dataset.id) ?? r[Math.min(i, r.length - 1)]; (x?.querySelector('.bx') ?? document.getElementById('nm')).focus({ preventScroll: true }); seeTodo(x); }
+  if (say) document.querySelector('#sheet [role=status]').textContent = say;
+}
+// Scrolls the list just far enough to show a row; without one, the last of today's (where a new one lands).
+function seeTodo(r = [...(listUp()?.querySelectorAll('.todo:not(.wait)') ?? [])].at(-1)) {
+  const l = listUp(); if (l && r) l.scrollTop = Math.max(r.offsetTop + r.offsetHeight + 22 - l.clientHeight, Math.min(l.scrollTop, r.offsetTop - 22)); edges();
+}
+// Where the list goes on, it fades out at that edge.
+function edges() { const l = listUp(); if (l) { l.classList.toggle('up', l.scrollTop > 4); l.classList.toggle('dn', l.scrollHeight - l.clientHeight - l.scrollTop > 4); } }
+document.addEventListener('scroll', e => { if (e.target.matches?.('.tl')) edges(); }, { capture: true, passive: true });
+// What stands in the add line becomes a to-do: + and Enter, and also when he closes the list with it (the X, a tap beside it).
+function addTodo() { const n = listUp() && document.getElementById('nm'), v = n && n.value.trim(); if (!v) return; S.todos.push({ id: uid(), name: v, done: false }); n.value = ''; save(); render(); return n; }
+// Only these rows change places; every other to-do keeps its own.
+function reorder(ids) {
+  const order = ids.map(id => S.todos.find(x => x.id === id)).filter(Boolean), set = new Set(order); let k = 0;
+  S.todos = S.todos.map(x => (set.has(x) ? order[k++] : x)); save(); render();
+}
+function moveTodo(id, d) {                                // one step, without a finger
+  const ids = [...(listUp()?.querySelectorAll('.todo:not(.wait)') ?? [])].map(r => r.dataset.id), i = ids.indexOf(id), j = i + d; if (i < 0 || !(j in ids)) return;
+  [ids[i], ids[j]] = [ids[j], ids[i]]; reorder(ids); drawTodos(`Moved to ${j + 1} of ${ids.length}`);
+}
+function killTodo(id) { S.todos = S.todos.filter(x => x.id !== id); toast(spicy() ? 'Deleted. Never happened.' : 'Deleted'); save(); render(); drawTodos('Deleted'); }
+document.addEventListener('keydown', e => {
+  const r = e.target.closest?.('.tl .todo'); if (!r) return; const id = r.dataset.id;
+  if (e.key === ' ' || e.key === 'Enter') { if (!e.repeat) act('todo', r); } else if (e.altKey && /^Arrow(Up|Down)$/.test(e.key)) moveTodo(id, e.key === 'ArrowUp' ? -1 : 1); else if (e.key === 'Delete') killTodo(id); else return;
+  e.preventDefault();
+});
+document.addEventListener('mousedown', e => { if (e.target.closest('.tl,.tds-go')) e.preventDefault(); });      // a tap on a row or on + leaves the keyboard as it is
 const logSheet = () => sheet(`<h3>Log</h3><div class="logs">
   <div data-act="addtodo" role="button"><span>✓</span>To-do</div>${S.habits.length < 6 ? '<div data-act="addhabit" role="button"><span>＋</span>New habit</div>' : ''}
 </div>
   <div class="lnk" data-act="close" role="button">Close</div>`);
 
 // ---------- press and hold a to-do, then drag it to a new place ----------
-let drag = null, held = 0;
+let drag = null, held = 0, swiping = false, undrawn = false;      // undrawn = the rows changed while a finger held one of them
 // Swipe a to-do left (from the right) to delete it. Works on the home row and in the list.
 document.addEventListener('pointerdown', e => {
   const row = e.target.closest('.todo');
-  if (!row || e.target.closest('.up, .more')) return;
-  const x0 = e.clientX, y0 = e.clientY, inList = !!row.closest('.tl, .tz');
+  if (!row || drag || !e.isPrimary || e.target.closest('.more')) return;
+  const x0 = e.clientX, y0 = e.clientY, inList = !!row.closest('.tl, .tz') && !row.matches('.wait');      // one that waits for its day stands by its date
   let swipe = false, dx = 0;
   const timer = inList ? setTimeout(() => {
-    const list = row.parentElement, rows = [...list.children].filter(c => c.classList.contains('todo')), r = row.getBoundingClientRect();
-    drag = { row, list, y0, h: r.height + 10, from: rows.indexOf(row), to: rows.indexOf(row), n: rows.length };
-    row.classList.add('lift'); list.classList.add('dragging'); buzz();
+    const list = row.parentElement, rows = [...list.children].filter(c => c.matches('.todo:not(.wait)')), from = rows.indexOf(row), at = rows.map(r => ({ top: r.offsetTop, h: r.offsetHeight }));
+    if (from < 0) return off();                          // redrawn under the finger
+    drag = { row, list, rows, at, from, to: from, y0, y: y0, s0: list.scrollTop, z: row.getBoundingClientRect().height / row.offsetHeight || 1, box: list.getBoundingClientRect() };
+    row.classList.add('lift'); list.classList.add('dragging'); buzz(); if (list.matches('.tl')) requestAnimationFrame(creep);
   }, 350) : 0;
   const move = ev => {
     if (drag) return;
     dx = ev.clientX - x0; const dy = ev.clientY - y0;
-    if (!swipe && Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy)) { swipe = true; clearTimeout(timer); row.classList.add('swiping'); }
+    if (!swipe && Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy)) { swipe = swiping = true; clearTimeout(timer); row.classList.add('swiping'); }
     else if (!swipe && Math.abs(dy) > 8) { clearTimeout(timer); off(); }
     if (swipe) { row.style.transform = `translateX(${Math.min(0, dx)}px)`; row.classList.toggle('kill', dx < -100); }
   };
-  const up = () => {
+  const up = ev => {
     clearTimeout(timer); off();
-    if (drag) return drop();
+    const gone = ev.type === 'pointercancel';               // the phone took the finger away (a scroll, a call): nothing moves, nothing is deleted
+    if (drag) { if (gone) drag.to = drag.from; return drop(); }
     if (!swipe) return;
+    swiping = false;
     held = Date.now(); row.classList.remove('swiping');
-    if (dx < -100) {
+    if (dx < -100 && !gone) {
       const id = row.dataset.id; row.style.transform = 'translateX(-110%)'; row.style.opacity = '0'; navigator.vibrate?.(15);
-      setTimeout(() => { S.todos = S.todos.filter(x => x.id !== id); toast(spicy() ? 'Deleted. Never happened.' : 'Deleted'); save(); render(); if (inList && !document.getElementById('sheet').hidden) { S.todos.some(x => !x.done) ? todoList() : closeSheet(); } }, 180);
-    } else { row.style.transform = ''; row.classList.remove('kill'); }
+      setTimeout(() => killTodo(id), 180);
+    } else { row.style.transform = ''; row.classList.remove('kill'); if (undrawn) drawTodos(); }
   };
   const off = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', up); };
   addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', up);
@@ -1084,32 +1145,35 @@ document.addEventListener('pointerdown', e => {
 document.addEventListener('pointermove', e => {
   if (!drag) return;
   e.preventDefault();
-  const dy = e.clientY - drag.y0, to = Math.max(0, Math.min(drag.n - 1, drag.from + Math.round(dy / drag.h)));
-  drag.row.style.transform = `translateY(${dy}px) scale(1.03)`;
-  if (to !== drag.to) {
-    drag.to = to;
-    [...drag.list.children].filter(c => c.classList.contains('todo')).forEach((el, i) => {
-      if (el === drag.row) return;
-      const shift = drag.from < to ? (i > drag.from && i <= to ? -1 : 0) : (i >= to && i < drag.from ? 1 : 0);
-      el.style.transform = shift ? `translateY(${shift * drag.h}px)` : '';
-    });
-    navigator.vibrate?.(8);
-  }
+  drag.y = e.clientY; follow();
 }, { passive: false });
-function drop() {
-  const { from, to } = drag, drag0 = drag; drag = null; held = Date.now();
-  // Reorder only the rows that were on screen; every other to-do keeps its place.
-  const ids = [...drag0.list.children].filter(c => c.classList.contains('todo')).map(r => r.dataset.id), moved = ids.splice(from, 1)[0];
-  ids.splice(to, 0, moved);
-  const order = ids.map(id => S.todos.find(x => x.id === id)), set = new Set(ids);
-  let k = 0;
-  S.todos = S.todos.map(x => (set.has(x.id) ? order[k++] : x));
-  save(); render();
-  if (!document.getElementById('sheet').hidden) todoList();
+// The row stays under the finger, inside the list (also while that scrolls); the others make room as it passes their middle. Rows may be one line or two.
+function follow() {
+  const { row, list, rows, at, from } = drag, me = at[from], last = at.at(-1), gap = at[1] ? at[1].top - at[0].top - at[0].h : 0;
+  const d = Math.max(at[0].top - me.top, Math.min(last.top + last.h - me.top - me.h, (drag.y - drag.y0) / drag.z + list.scrollTop - drag.s0)), top = me.top + d, mid = i => at[i].top + at[i].h / 2;
+  row.style.transform = `translateY(${d}px) scale(${list.matches('.tl') ? 1 : 1.03})`;
+  let to = from; while (to > 0 && top < mid(to - 1)) to--; while (to < at.length - 1 && top + me.h > mid(to + 1)) to++;
+  if (to === drag.to) return; drag.to = to;
+  rows.forEach((el, i) => { if (el !== row) { const s = from < to ? (i > from && i <= to ? -1 : 0) : (i >= to && i < from ? 1 : 0); el.style.transform = s ? `translateY(${s * (me.h + gap)}px)` : ''; } });
+  navigator.vibrate?.(8);
 }
-document.addEventListener('touchmove', e => { if (drag || hdrag) e.preventDefault(); }, { passive: false });
+function creep() {                                        // held near the top or the bottom of a long list: it scrolls along, faster at the edge
+  if (!drag) return; const { list, y, box: b } = drag, E = 56, v = y < b.top + E ? -Math.min(1, (b.top + E - y) / E) : y > b.bottom - E ? Math.min(1, (y - b.bottom + E) / E) : 0;
+  if (v) { const s = list.scrollTop; list.scrollTop += v * 10; if (list.scrollTop !== s) follow(); }
+  requestAnimationFrame(creep);
+}
+function drop() {
+  const { rows, from, to } = drag; drag = null; held = Date.now();
+  const ids = rows.map(r => r.dataset.id); ids.splice(to, 0, ids.splice(from, 1)[0]);
+  reorder(ids); drawTodos(from !== to && `Moved to ${to + 1} of ${ids.length}`);
+}
+document.addEventListener('touchmove', e => { if (drag || hdrag || swiping) e.preventDefault(); }, { passive: false });
 
 // ---------- press and hold a habit tile, then drag it to a new place in the grid (Ori, 2026-12-17) ----------
+// On its rest day a habit stands last (Ori, 2026-12-27), ticked or not, so nothing jumps under his finger. Only on home: the order he made
+// is never touched, and tomorrow it is back in its place.
+const resting = h => !h.goal && !h.paused && !dueToday(h);
+const shownHabits = () => { const all = S.habits.filter(h => !h.check); return [...all.filter(h => !resting(h)), ...all.filter(resting)]; };
 let hdrag = null;
 document.addEventListener('pointerdown', e => {
   const tile = e.target.closest('.hab .tile'); if (!tile || layers.length) return;
@@ -1142,16 +1206,20 @@ function hdrop() {
   const { from, to, tiles } = hdrag; hdrag = null; held = Date.now();
   const ids = tiles.map(t => t.dataset.id), moved = ids.splice(from, 1)[0]; ids.splice(to, 0, moved);
   const by = Object.fromEntries(S.habits.map(h => [h.id, h]));
-  if (from !== to && ids.every(id => by[id])) { S.habits = [...S.habits.filter(h => h.check), ...ids.map(id => by[id])]; save(); }
+  if (from !== to && ids.every(id => by[id])) {      // the places of those that rest today stay theirs: each kind only changes places among itself
+    const now = ids.map(id => by[id]), up = now.filter(h => !resting(h)), off = now.filter(resting);
+    S.habits = [...S.habits.filter(h => h.check), ...S.habits.filter(h => !h.check).map(h => (ids.includes(h.id) ? (resting(h) ? off : up).shift() : h))]; save();      // one that came from Marco meanwhile keeps its place
+  }
   render();
 }
 
 // ---------- actions ----------
 let toastT, note = '';
+let just = '', justAt = 0;                               // the habit he ticked a moment ago: its tile is green while Marco answers
 let said = null, saidKind = false;                      // Marco's reaction: shown in his big line for a moment
 // calm = a miss / slip / noted reaction: white, not mint (mint is for done only).
-function toast(t, calm = false) {
-  said = t; saidKind = calm;
+function toast(t, calm = false, id = '') {
+  said = t; saidKind = calm; just = id; justAt = Date.now();
   clearTimeout(toastT); toastT = setTimeout(() => { said = null; if (document.getElementById('sheet').hidden) render(); }, 2600);
 }
 const buzz = () => navigator.vibrate?.(18);
@@ -1166,9 +1234,9 @@ function doneHabit(h, late = false) {
   if (late) (D.late ??= {})[h.id] = 1;                   // still a done: counts for Total and this week, not for the review rate
   const all = doneN() >= live().length;
   fx = { seg: before, close: all, big: !!come }; buzz();
-  if (come) { h.comeFor = come; joy(); return void toast(LOCK.comeback); }   // the happy face under the big burst (never a sceptic's frown)
+  if (come) { h.comeFor = come; joy(); return void toast(LOCK.comeback, false, h.id); }   // the happy face under the big burst (never a sceptic's frown)
   const sw = late ? null : swapLine(h, doneCount(h) - 1);
-  toast(late ? LOCK.late(atShort(atOf(h))) : sw || line(all ? 'all' : 'done', spicy()));
+  toast(late ? LOCK.late(atShort(atOf(h))) : sw || line(all ? 'all' : 'done', spicy()), false, h.id);
 }
 function answer(k, v) {
   const D = day(rk(k)), before = doneN();
@@ -1600,7 +1668,7 @@ function act(a, el) {
       break;
     case 'cdone': if (h && !D.done[h.id] && !cant(h)) { if (lateNow(h)) { openCard(h, null, true, true); return; } doneHabit(h); S.tapped = true; save(); closePage(); } return;
     case 'cby': case 'clate': if (h && !D.done[h.id]) { doneHabit(h, a === 'clate'); S.tapped = true; save(); closePage(); } return;
-    case 'cyday': if (h) openCard(h, el.classList.contains('sel') ? null : el.dataset.k, true, false, el.dataset.k.slice(0, 7)); return;   // select / unselect a past day, also "Forgot Thu?" and Cancel
+    case 'cyday': if (h) openCard(h, el.classList.contains('sel') ? null : el.dataset.k, true, false, el.dataset.k.slice(0, 7)); return;   // select / unselect a past day, also Cancel
     case 'cymon': if (h) openCard(h, null, true, false, el.dataset.m); return;     // another month; none = this one
     case 'cydone': if (h && !cant(h, el.dataset.k)) { markDone(el.dataset.k, h, true); save(); toast(spicy() ? 'Logged. I believe you.' : 'Logged'); openCard(h, null, true, false, el.dataset.k.slice(0, 7)); } return;
     case 'cyundo': if (h) { unDone(day(el.dataset.k), h.id); save(); toast('Undone'); openCard(h, null, true, false, el.dataset.k.slice(0, 7)); } return;
@@ -1679,23 +1747,21 @@ function act(a, el) {
       boopT = setTimeout(() => { boopM = null; w.classList.remove('boop'); if (box.isConnected) draw(false); }, 1100);
       return;
     }
-    case 'todo': if (!t) return; t.done = true; toast(line('todo', spicy())); closeSheet(); break;
+    case 'todo':
+      if (!t) return drawTodos();
+      if (el.closest('.tl')) { t.done = !t.done; if (t.done) { ticked.add(t.id); buzz(); toast(line('todo', spicy())); } else said = null; save(); render(); return drawTodos(); }      // taken back: so is the praise
+      t.done = true; toast(line('todo', spicy())); closeSheet(); break;
     case 'all': todoList(); return;
-    case 'up': {
-      if (!t) return;
-      S.todos = [t, ...S.todos.filter(x => x !== t)]; D.skip = D.skip.filter(i => i !== t.id);
-      save(); render(); todoList(); return;
-    }
+    case 'tup': moveTodo(id, -1); return;
+    case 'tdown': moveTodo(id, 1); return;
+    case 'tdel': killTodo(id); return;
     case 'log': logSheet(); return;
     case 'ask': askSheet(el.dataset.k); return;
-    case 'addtodo': nameSheet('todo'); return;
+    case 'addtodo': todoList(true); return;
     case 'addhabit': afterSheet(() => page(formHtml(null, { chat: shapeUp() }))); return;
-    case 'save': {
-      const v = document.getElementById('nm')?.value.trim(); if (!v) return;
-      if (el.dataset.k === 'todo') { const x = { id: uid(), name: v, done: false }; el.dataset.first ? S.todos.unshift(x) : S.todos.push(x); }
-      else if (S.habits.length < 6) S.habits.push(newHabit(v));
-      closeSheet();
-      break;
+    case 'save': {                                        // the add line of the list: the next one can be typed at once
+      const n = addTodo(); if (!n) return; drawTodos('Added'); seeTodo(); n.focus({ preventScroll: true });
+      return;
     }
     case 'menu': settings(); return;
     case 'chat': if (Date.now() - barAt < 450) return; talk(); return;
@@ -1706,7 +1772,7 @@ function act(a, el) {
     case 'rm':
       if (h) S.gone = [...(S.gone || []).filter(g => g.id !== h.id), { ...h }].slice(-30);   // keep the name so history still reads right
       S.habits = S.habits.filter(x => x.id !== id); save(); settings(); render(); return;
-    case 'close': closeSheet(); return;
+    case 'close': addTodo(); closeSheet(); return;
     case 'backup': backupSheet(); return;
     case 'bkold': if (S.bks?.length === 1 && !kept().length) restore(S.bks[0]); else accUp().then(m => m.old()).catch(() => backupSheet('No connection. Try again.')); return;
     case 'install': afterSheet(showInstall); return;
@@ -1920,11 +1986,16 @@ document.addEventListener('change', e => {
 });
 document.addEventListener('click', e => { if (e.target.id === 'wtime') try { e.target.showPicker(); } catch {} }, true);
 addEventListener('online', formSync); addEventListener('offline', formSync);
-document.getElementById('sheet').addEventListener('click', e => { if (e.target.id === 'sheet') closeSheet(); });
+document.getElementById('sheet').addEventListener('click', e => { if (e.target.id === 'sheet') { addTodo(); closeSheet(); } });
 // Small phones: home and the cards shrink evenly (solo.css --z) instead of squeezing (Ori, 2026-12-17). Designed for 360 x 660 and up.
-function scaleApp() { const z = Math.min(1, innerHeight / 660, innerWidth / 360); document.documentElement.style.setProperty('--z', z < .99 ? z.toFixed(3) : 1); }
+let wideAt = 0, tall = 0;                                 // tall = the height without a keyboard
+function scaleApp() { if (listUp() && innerWidth === wideAt) return; wideAt = innerWidth; tall = innerHeight;      // the to-do list is open and only the height changed: that's the keyboard, nothing gets smaller
+  const z = Math.min(1, innerHeight / 660, innerWidth / 360); document.documentElement.style.setProperty('--z', z < .99 ? z.toFixed(3) : 1); }
 scaleApp();
-addEventListener('resize', () => { scaleApp(); render(); layers.forEach(fitPage); });
+addEventListener('resize', () => { scaleApp(); render(); layers.forEach(fitPage); typingTodo(); });
+// The keyboard lies over the page on most phones: --kb = how much of it, for the sheets that stand on it (friends.js does the same once Friends is on).
+const typingTodo = () => { if (listUp() && document.activeElement?.id === 'nm') seeTodo(); };
+{ const vv = window.visualViewport, lift = () => { document.documentElement.style.setProperty('--kb', Math.max(0, Math.round(innerHeight - vv.height - vv.offsetTop)) + 'px'); document.getElementById('sheet').classList.toggle('kb', tall - vv.height > 120); typingTodo(); edges(); }; if (vv) for (const it of ['resize', 'scroll']) vv.addEventListener(it, lift); }
 const refit = () => { fit(); fitVis(); fitTiles(); fitPage(); };
 document.fonts?.ready.then(refit); document.fonts?.addEventListener?.('loadingdone', refit);   // names measured again once the real font is in, so none is cut
 // Updates (Ori, 2026-12-21): Android resumes the app without reloading it, so a new version never showed. On each return
@@ -1934,12 +2005,12 @@ const hadSW = !!navigator.serviceWorker?.controller;
 navigator.serviceWorker?.addEventListener('controllerchange', () => { if (hadSW) stale = true; });
 const askUpdate = () => navigator.serviceWorker?.getRegistration?.().then(r => r?.update()).catch(() => {});
 // Another open copy saved: show its data here too.
-addEventListener('storage', e => { if (e.key === KEY && reread()) { Ik = ''; zone(); if (!layers.length && document.getElementById('sheet').hidden) render(); } });
+addEventListener('storage', e => { if (e.key === KEY && reread()) { Ik = ''; zone(); if (!layers.length && document.getElementById('sheet').hidden) render(); else drawTodos(); } });
 // Linked: hear from Marco first (2.5 s at most), so days he was ticked on the desk never look like days away.
 const heard = async () => { if (M ? linked() : hasMarco()) await Promise.race([M ? M.pull() : upAgain(), new Promise(r => setTimeout(r, 2500))]); };
 document.addEventListener('visibilitychange', async () => { if (!document.hidden && reread()) { Ik = ''; zone(); } if (!document.hidden && stale && !layers.length && document.getElementById('sheet').hidden) return location.reload();
   if (!document.hidden) askUpdate();
-  if (!document.hidden) { await inbox(); await pipes(); await heard(); SES = uid(); opened(); save(); render(); F.pull(); setTimeout(checkNew, 400); accStart(); } });
+  if (!document.hidden) { await inbox(); await pipes(); await heard(); SES = uid(); opened(); save(); render(); drawTodos(); F.pull(); setTimeout(checkNew, 400); accStart(); } });
 // A new day while open: the review runs for it (slip, the week's item, an early Fix).
 let revDay = todayKey();
 setInterval(() => { if (document.hidden) return; upAgain(); if (todayKey() !== revDay) { revDay = todayKey(); opened(); save(); } if (document.getElementById('sheet').hidden) render(); }, 60_000);   // new day, evening check-in
@@ -1973,7 +2044,7 @@ const PAIR = () => LINK && /pair=(\d{6})/.exec(location.hash + location.search)?
   if (gap >= 2 && gap < 4) { missed = true; render(); toast(line('back', spicy())); }   // 4+: "You're back" says it
   setTimeout(checkNew, 400);
   const want = new URLSearchParams(location.search).get('do');
-  if (want === 'todo') nameSheet('todo'); else if (want === 'day' || want === 'sleep') askSheet(want);
+  if (want === 'todo') todoList(true); else if (want === 'day' || want === 'sleep') askSheet(want);
   else if (!invite && !F.start(from) && !code && !hasMarco() && isNew() && clear()) { if (P.askFirst()) showInstall(); else showHello(); }      // someone new
   if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
   if (S.nudge.on) N.shareConfig(S.secret);

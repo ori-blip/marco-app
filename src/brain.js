@@ -335,6 +335,9 @@ export function insights(S, now = new Date()) {
 const addDays = (k, n) => { const d = new Date(k + 'T12:00'); d.setDate(d.getDate() + n); return dk(d); };
 export const daysFrom = (a, b) => (a ? Math.round((new Date(b + 'T12:00') - new Date(a + 'T12:00')) / 864e5) : Infinity);
 export const active = D => !!D && (Object.keys(D.done || {}).some(id => D.done[id] && !D.bf?.[id]) || D.sleep != null || D.day != null);
+// Home was open once the habit's time had come (18:00 when it has none) and it was not ticked: for a `do` habit that day counts,
+// so somebody with one habit has misses too. An earlier look at the app says nothing. D.op = the latest minute home was shown.
+export const seenDue = (h, D) => { const at = atOf(h); return D?.op != null && !unsure(h) && D.op >= (at == null ? 1080 : at < 240 ? at + 1440 : at); };
 export const planFrom = h => h.planAt || h.startedAt || '';
 const weekOf = k => { const d = new Date(k + 'T12:00'); d.setDate(d.getDate() - (d.getDay() + 6) % 7); return dk(d); };
 export const mondayOf = weekOf;
@@ -347,7 +350,7 @@ export function dayOf(S, h, k, from = planFrom(h)) {
   if (D?.done?.[h.id]) return D.late?.[h.id] ? 'late' : 'on';
   if (D?.no?.[h.id]) return 'miss';
   if (unsure(h) || k === h.startedAt) return null;
-  return active(D) ? 'miss' : null;
+  return active(D) || seenDue(h, D) ? 'miss' : null;
 }
 // The counted days over the n days before today: { on, late, n (counted), run (misses in a row, newest first) }.
 // Flexible habits (N a week): done days / (goal x active weeks), whole Mon-Sun weeks only: the n/7 weeks that end before
@@ -378,9 +381,12 @@ export function counted(S, h, today, n = 14, from = planFrom(h)) {
   return { on, late, n: cnt, run };
 }
 export const rate = c => (c.n ? c.on / c.n : 0);
-// Enough data to judge a plan: 10+ counted days; a flexible habit: every whole week of the window counted (2 for the
+// How far back a plan is judged: 14 days, or 28 for a habit on only 1 or 2 days a week.
+const perWeek = h => (h.days > 0 && h.days < 127 ? [0, 1, 2, 3, 4, 5, 6].filter(d => h.days >> d & 1).length : 7);
+export const spanOf = h => (!h.goal && perWeek(h) <= 2 ? 28 : 14);
+// Enough data to judge a plan: 10+ counted days, or 70% of its planned days when it has fewer (4 at least); a flexible habit: every whole week of the window counted (2 for the
 // 14-day review, 4 for the 28-day lock rule). early = the early Fix (spec 6.1): 4+ counted days, or 1 whole week.
-export const judged = (h, c, n = 14, early = false) => (h.goal ? c.wk >= (early ? 1 : Math.ceil(n / 7)) : c.n >= (early ? 4 : 10));
+export const judged = (h, c, n = 14, early = false) => (h.goal ? c.wk >= (early ? 1 : Math.ceil(n / 7)) : c.n >= (early ? 4 : Math.max(4, Math.min(10, Math.ceil(perWeek(h) * n / 7 * .7)))));
 // The Fix ladder (spec 6): the first rung at or after h.step that applies. 0 Set up, 1 Shrink, 2 Move, 3 Backup, 4 Pause.
 // Returns { step, setup | at, from } or null (step 5: nothing left, Marco stays quiet on it).
 export function rungOf(S, h, today) {
@@ -420,8 +426,8 @@ export function lockOk(S, h, today) {
 export function monday(S, now = new Date(), I = null) {
   const today = todayKey(now);
   // A habit with no plan start (an old save, never ticked) is never judged on an endless age (app.js gives it a fresh plan).
-  const hs = S.habits.filter(h => !h.check && !h.paused && planFrom(h)).map(h => ({ h, c: counted(S, h, today), age: daysFrom(h.startedAt, today) }))
-    .map(x => ({ ...x, r: rate(x.c), ok: judged(x.h, x.c) }));
+  const hs = S.habits.filter(h => !h.check && !h.paused && planFrom(h)).map(h => ({ h, c: counted(S, h, today, spanOf(h)), age: daysFrom(h.startedAt, today) }))
+    .map(x => ({ ...x, r: rate(x.c), ok: judged(x.h, x.c, spanOf(x.h)) }));
   const fix = hs.filter(x => x.ok && !x.h.lockedAt && x.r < 0.5 && daysFrom(planFrom(x.h), today) >= 14 && rungOf(S, x.h, today)).sort((a, b) => a.r - b.r)[0];
   if (fix) return { kind: 'fix', id: fix.h.id };
   const ins = (I || insights(S, now)).habits;
@@ -460,7 +466,7 @@ export function slips(S, today) {
 // "You're back" (spec 2H): after 3+ silent days (no open, no push answer). Habits with too few counted days in the last
 // 14 get a fresh plan (planAt = today). Returns the habits it reset.
 export function back(S, today) {
-  const out = S.habits.filter(h => { if (h.check) return false; return !judged(h, counted(S, h, today)); });
+  const out = S.habits.filter(h => { if (h.check) return false; const n = spanOf(h); return !judged(h, counted(S, h, today, n), n); });
   for (const h of out) h.planAt = today;
   return out;
 }
@@ -538,6 +544,7 @@ export function tidy(x) {
     D.done = D.done && typeof D.done === 'object' ? D.done : {}; D.skip = Array.isArray(D.skip) ? D.skip : [];
     for (const f of ['sleep', 'day']) if (D[f] != null) { if (ok(D[f], 1, 3)) D[f] = +D[f]; else delete D[f]; }
     if (D.gut != null) { if (ok(D.gut, 0, 1)) D.gut = +D.gut; else delete D.gut; }
+    if (D.op != null && !(Number.isInteger(D.op) && D.op >= 0 && D.op < 1680)) delete D.op;
     if (D.food != null && !Array.isArray(D.food)) delete D.food;
     for (const f of ['t', 'late', 'no', 'bf', 'po', 'gm']) if (D[f] != null && (typeof D[f] !== 'object' || Array.isArray(D[f]))) delete D[f];   // tap minute, late done, explicit No, logged later
     days[k] = D;

@@ -28,7 +28,7 @@ const L = {
   undo: { spicy: ['Undone. I saw nothing.'], nice: ['Undone'] },
   back: { spicy: ['Ah. The legend returns.', 'YOU’RE BACK. I didn’t cry.'], nice: ['Welcome back!', 'Missed you. Let’s go.'] },
   sleep: [  // answers 1 rough, 2 okay, 3 great
-    { spicy: ['Rough night. Easy mode.'], nice: ['Rough night. Go easy.'] },
+    { spicy: ['Rough night. Got it.'], nice: ['Rough night. Got it.'] },
     { spicy: ['Okay night. We’ll take it.'], nice: ['Okay night. We’ll take it.'] },
     { spicy: ['Great sleep? Show-off.'], nice: ['Great sleep! Love that.'] },
   ],

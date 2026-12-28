@@ -37,17 +37,18 @@ export function stake(prize) {
 // two days without news he sleeps. null = nobody sits there yet.
 // ends = what "Stop" does now: behind, the week is the friend's (lose = its number), so what stands between them moves by one.
 // pal = his name inside a sentence. o.invites = new invitations work. r.held = there it's Monday already, r.waits = I stopped and last week isn't called yet, r.up = and I'm ahead in it.
-// start, on = the first Monday, and how it is called; far = more than a week before it: no warm-up yet, nothing to tick, clap or poke for.
+// start = the first Monday, on = how the day it starts is called; far = before the warm-up: nothing to tick, clap or poke for yet. The warm-up is the week before
+// that Monday, or it begins on the day they picked (r.day, unless that is the Monday itself). run = that day is here: from then on it says how long the warm-up goes on.
 export function pair(r, day, o = {}) {
   const goal = r.habit.goal, A = r.people.find(p => p.me), B = r.people.find(p => !p.me) ?? null, name = B?.name || 'Your friend', pal = B?.name || 'your friend', wait = r.state === 'on' && !r.closing?.people.some(p => p.out) ? r.closing : null;      // a week that doesn't count needs no answer: Monday goes on with the new one
-  const kind = r.state === 'open' ? 'open' : r.state !== 'on' ? 'off' : wait ? 'wait' : r.week ? 'on' : 'warm', from = wait ? wait.from : kind === 'warm' ? addDays(r.start, -7) : r.start, k = gap(from, day), last = k === 6;
+  const kind = r.state === 'open' ? 'open' : r.state !== 'on' ? 'off' : wait ? 'wait' : r.week ? 'on' : 'warm', from = wait ? wait.from : kind === 'warm' ? addDays(r.start, -7) : r.start, k = gap(from, day), last = k === 6, pick = kind === 'warm' && r.day < r.start ? r.day : null, far = kind === 'warm' && (pick ? day < pick : k < 0);
   const row = p => { const w = wait?.people.find(q => q.n === p?.n) ?? p; return { n: w?.done ?? 0, days: w?.days ?? '0000000', out: w?.out ?? null, sure: !!w?.sure || (p === A && (w?.done ?? 0) >= goal), late: !!w?.late, today: kind !== 'wait' && !!p?.today }; }, me = row(A), him = row(B), a = me.n, b = him.n;
   const gone = kind === 'off' && A.state === 'left', quiet = kind === 'off' && !gone && B?.state !== 'left', gift = kind === 'off' && !gone && !quiet && gaveUp(), rest = !!(me.out || him.out), counts = ['on', 'wait'].includes(kind) && !rest, both = counts && a >= goal && b >= goal, left = kind === 'open' || (kind === 'off' && !gone && !quiet);      // gone = I stopped, and something is still owed
-  const face = (x, y, p) => (kind === 'warm' ? (p.today && !rest ? 'proud' : 'calm') : !counts ? 'calm' : x >= goal ? 'proud' : x > y ? 'smug' : x < y ? 'worried' : 'calm'), extra = p => [...p.days].filter(d => d === '1').length > goal;
+  const face = (x, y, p) => (kind === 'warm' ? (p.today && !rest ? 'proud' : 'calm') : !counts ? 'calm' : x >= goal ? 'proud' : x > y ? 'smug' : x < y && !p.today ? 'worried' : 'calm'), extra = p => [...p.days].filter(d => d === '1').length > goal;
   me.f = gift ? 'proud' : face(a, b, me); him.f = left ? null : quiet || (B?.asleep && !(counts && b >= goal)) ? 'zz' : face(b, a, him);
   const won = r.people.some(p => p.won) ? `Weeks won: you ${A.won}, ${pal} ${B?.won ?? 0}` : '', s = stake(r.prize), mine = r.owed?.to === A.n;
   const it = {
-    id: r.id, kind, start: r.start, on: startDay(r.start, day), far: kind === 'warm' && k < 0, name, pal, nobody: !B?.name, left: kind !== 'open' && B?.state === 'left', letter: [...name][0].toUpperCase(), habit: r.habit.name, goal, each: `${aWeek(goal)}, each`, me, him, them: B?.n, k: k >= 0 && k < 7 ? k : -1, from, close: wait?.close, counts, over: counts && (extra(me) || extra(him)), won, off: !!o.off, paused: !!o.paused, rest: !!B?.rest, declined: !!r.declined, waits: r.waits ? (day < r.start ? 'this' : 'last') : '', gives: '', title: '', line: '', main: null, side: null, ends: ends(),
+    id: r.id, kind, start: r.start, on: startDay(far && pick ? pick : r.start, day), far, run: !!pick && !far, first: pick === day, from1: pick ?? r.start, name, pal, nobody: !B?.name, left: kind !== 'open' && B?.state === 'left', letter: [...name][0].toUpperCase(), habit: r.habit.name, goal, each: `${aWeek(goal)}, each`, me, him, them: B?.n, k: k >= 0 && k < 7 ? k : -1, from, close: wait?.close, counts, over: counts && (extra(me) || extra(him)), won, off: !!o.off, paused: !!o.paused, rest: !!B?.rest, declined: !!r.declined, waits: r.waits ? (day < r.start ? 'this' : 'last') : '', gives: '', title: '', line: '', main: null, side: null, ends: ends(),
     stake: s && { e: s.e, line: s.line }, owed: s && r.owed ? { mine, e: s.e, who: mine ? `${name.length > 9 ? 'They' : name} owe${name.length > 9 ? '' : 's'} you` : `You owe ${name.length > 9 ? 'them' : name}`, what: s.owe(r.owed.times), times: r.owed.times, wait: !!r.waits } : null,
   };
   const up = r.waits ? r.up : it.ends.still && a > b; it.gives = loses(mine, s && up && (mine || !r.owed) ? it.waits || (kind === 'wait' ? 'last' : 'this') : '');      // not when I'm the one who owes: that week still takes one off
@@ -70,7 +71,7 @@ export function pair(r, day, o = {}) {
     if (a >= goal) return { title: 'You made it.', line: soon || `${name} has till ${last ? 'tonight' : 'Sunday night'}.` };
     if (b >= goal) return { title: `${name} made it.`, line: soon || `You have till ${last ? 'tonight' : 'Sunday night'}.` };
     if (!a && !b) return { title: r.week === 1 ? 'It’s on.' : k ? 'Nobody’s started.' : 'New week.', line: soon || lastWeek() || `${goal === 7 ? 'Every day' : `${daysText(goal)} each`}, till Sunday night.` };
-    return { title: a > b ? 'You’re ahead.' : a < b ? `${name}’s ahead.` : 'Tied so far.', line: soon || (him.today && due ? `${name} did it today. Your move.` : last || !o.spicy || a < b ? till : a > b ? 'Act natural till Sunday night.' : 'Nobody blink till Sunday night.') };      // the fact on top, his joke only under it, and none for whoever is behind
+    return { title: a > b ? 'You’re ahead.' : a < b && me.today ? 'You did it today.' : a < b ? `${name}’s ahead.` : 'Tied so far.', line: soon || (him.today && due ? `${name} did it today. Your move.` : last || !o.spicy || a < b ? till : a > b ? 'Act natural till Sunday night.' : 'Nobody blink till Sunday night.') };      // the fact on top, his joke only under it, and none for whoever is behind
   }
   // A week that is over still counts, also when nobody has called it yet: then nobody knows what will be owed, and nothing is said about it.
   function ends() {
@@ -132,18 +133,18 @@ export function friend(name, ms, o = {}) {
   if (theirs) return { ...it, title: `${name}’s on a break.`, line: '' };
   if (mine) return { ...it, title: 'You’re on a break.', line: '' };
   if (on.some(m => m.him.f === 'zz')) return { ...it, title: `${name}’s Marco is asleep.`, line: '' };
-  if (on.every(m => m.kind === 'warm')) return { ...it, title: `${on.length > 1 ? 'It' : on[0].habit} starts ${soonest(on)}.`, line: '' };
+  if (on.every(m => m.kind === 'warm')) return { ...it, title: soonest(on).run ? `${till(soonest(on))}.` : `${on.length > 1 ? 'It' : on[0].habit} starts ${soonest(on).on}.`, line: '' };
   return { ...it, title: `Nothing from ${name} yet.`, line: '' };
 }
-const soonest = ms => ms.reduce((a, b) => (b.start < a.start ? b : a)).on;               // of several the first one
-export const starts = m => `${m.habit} ${m.kind === 'warm' ? `starts ${m.on}` : m.k === 0 ? 'starts today' : 'is on'}.`;
+const soonest = ms => ms.reduce((a, b) => (b.from1 < a.from1 ? b : a)), till = m => `Warm-up till ${m.on}`, begins = m => (m.run ? till(m) : `Starts ${m.on}`);      // soonest = of several the first one
+export const starts = m => (m.run && !m.first ? `${till(m)}.` : `${m.habit} ${m.first ? 'starts today' : m.kind === 'warm' ? `starts ${m.on}` : m.k === 0 ? 'starts today' : 'is on'}.`);
 // The page with the messages. sub = the line under their name (it opens the week), row = what stands there instead of the scores: [action, words, button, data, arrow].
 // d = in how many more habits I lead. o: ask = what they ask me for, poke, off = a habit they stopped (both still news).
 // A long name: its first word.
 export const short = name => (name.length > 8 ? name.split(/\s+/)[0] : name);
 export function talk(name, ms, board, d, o = {}) {
   const on = ms.filter(m => ['on', 'warm', 'wait'].includes(m.kind)), open = ms.filter(m => m.kind === 'open'), q = open.find(m => !m.declined), scored = board.some(h => h.score);
-  const sub = !ms.length ? '' : o.poke ? 'Poked you' : ms.some(m => m.week || m.kind === 'wait') ? 'Who won?' : o.off ? `${o.off} ended` : !on.length ? 'Habits' : on.every(m => m.kind === 'warm') ? `Starts ${soonest(on)}` : !scored ? 'On a break' : d > 0 ? 'You lead' : d < 0 ? `${short(name)} leads` : 'Tied';
+  const sub = !ms.length ? '' : o.poke ? 'Poked you' : ms.some(m => m.week || m.kind === 'wait') ? 'Who won?' : o.off ? `${o.off} ended` : !on.length ? 'Habits' : on.every(m => m.kind === 'warm') ? begins(soonest(on)) : !scored ? 'On a break' : d > 0 ? 'You lead' : d < 0 ? `${short(name)} leads` : 'Tied';
   const long = o.ask && `${o.ask.habit.name} with ${name}?`; return { sub, row: o.ask ? ['frsee', long.length > 24 ? `${o.ask.habit.name}?` : long, 'See it', { id: o.ask.id }] : on.length ? null : q ? ['frwk', `You asked for ${q.habit}`, '', null, 1] : open.length ? ['frwk', `Not now, says ${name}`, '', null, 1] : ['fradd', 'Pick a habit', ''] };
 }
 // Over the messages of a day, and the hour on a held one.
@@ -152,7 +153,7 @@ export const clock = at => new Date(at).toLocaleTimeString('en-US', { hour: 'num
 // The one line on a habit's card while there is no score to show: [words, whether it's something to look at].
 export function cardLine(m, name) {
   if (m.kind === 'open') return m.declined ? [`Not now, says ${name}`] : [`Waiting for ${name}`]; if (m.week || m.kind === 'wait') return ['Who won? See it', 1];
-  if (m.kind === 'off') return [m.owed ? (m.owed.mine ? 'They still owe you' : 'You still owe them') : m.title.replace(/\.$/, '')]; if (m.kind === 'warm') return [`Starts ${m.on}`]; return m.me.out || m.him.out ? [m.me.out && m.paused ? 'You’re on a break' : m.rest ? 'They’re on a break' : 'No score this week'] : null;
+  if (m.kind === 'off') return [m.owed ? (m.owed.mine ? 'They still owe you' : 'You still owe them') : m.title.replace(/\.$/, '')]; if (m.kind === 'warm') return [begins(m)]; return m.me.out || m.him.out ? [m.me.out && m.paused ? 'You’re on a break' : m.rest ? 'They’re on a break' : 'No score this week'] : null;
 }
 
 // ---------- a week that was called ----------
@@ -192,6 +193,9 @@ export const ERR = {
   age: 'Friends is for 18 and older.', out: 'You can’t use Friends any more.', net: 'No connection. Try again.',
 };
 export const err = (word, name) => (word === 'busy' && name ? `${name}’s done for today.` : ERR[word] ?? (['full', 'late'].includes(word) ? ERR.gone : ERR.net));
+// Something that showed at once and didn't get through: what stands there again, and why. no = it was his "Not now" that I took off.
+const UNDONE = { no: 'Not answered.', away: 'Not taken off.', uninvite: 'Not cancelled.', clap: 'Clap not sent.', clapmsg: 'Clap not sent.', poke: 'Poke not sent.', unsay: 'Not deleted.', got: 'Not settled.', mute: 'Not changed.', push: 'Not changed.', again: 'Not asked again.' };
+export const undone = (k, word, name, no) => (word === 'busy' && k === 'poke' ? err(word, name) : `${k === 'cancel' ? (no ? 'Not taken off.' : 'Not taken back.') : UNDONE[k]} ${{ net: 'No connection.', limit: 'Try tomorrow.', stop: 'Try later.', gone: 'It’s over.', late: 'It’s over.', many: 'No room.' }[word] ?? 'Try again.'}`);
 export const sees = name => `${name} sees it in Marco.`;                                // after a poke or a clap: true with and without messages
 // No connection. What isn't sent by Monday, 6 PM doesn't count: said on the last day and while the winner is awaited, but only while
 // something of mine can still change that week. more = it isn't all sent yet. Where nothing counts (a break, an invite, over) nothing is promised.
