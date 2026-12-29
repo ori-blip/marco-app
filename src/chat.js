@@ -26,7 +26,7 @@ const CAM = `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke=
 const RESTING = 'Chat’s resting. Taps still work.';
 const FAIL = { nokey: 'My brain isn’t switched on yet. Soon!', limit: 'I’m talked out for today. Tomorrow?', down: RESTING, net: RESTING,
   addkey: 'I need a Claude key to chat.', badkey: 'Your Claude key stopped working. Check it in Settings.', scope: 'Your Claude key needs one workspace. Make a new one.',
-  nocredit: 'Your Claude key is out of credit.', busy: 'Too fast for me. Try again in a minute.' };
+  nocredit: 'Your Claude key is out of credit.', empty: 'Chat’s out of credit. Taps still work.', busy: 'Too fast for me. Try again in a minute.' };
 const BOX = 'solo-claude-key';
 export const KEYS = {
   get() { try { return localStorage.getItem(BOX) || ''; } catch { return ''; } },
@@ -60,7 +60,7 @@ export function openChat(ctx) {
     <div class="ch-top"><a class="ch-bk" role="button" aria-label="Back">${BACK}</a><div class="ch-o"></div><div><b>Marco</b><span class="ch-st"></span></div></div>
     ${C.shape ? `<div class="ch-shp">Shaping: ${esc(C.shape.name)}</div>` : ''}<div class="ch-ms"></div>
     <div class="ch-pv" hidden><img alt=""><a role="button" aria-label="Remove photo">✕</a></div>
-    <form class="ch-in"><a class="ch-cam" role="button" tabindex="0" aria-label="Send a photo">${CAM}</a><input class="ch-tx" maxlength="500" autocomplete="off" enterkeyhint="send" placeholder="Tell Marco anything…"><button type="submit" aria-label="Send">${SEND}</button></form>`;
+    <form class="ch-in"><a class="ch-cam" role="button" tabindex="0" aria-label="Send a photo">${CAM}</a><textarea class="ch-tx" rows="1" maxlength="3000" autocomplete="off" enterkeyhint="send" placeholder="Tell Marco anything…"></textarea><button type="submit" aria-label="Send">${SEND}</button></form>`;
   document.body.appendChild(el); C.el = el;
   requestAnimationFrame(() => el.classList.add('on'));
   history.pushState({ chat: 1, pg: window.soloDepth?.() || 0 }, '');
@@ -78,6 +78,7 @@ export function openChat(ctx) {
     C.save(); draw(); C.refresh?.();
   };
   const input = el.querySelector('.ch-tx'), btn = el.querySelector('form button'), cam = el.querySelector('.ch-cam'), pv = el.querySelector('.ch-pv');
+  const grow = () => { input.style.height = 'auto'; input.style.height = Math.min(120, input.scrollHeight) + 'px'; };      // up to five lines, then it scrolls
   const setBtn = () => { btn.disabled = busy || !!C.noKey?.() || (!input.value.trim() && !photo); };
   const showPhoto = () => { pv.hidden = !photo; if (photo) pv.querySelector('img').src = photo.thumb; input.placeholder = photo ? 'Add a note (optional)' : 'Tell Marco anything…'; setBtn(); scrollEnd(); };
   // The camera or my photos: the same sheet as in the chat with a friend (Ori, 2026-12-27). It stays until a photo is there; Back closes only the sheet.
@@ -93,7 +94,9 @@ export function openChat(ctx) {
   };
   pv.querySelector('a').onclick = () => { photo = null; showPhoto(); };
   C.setBtn = setBtn;
-  input.oninput = setBtn; setBtn();
+  C.back = (t, img) => { if (!el.isConnected || input.value.trim() || photo) return; input.value = t; photo = img; showPhoto(); grow(); };      // it didn't get through: what he wrote is in the box again, one tap sends it
+  input.oninput = () => { grow(); setBtn(); }; setBtn();
+  input.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); el.querySelector('form').requestSubmit(); } };
   // Shape it with Marco (Add page, a vague wish): the habit is already saved as is; this first message starts the shaping.
   // shape = { name, at } rides along (at when a time was picked on Add, so the When question can be skipped).
   if (ctx.first && !busy) setTimeout(() => send(ctx.first, null, true), 0);
@@ -103,7 +106,7 @@ export function openChat(ctx) {
     if (C.noKey?.()) { input.blur(); return scrollEnd(); }          // nothing is sent; what he typed stays
     const t = input.value.trim();
     if (!t && !photo) return;
-    const img = photo; photo = null; input.value = ''; showPhoto(); send(t, img);
+    const img = photo; photo = null; input.value = ''; showPhoto(); grow(); send(t, img);
   };
   // Keep the input above the Android keyboard.
   const vv = window.visualViewport;
@@ -233,6 +236,7 @@ async function send(t, img, hid = false) {
   const ss = shaping() ? C.ss : null, sid = ss?.id, inShape = !!C.ss;
   const shape = ss ? { name: ss.name, ...(Number.isInteger(ss.at) ? { at: ss.at } : {}) } : null;
   if (ss) ss.until = at + SESSION;
+  const was = S.chat.at(-2); if (!hid && was?.err && was.r === 'u' && S.chat.at(-1).err && was.t === mine.t) S.chat.splice(-2);      // the same one again: it stands there once
   S.chat.push(mine);
   busy = true; draw();
   const A = C.aliases();                                      // the names Marco sees in this digest
@@ -249,7 +253,7 @@ async function send(t, img, hid = false) {
     mine.err = 1;                                                // this message is not sent again
     S.chatErr = { at: Date.now(), e: String(out?.error || 'down') };   // the Add page hides "Shape it with Marco" for a while
     if (ss) C.su?.fail(sid);                                    // the wish is already saved: it gets its setup item (spec 5b)
-    S.chat.push({ r: 'm', t: shape ? 'Chat’s resting. Saved it as is.' : FAIL[out?.error] || FAIL.down, err: 1, at: Date.now() });
+    S.chat.push({ r: 'm', t: shape ? 'Chat’s resting. Saved it as is.' : FAIL[out?.error] || FAIL.down, err: 1, at: Date.now() }); if (!ss && !hid) C.back?.(t, img ?? null);
     // The no-AI setup step (spec 5b): the habit's own setup templates + Skip, once per shaping chat.
     const o = ss && !ss.suAsked && C.su?.offer(sid);
     if (o) { ss.suAsked = true; S.chat.push(mc(o.q, [...o.s, 'Skip'], 'su', sid)); }

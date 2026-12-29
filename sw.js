@@ -1,7 +1,7 @@
 // sw.js - Solo Marco installs, opens instantly offline, and takes nudge answers right on the lock screen.
 // The app's files are kept as one whole version per publish (never single newer files in an older version), under a name
 // with this address in it: the icon at /marco-app/ and the page at /marco-solo/ share one storage and must not clear each other.
-const HERE = '@' + new URL('./', self.location.href).pathname, CACHE = 'solo-20261229081708' + HERE;
+const HERE = '@' + new URL('./', self.location.href).pathname, CACHE = 'solo-20261229091512' + HERE;
 const SHELL = ['./', 'index.html', 'base.css', 'solo.css', 'manifest.webmanifest', 'src/app.js', 'src/face.js', 'src/voice.js', 'src/chat.js', 'src/brain.js', 'src/backup.js', 'src/account.js', 'src/works.js', 'src/habit.js', 'src/hours.js',
   'src/nudge.js', 'src/config.js', 'src/link.js', 'src/marco.js', 'src/tz.js', 'src/supabase.js', 'src/install.js', 'src/hello.js',
   'src/friends.js', 'src/friends-ui.js', 'src/friends-chat.js', 'src/friends-photo.js', 'src/friends-live.js', 'src/friends-face.js', 'src/friends-words.js', 'src/friends-rules.js', 'privacy.html', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/badge-96.png'];
@@ -30,7 +30,9 @@ self.addEventListener('push', e => {
   let m = {};
   try { m = e.data.json(); } catch { m = { title: 'Marco', body: e.data?.text() }; }
   // Also check for a newer sw.js, so a fix to how nudges look reaches the phone without opening the app first.
-  e.waitUntil(Promise.all([show(m), self.registration.update().catch(() => {})]));
+  // A message about a habit stands till it is done; the next day it goes, like the word after a Done.
+  const old = async () => { for (const n of await self.registration.getNotifications()) if (n.tag === 'reply' || (/^(h:|last:|mid)/.test(n.tag) && n.data?.day && n.data.day < m.day)) n.close(); };
+  e.waitUntil(Promise.all([old().catch(() => {}).then(() => show(m)), self.registration.update().catch(() => {})]));
 });
 // Android puts the title on one line with the site name (ori-blip.github.io), so a habit's name was cut to "Put on Te…".
 // The title is just Marco; the message (habit name first) goes in the body, which has the whole width (Ori, 2026-12-21).
@@ -46,7 +48,7 @@ const fit = (t, b) => {
   return out;
 };
 const show = m => self.registration.showNotification('Marco', {
-  body: fit((m.title || '').replace(/^Marco$/, ''), m.body || ''), tag: m.tag || 'marco', renotify: true, icon: 'icons/icon-192.png', badge: 'icons/badge-96.png',
+  body: fit((m.title || '').replace(/^Marco$/, ''), m.body || ''), tag: m.tag || 'marco', renotify: !m.hush, ...(m.hush ? { silent: true } : {}), icon: 'icons/icon-192.png', badge: 'icons/badge-96.png',
   actions: m.actions || [], data: m,
 });
 
@@ -77,12 +79,12 @@ self.addEventListener('notificationclick', e => {
     if (k === 'on') return;
     // A rough day: one more tap, only today.
     if (k === 'day' && v < 3) {
-      const r = v === 1 ? 'Sorry it was rough.' : 'Meh days happen.';      // as in the app (voice.js)
+      const r = m.left || (v === 1 ? 'Sorry it was rough.' : 'Meh days happen.');      // as in the app (voice.js)
       return show({ title: 'Gut part of it?', body: 'Just curious. 1 tap.', tag: 'marco', day: m.day,
         actions: [{ action: 'gut:1', title: 'Yes' }, { action: 'gut:0', title: 'No' }], replies: { 'gut:1': r, 'gut:0': r } });
     }
     const reply = m.replies?.[e.action];
-    if (reply) return show({ title: reply, body: m.after || '', tag: m.tag || 'marco', day: m.day });
+    if (reply) return show({ title: reply, body: m.after || '', tag: /^(h:|last:|mid)/.test(m.tag || '') ? 'reply' : m.tag || 'marco', day: m.day, hush: k === 'done' });      // he just tapped: no second buzz
   })());
 });
 

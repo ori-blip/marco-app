@@ -542,7 +542,8 @@ function todosNow() {
 }
 // wk = the message about a weekly goal (12:30 PM, or as he told Marco; 0 = off): only when there is such a habit.
 const weekly = () => (S.nudge.wk !== 0 && S.habits.some(h => h.goal && h.goal < 7 && !h.check && !h.paused) ? S.nudge.wk ?? 750 : 0);
-const times = () => { const { wk, ...n } = S.nudge, w = weekly(); if (n.rem) n.rem = n.rem.map(([k, m, o]) => { const { h, ...x } = o ?? {}, y = h && S.habits.some(q => q.id === h) ? o : x; return Object.keys(y).length ? [k, m, y] : [k, m]; });      // about a habit that is gone: a reminder like any other
+// each = one message for each habit, at its own moment (each.ts); rem = only the ones he made himself, on top.
+const times = () => { const { wk, rem, ...n } = S.nudge, w = weekly(); n.each = 1; if (rems().length) n.rem = rems(); if (n.rem) n.rem = n.rem.map(([k, m, o]) => { const { h, ...x } = o ?? {}, y = h && S.habits.some(q => q.id === h) ? o : x; return Object.keys(y).length ? [k, m, y] : [k, m]; });      // about a habit that is gone: a reminder like any other
   return w ? { ...n, wk: w } : n; };
 function snapshot() {
   const D = day(), k = todayKey();
@@ -569,7 +570,7 @@ function plan(h, k) {
   const back = n => { const d = new Date(k + 'T12:00'); d.setDate(d.getDate() - n); return d; }, wd = back(0).getDay();
   let wk = 0; for (let i = (wd + 6) % 7; i >= 0; i--) if (on(dk(back(i)))) wk |= 1 << back(i).getDay();
   const brk = brkFrom(h, k), off = !!S.days[k]?.off?.[h.id] || !!brk && brk <= k;      // on a break = like a skipped day: no reminder names it
-  const f = { id: h.id, name: h.name, kind: hkind(h), voice: kind(h), at: atOf(h) ?? undefined, days: (h.goal && !mk) || every(h) ? 127 : h.days || 127, goal: h.goal || undefined, wk, done: on(k) || off, off: off && !on(k) ? true : undefined, win: win(h, k), mid: mk ? h.mid : undefined, brk };
+  const f = { id: h.id, name: h.name, kind: hkind(h), voice: kind(h), at: atOf(h) ?? undefined, any: anyTime(h) || undefined, days: (h.goal && !mk) || every(h) ? 127 : h.days || 127, goal: h.goal || undefined, wk, done: on(k) || off, off: off && !on(k) ? true : undefined, win: win(h, k), mid: mk ? h.mid : undefined, brk };
   try {
     const r = misses(h, k), su = h.setupAt ? daysFrom(h.setupAt, k) : -1;
     Object.assign(f, { rate: +rate(counted(S, h, k)).toFixed(2), missN: r.fresh ? r.n : 0,
@@ -691,7 +692,7 @@ function home() {
       acts = how ? `<div class="pri" data-act="allater" role="button">Got it</div>`
         : `<div class="pri" data-act="alfix" role="button">${esc(fix)}</div><div class="lt" data-act="allater" role="button">Later</div>`;
     } else if (now.type === 'bug') {                           // someone new, after the first tick: may he remind?
-      title = esc(HELLO.bug); sub = HELLO.bugSub.replace('Max 3 a day', maxDay()); if (!S.bugDay) { S.bugDay = todayKey(); persist(); }
+      title = esc(HELLO.bug); sub = HELLO.bugSub; if (!S.bugDay) { S.bugDay = todayKey(); persist(); }
       acts = `<div class="pri" data-act="bugyes" role="button">Yes, bug me</div><div class="lt" data-act="bugno" role="button">Not now</div>`;
     } else if (now.type === 'setup') {                         // his plan's set-up, not done yet: the same page as a tip · I’ll do it · Later (spec 2A)
       title = esc(suggest(now.h.setup)); sub = said ? '&nbsp;' : REV.helps(bright(tipName(now.h))); rev = true; setupSeen(now.h);
@@ -886,13 +887,14 @@ const timeSel = (k, from, to, at = S.nudge[k], no = [], more = '') => {
   for (let m = from; m <= to; m += 30) if (!no.includes(m)) o += `<option value="${m}"${at === m ? ' selected' : ''}>${fmt(m)}</option>`;
   return `<select data-time="${k}">${o}${more}</select>`;
 };
-// The habit reminders (Ori, 2026-12-27): up to 3, [number, minute]. Kept as S.nudge.rem only when there are more than the first one; S.nudge.mid is
+// Every open habit has a message of its own (each.ts). These are the reminders he makes on top: up to 3, [number, minute]. 1 PM as the only one was never his choice, so it is none.
+// Kept as S.nudge.rem only when there are more than the first one; S.nudge.mid is
 // (told to Marco, the third thing in it: { t: own words, d: weekdays, h: one habit }); S.nudge.mid is always the earliest, all that a cloud or an app from before knows. The number stays with its reminder, so a new time never repeats today's.
-const REM = { from: 480, to: 1290, max: 3 }, rems = () => S.nudge.rem ?? [[1, S.nudge.mid]];
+const REM = { from: 480, to: 1290, max: 3 }, MID = 780, rems = () => S.nudge.rem ?? (S.nudge.mid === MID ? [] : [[1, S.nudge.mid]]);
 function setRems(l) {
-  S.nudge.mid = Math.min(...l.map(r => r[1])); if (l.length === 1 && l[0][0] === 1 && !l[0][2]) delete S.nudge.rem; else S.nudge.rem = l;
+  S.nudge.mid = l.length ? Math.min(...l.map(r => r[1])) : MID; if (!l.length || (l.length === 1 && l[0][0] === 1 && !l[0][2] && l[0][1] !== MID)) delete S.nudge.rem; else S.nudge.rem = l;
 }
-const remNew = l => { let n = Math.max(...l.map(r => r[0])); do n = n % 9 + 1; while (l.some(r => r[0] === n) || n === 1); return n; };
+const remNew = l => { let n = Math.max(1, ...l.map(r => r[0])); do n = n % 9 + 1; while (l.some(r => r[0] === n) || n === 1); return n; };
 function remAdd() {
   const l = rems(), T = l.map(r => r[1]), free = m => !T.includes(m) && m !== S.nudge.wake && m !== S.nudge.eve, all = Array.from({ length: 28 }, (_, i) => REM.from + i * 30);
   const at = [1020, 1140, 780, 960, 600].find(m => free(m) && T.every(t => Math.abs(t - m) >= 120)) ?? all.find(free); if (l.length < REM.max) setRems([...l, [remNew(l), at]]);
@@ -904,12 +906,11 @@ function remSet(T) {
 }
 const remHabit = o => S.habits.find(h => h.id === o?.h), remName = o => o?.t || (remHabit(o) ? `${startName(remHabit(o)) || remHabit(o).name} reminder` : 'Habit reminder');
 const timesBox = () => { const l = rems(), T = l.map(r => r[1]); return `<div class="times"><label><span>😴</span>How’d you sleep?${timeSel('wake', 360, 660)}</label>${
-  l.map(([n, m, o], i) => `<label><span>💪</span><b class="rn"><em>${esc(remName(o))}</em>${o?.d ? `<i class="soft">${esc(scheduleText({ days: o.d }))}</i>` : ''}</b>${timeSel(i ? `rem${n}` : 'mid', REM.from, REM.to, m, T.filter(t => t !== m), l.length > 1 ? '<option value="x">Remove</option>' : '').replace('<select', `<select data-rem="${n}"`)}</label>`).join('')}${
+  l.map(([n, m, o], i) => `<label><span>💪</span><b class="rn"><em>${esc(remName(o))}</em>${o?.d ? `<i class="soft">${esc(scheduleText({ days: o.d }))}</i>` : ''}</b>${timeSel(i ? `rem${n}` : 'mid', REM.from, REM.to, m, T.filter(t => t !== m), '<option value="x">Remove</option>').replace('<select', `<select data-rem="${n}"`)}</label>`).join('')}${
   l.length < REM.max ? '<div class="radd" data-act="remadd" role="button">+ Add a reminder</div>' : ''}<label><span>🌙</span>How did your day go?${timeSel('eve', 1080, 1290)}</label></div>`; };
-const maxDay = () => { const l = rems(), n = Math.max(...[0, 1, 2, 3, 4, 5, 6].map(d => l.filter(r => !r[2]?.d || r[2].d >> d & 1).length)); return `Max ${(l.length > 1 || l[0][2] ? 3 + n : 3) + (weekly() ? 1 : 0)} a day`; };
-const mostDay = () => maxDay() + (F.myName() ? ', plus friends' : '');      // one switch for his reminders and what friends do
+const mostDay = () => `One per habit${F.myName() ? ', plus friends' : ''}`;      // one switch for his reminders and what friends do
 function remDraw(n) {                                              // in place: the rows stay where they are, by time again when Settings opens
-  const box = document.querySelector('#sheet .times'); if (!box) return; box.outerHTML = timesBox(); const s = document.querySelector('#sheet .nmax'); if (s) s.textContent = mostDay();
+  const box = document.querySelector('#sheet .times'); if (!box) return; box.outerHTML = timesBox();
   if (n) document.querySelector(`#sheet [data-rem="${n}"]`)?.focus({ preventScroll: true });
 }
 function settings() {
@@ -917,7 +918,7 @@ function settings() {
   const cloud = N.cloudReady() && N.pushOk();
   sheet(`<h3>Settings</h3>
     <div class="set"><b>Marco’s jokes</b><div class="seg"><span class="${S.spicy ? 'on' : ''}" data-act="voice" data-v="1" role="button">Spicy</span><span class="${S.spicy ? '' : 'on'}" data-act="voice" data-v="0" role="button">Nice</span></div></div>
-    <div class="set"><b>Notifications<i class="sub soft nmax">${mostDay()}</i></b>${cloud
+    <div class="set"><b>Notifications<i class="sub soft">${mostDay()}</i></b>${cloud
       ? `<div class="seg"><span class="${S.nudge.on ? 'on' : ''}" data-act="nudge" data-v="1" role="button">On</span><span class="${S.nudge.on ? '' : 'on'}" data-act="nudge" data-v="0" role="button">Off</span></div>`
       : `<span class="soft">${N.cloudReady() && P.place() ? 'Home screen first' : 'Coming soon'}</span>`}</div>${note ? `<div class="note soft">${esc(note)}</div>` : ''}
     ${cloud && S.nudge.on ? timesBox() : ''}
@@ -1574,7 +1575,7 @@ function chatAct(a = {}, dayKey = todayKey(), A0) {
     }
     case 'reminder': {                                           // v = "r1" (its number) or "new", to = "HH:MM|days|habit|own words" ('' = as it is, "any" = none) or "off"
       const l = rems(), n = +/^r([1-9])$/.exec(norm(v))?.[1], was = l.find(r => r[0] === n), raw = String(to ?? '').replace(/\s+/g, ' ').trim(); if (!was && norm(v) !== 'new') return no('find that reminder');
-      if (/^off$/i.test(raw)) { if (l.length < 2 || !was) return no('remove the only one. You can move it, or switch notifications off'); setRems(l.filter(r => r !== was)); return `Reminder off: ${clock(was[1])}`; }
+      if (/^off$/i.test(raw)) { if (!was) return no('find that reminder'); setRems(l.filter(r => r !== was)); return `Reminder off: ${clock(was[1])}`; }
       if (!was && l.length >= REM.max) return no(`add a 4th: ${REM.max} is the most. Change one?`);
       const [tm, dy = '', hb = '', ...w] = raw.split('|').map(x => x.trim()), words = w.join('|'), any = x => /^(any|none|every ?day|daily)$/i.test(x), o = { ...was?.[2] }, m = /^(\d{1,2}):(\d{2})$/.exec(tm); if (tm ? !m || +m[1] > 24 || +m[2] > 59 : !was) return no('set that time');
       const at = m ? Math.round((+m[1] * 60 + +m[2]) / 30) * 30 : was[1]; if (at < REM.from || at > REM.to) return no(`set ${clock(at)}: ${at < REM.from ? `${clock(REM.from)} is the earliest` : `${clock(REM.to)} is the latest`}`);

@@ -10,12 +10,34 @@ export function forget(id, forGood = false) { const p = pics.get(id); if (p) { p
 // Mine got through: under the server's id it needn't be fetched again.
 export function moved(id, to) { const p = pics.get(id); if (!p) return; pics.delete(id); if (to) pics.set(to, { src: p.src, w: p.w, h: p.h }); }
 
-// Make it small. Drawn anew, so nothing of the file itself is left: no place, no time, no camera.
-export async function small(file) {
-  const it = await open(file); let img = '', w = 0, h = 0;
+// When it was taken, written into the picture itself (Ori, 2026-12-28): a photo is a proof, so it says its own time wherever it is shown. Out of the camera just now = the
+// time of the phone. Any other says that it is from the photos, with its own date if the file has one: yesterday's gym is never today's.
+const LATE = 600 * SEC, day = t => new Date(t).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }), clock = t => new Date(t).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }).replace(/\s/g, ' ');
+export function stampOf(from, { taken, saved }, now = Date.now()) {
+  const t = taken ?? null, fresh = from === 'cam' && Math.abs(now - (t ?? (saved || now))) <= LATE; if (fresh) return `${day(now)} · ${clock(now)}`;
+  return t ? `From photos · ${day(t)}${new Date(t).getFullYear() === new Date(now).getFullYear() ? '' : `, ${new Date(t).getFullYear()}`} · ${clock(t)}` : 'From photos · no date';
+}
+// The camera's own note in a JPEG (Exif, DateTimeOriginal), in the time of the place it was taken. null = there is none, or nobody can read it.
+export async function takenAt(file) {
+  try {
+    const v = new DataView(await file.slice(0, 262_144).arrayBuffer()); if (v.getUint16(0) !== 0xffd8) return null;
+    for (let p = 2; p + 10 < v.byteLength && v.getUint8(p) === 0xff; p += 2 + v.getUint16(p + 2)) {
+      if (v.getUint8(p + 1) === 0xda) break; if (v.getUint8(p + 1) !== 0xe1 || v.getUint32(p + 4) !== 0x45786966) continue;
+      const o = p + 10, le = v.getUint16(o) === 0x4949, dir = at => Object.fromEntries(Array.from({ length: v.getUint16(o + at, le) }, (_, i) => { const e = o + at + 2 + i * 12; return [v.getUint16(e, le), v.getUint32(e + 8, le)]; })), sub = dir(v.getUint32(o + 4, le))[0x8769], at = sub && dir(sub)[0x9003]; if (!at) return null;
+      const m = /^(\d{4}):(\d\d):(\d\d) (\d\d):(\d\d):(\d\d)/.exec(Array.from({ length: 19 }, (_, i) => String.fromCharCode(v.getUint8(o + at + i))).join('')), t = m ? +new Date(+m[1], m[2] - 1, +m[3], +m[4], +m[5], +m[6]) : NaN; return m && +m[1] > 1990 && !isNaN(t) ? t : null;
+    }
+  } catch {} return null;
+}
+function stamp(g, w, h, text) {
+  let px = Math.max(11, Math.round(Math.min(w, h * 1.4) * .042)); const font = () => { g.font = `600 ${px}px Inter, system-ui, sans-serif`; return g.measureText(text).width; }; while (px > 8 && font() > w * .9) px--; font();
+  const top = h - px * 3.4, dark = g.createLinearGradient(0, top, 0, h); dark.addColorStop(0, 'rgba(0,0,0,0)'); dark.addColorStop(1, 'rgba(0,0,0,.72)'); g.fillStyle = dark; g.fillRect(0, top, w, h - top); g.fillStyle = '#fff'; g.textBaseline = 'alphabetic'; g.fillText(text, px * 1.1, h - px * 1.05);
+}
+// Make it small. Drawn anew, so nothing of the file itself is left (no place, no camera), only the time that is written on it.
+export async function small(file, from = 'lib') {
+  const text = stampOf(from, { taken: await takenAt(file), saved: file.lastModified }), it = await open(file); let img = '', w = 0, h = 0;
   try { for (let side = SIDE, q = .82; ; side *= .85, q = Math.max(.6, q - .07)) {
     const k = Math.min(1, side / Math.max(it.width, it.height)), c = document.createElement('canvas'); w = c.width = Math.max(1, Math.round(it.width * k)); h = c.height = Math.max(1, Math.round(it.height * k));
-    const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.drawImage(it.pic ?? it, 0, 0, w, h); img = c.toDataURL('image/jpeg', q).split(',')[1] ?? ''; c.width = c.height = 0;
+    const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.drawImage(it.pic ?? it, 0, 0, w, h); stamp(g, w, h, text); img = c.toDataURL('image/jpeg', q).split(',')[1] ?? ''; c.width = c.height = 0;
     if (img.length * .75 <= MOST) break; if (side < 300) throw new Error('too large'); } } finally { it.close?.(); }
   if (!img.startsWith('/9j/')) throw new Error('not a JPEG'); return { src: urlOf(img), w, h, img };
 }

@@ -545,7 +545,7 @@ const photosOn = () => chatOn() && C.st?.can.photos === true;
 async function shoot(from) {
   const was = cur(); if (!was || !['snap', 'check'].includes(was.name)) return;
   photo.pick(from, async file => {
-    const c = pages.includes(was) ? was : null; if (!c?.el.isConnected || c !== pages.at(-1)) return; c.busy = true; c.status = ''; draw(c); let it = null; try { it = await photo.small(file); } catch (e) { oops(e); }
+    const c = pages.includes(was) ? was : null; if (!c?.el.isConnected || c !== pages.at(-1)) return; c.busy = true; c.status = ''; draw(c); let it = null; try { it = await photo.small(file, from); } catch (e) { oops(e); }
     c.busy = false; if (!pages.includes(c) || !c.el.isConnected) return; if (!it) { c.status = 'That photo didn’t work.'; return draw(c); }
     if (c.name === 'check') { URL.revokeObjectURL(c.d.pic.src); Object.assign(c.d, { pic: it, from }); return draw(c); } const p = person1(c.f); swap(c, 'check', { f: c.f, d: { pic: it, from, re: c.d.re, at: !p ? '' : c.d.re ? c.d.at : firstFor(p) } });
   });
