@@ -38,11 +38,12 @@ function merge(f, list, rest, since) {
   return JSON.stringify([now.length, now.slice(-MOST)]) !== was;
 }
 // Asks for the newest. Answers whether there was anything new, null = no answer. One at a time; asked again meanwhile, it looks once more.
+const hisPic = f => all(f).findLast(m => !m.me && m.photo && m.habit)?.n ?? 0;       // his newest photo of a habit. The tick comes a moment after each: so the scores are asked for after 4 seconds, and once more by look (owe)
 const asking = {}, again = new Set(), failed = {}, gotAt = {}, hisLast = f => all(f).findLast(m => !m.me)?.n ?? 0, hasPic = f => all(f).findLast(m => m.photo && (photo.pic(m.photo) || photo.isGone(m.photo)))?.photo ?? 1;           // failed = when the server last said no to it: then not every 4 seconds
 export const stuck = f => (failed[f] && !boxOf(f).got ? 'Messages don’t load right now.' : '');
 function get(f) {
   if (asking[f]) { again.add(f); return asking[f]; }
-  return asking[f] = (async () => { let any = false; for (;;) { again.delete(f); const since = turn, his = hisLast(f); gotAt[f] = Date.now(); const { a, word, cut } = await H.post({ chat: { friend: f, live: 1, ...(photo.wanted() ? { pic: hasPic(f) } : {}) } }, { single: () => H.talk()?.f !== f }); if (cut) return any || null; if (word || !Array.isArray(a.msgs)) { if (!H.lost) failed[f] = Date.now(); show(f); if (['gone', 'closed'].includes(word)) H.pull(true); return any || null; } delete failed[f]; here[f] = Date.now(); if (a.pic) await photo.take(a.pic.id, a.pic.img); if (boxOf(f).live !== topicOk(a.live)) keep(f, { live: topicOk(a.live) }); tune(); any = merge(f, a.msgs.filter(isMsg), !!a.more, since) || any; if (hisLast(f) > his) types(f, false); show(f); if (!again.has(f)) return any; } })().finally(() => { delete asking[f]; });
+  return asking[f] = (async () => { let any = false; for (;;) { again.delete(f); const since = turn, his = hisLast(f); gotAt[f] = Date.now(); const { a, word, cut } = await H.post({ chat: { friend: f, live: 1, ...(photo.wanted() ? { pic: hasPic(f) } : {}) } }, { single: () => H.talk()?.f !== f }); if (cut) return any || null; if (word || !Array.isArray(a.msgs)) { if (!H.lost) failed[f] = Date.now(); show(f); if (['gone', 'closed'].includes(word)) H.pull(true); return any || null; } delete failed[f]; here[f] = Date.now(); if (a.pic) await photo.take(a.pic.id, a.pic.img); if (boxOf(f).live !== topicOk(a.live)) keep(f, { live: topicOk(a.live) }); tune(); const got = boxOf(f).got, pic = hisPic(f); any = merge(f, a.msgs.filter(isMsg), !!a.more, since) || any; if (got && hisPic(f) > pic) { picAt = Date.now(); owe = 2; clearTimeout(after); after = setTimeout(() => { if (!document.hidden && H.auto()) H.send().catch(H.oops); }, 4 * SEC); } if (hisLast(f) > his) types(f, false); show(f); if (!again.has(f)) return any; } })().finally(() => { delete asking[f]; });
 }
 // Their page (friends.js) shows what is new without opening it: the messages are asked for, none counts as read, and what came goes into the friend itself, so home and the list say
 // the same. near = whenever that page is drawn: only when the server has a newer one than this phone, and in vain not again for half a minute.
@@ -52,6 +53,9 @@ export async function peek(f) {
   const more = all(f).filter(m => !m.me && m.n > was && m.n > boxOf(f).read).length, last = { n: l.n, me: !!l.me, text: l.text ?? null, photo: l.photo ?? null, habit: l.habit ?? null, at: l.at }; H.patch(s => ({ ...s, friends: s.friends.map(q => (q.id === f ? { ...q, last, unread: (q.unread || 0) + more } : q)) })); H.came(); return any;
 }
 export function near(f) { const n = H.friend(f)?.last?.n, b = boxOf(f), t = near1[f]; if (!n || !H.auto() || document.hidden || asking[f] || (b.got && n <= (b.msgs.at(-1)?.n ?? 0)) || (t?.n === n && ago(t.at) < MIN / 2)) return; near1[f] = { n, at: Date.now() }; peek(f).catch(H.oops); }
+// While he looks at that page the server hears it, as from the messages (read), or a push would come about words that stand in front of him. n: 0 = nothing is read by it.
+// Always before the question whether there is something new: what came before it is then fetched, and what comes after it still rings if he has left.
+export async function beat(f) { if (ago(here[f]) < 25 * SEC || !H.friend(f)) return; here[f] = Date.now(); await H.post({ readto: { friend: f, n: 0 } }, { single: true }); }
 // Their newest one, and their photo of today (the app's day, till 4 AM) for this habit: { id, src ('' = not here yet) }.
 export const newestOf = f => { const l = H.friend(f.id)?.last, m = all(f.id).findLast(q => !q.me); return l && !l.me && l.n > (m?.n ?? 0) ? l : m ?? null; };
 export function photoFor(f, habit) { const m = all(f).findLast(q => !q.me && q.photo && q.habit === habit && todayKey(new Date(q.at)) === H.today() && stands(q)); if (!m) return null; const p = picOf(m); if (!p) photo.want(m.photo); return { id: m.id, src: p?.src ?? '' }; }
@@ -117,9 +121,9 @@ export function undrop(f, m) { if (!m || !H.C.chat?.[f]) return; dropped.delete(
 
 // ---------- how fresh ----------
 // While the page is in view: a light question every 4 seconds, slower when nothing happens. Only when its answer changes are the messages asked for, and if
-// those don't explain it, the scores (at most twice a minute: they have a limit for the day). What I did myself changes it too: then the scores can wait.
+// those don't explain it, the scores (at most twice a minute: they have a limit for the day). What I did myself changes it too: then the scores can wait, unless a photo of theirs has just come (picAt).
 // With the live line up that is only the net under it: every 25 seconds, later every minute. When something just didn't get through, 4 seconds: is there a connection or not?
-let ear = 0, active = 0, mineAt = 0, owe = 0, lookAt = 0; const ago = t => Math.abs(Date.now() - (t || 0)), talking = () => { const c = H.cur(); return c?.name === 'talk' && !document.hidden ? c : null; };
+let ear = 0, active = 0, mineAt = 0, picAt = 0, after = 0, owe = 0, lookAt = 0; const ago = t => Math.abs(Date.now() - (t || 0)), talking = () => { const c = H.cur(); return c?.name === 'talk' && !document.hidden ? c : null; };
 export function listen(anew) {
   tune(); if (anew) { active = Date.now(); clearTimeout(ear); ear = 0; } if (ear || !talking() || !H.auto()) return; const idle = ago(active); if (idle > 120 * MIN) return;
   ear = setTimeout(async () => { const it = ear; let on = true; try { on = await look(); } catch (e) { H.oops(e); } if (ear !== it) return; ear = 0; if (on) listen(); }, anew ? 400 : H.lost || H.missed ? 4 * SEC : hearing() ? (idle < 10 * MIN ? 25 * SEC : MIN) : idle < 2 * MIN ? 4 * SEC : idle < 20 * MIN ? 15 * SEC : MIN);
@@ -129,7 +133,7 @@ export function resend(f) { if (tries[f] && ago(tries[f]) > (boxOf(f).out.find(m
 async function look() {
   const c = talking(); if (!c || !H.auto() || asking[c.f]) return true; const at = Date.now(), sure = hearing() && live.up() < lookAt, { a, word } = await H.post({ glance: 1 }, { single: true }); if (word) return word !== 'limit';
   nearby(c.el.querySelector('.tk-l')); resend(c.f);
-  if (a.v !== H.C.v && ago(failed[c.f]) > MIN / 2) { H.put({ v: a.v }); const his = hisLast(c.f), any = await get(c.f); if (sure && hisLast(c.f) > his && ago(pingAt) > 5 * SEC) deaf = true; if (any) { active = Date.now(); vain = nextAt = 0; } if (any === null) H.put({ v: undefined }); else if (!any) owe = Math.max(owe, ago(mineAt) < 10 * SEC ? 1 : 2); }
+  if (a.v !== H.C.v && ago(failed[c.f]) > MIN / 2) { H.put({ v: a.v }); const his = hisLast(c.f), any = await get(c.f); if (sure && hisLast(c.f) > his && ago(pingAt) > 5 * SEC) deaf = true; if (any) { active = Date.now(); vain = nextAt = 0; } if (any === null) H.put({ v: undefined }); else if (!any) owe = Math.max(owe, ago(mineAt) < 10 * SEC && ago(picAt) > MIN / 2 ? 1 : 2); }
   lookAt = at; if ((owe && ago(H.tried) > (owe > 1 ? MIN / 2 : 3 * MIN)) || (ago(H.C.at) > 5 * MIN && ago(H.tried) > MIN)) { owe = 0; await H.send(); }
   if (ago(here[c.f]) > HERE && ago(active) < 10 * MIN && talking() === c) read(c, true); return true;
 }
