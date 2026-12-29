@@ -3,7 +3,7 @@
 import { marco, ORB_DARK, ICONS, ICON_WORDS } from './face.js';
 import { line, say, kind, LOCK, REV, HEALTH, HELLO, shortName, startName, wholeName, tipName, clipName, named, swapLine, cueLine, generic } from './voice.js';
 import * as N from './nudge.js';
-import { openChat, KEYS } from './chat.js';
+import { openChat, redraw, KEYS } from './chat.js';
 import { digest, seenDue, aliases, todayKey, dayNow, insights, tidy, unlock, monday, earlyFix, back as backReset, rungOf, movedOn, mondayOf, daysFrom, planFrom,
   health, snoozed, brainEmpty, counted, rate, setClock, marcoClock, wall, clock, calDay, ahead, byTime, whenTx, windowOf } from './brain.js';
 import { hoursText, hoursToday, needsSun, parseHours, placeFrom, stateOf, within } from './hours.js';
@@ -923,14 +923,14 @@ function settings() {
     
     ${P.place() ? '<div class="set" data-act="install" role="button"><b>Home screen<i class="sub soft">Opens like an app</i></b><span class="go">Add me</span></div>' : ''}
     ${LINK ? `<div class="set" data-act="gadget" role="button"><b>Your Marco<i class="sub soft">${gadgetLine()}</i></b><span class="go">${linked() ? 'Open' : 'Link'}</span></div>` : ''}
-    ${ownBrain() ? `<div class="set" data-act="ckey" role="button"><b>Chat<i class="sub soft">${keyLine()}</i></b><span class="go">${KEYS.get() ? 'Change' : 'Add key'}</span></div>` : ''}
+    ${KEYS.get() || noKey() ? `<div class="set" data-act="ckey" role="button"><b>Chat<i class="sub soft">${keyLine()}</i></b><span class="go">${KEYS.get() ? 'Change' : 'Add key'}</span></div>` : ''}
     ${F.myName() ? `<div class="set" data-act="frme" role="button"><b>Friends<i class="sub soft">Name, rules, delete</i></b><span class="go">Open</span></div>` : ''}
     ${accRow()}
     <div class="lnk" data-act="close" role="button">Close</div>`);
 }
-// ---------- his own Claude key (Settings > Chat, only on a phone linked to a Marco) ----------
-const keyLine = () => (!KEYS.get() ? 'Runs on your own Claude key' : { nocredit: 'Key is out of credit', badkey: 'Key stopped working', scope: 'Key needs one workspace' }[S.chatErr?.e] ?? `Your key ends in ${KEYS.get().slice(-4)}`);
-const keySheet = (note = '') => sheet(`<h3>Chat key</h3><div class="soft bk-note">${note ? esc(note) : 'Get one at <a class="klink" href="https://platform.claude.com/keys/api-keys" target="_blank" rel="noopener">platform.claude.com</a>'}</div>
+// ---------- his own Claude key (Settings > Chat; not where Ori's key pays) ----------
+const keyLine = () => (!KEYS.get() ? 'Needs a Claude key' : { nocredit: 'Key is out of credit', badkey: 'Key stopped working', scope: 'Key needs one workspace' }[S.chatErr?.e] ?? `Your key ends in ${KEYS.get().slice(-4)}`);
+const keySheet = (note = '') => sheet(`<h3>Chat key</h3><div class="soft bk-note">${note ? esc(note) : 'Get one at <a class="klink" href="https://platform.claude.com/keys/api-keys" target="_blank" rel="noopener">platform.claude.com</a><br>You pay Claude, about 1¢ a message.'}</div>
   <form data-form="ckey" class="bk-in"><input id="ck" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="sk-ant-…"><button class="lt" type="submit">Save</button></form>
   ${KEYS.get() ? '<div class="lnk" data-act="ckeyno" role="button">Remove key</div>' : ''}<div class="lnk" data-act="close" role="button">Close</div>`);
 async function newKey(v) {                                // one tiny message proves it before it's kept; a key with no credit is right, so it's kept too
@@ -1050,9 +1050,9 @@ function accAct(a, el) {
   accUp().then(m => m.act(a, el)).catch(() => sheet('<h3>Sign in</h3><div class="soft acs">No connection. Try again.</div><div class="lnk" data-act="close" role="button">Close</div>'));
 }
 // Does the account still have this phone's code? The other phone may have picked other progress. At most every 3 hours.
-function accLook() {
-  const A = acc(); if (!A.in || navigator.onLine === false || (!A.todo && !A.del && Math.abs(Date.now() - (A.look || 0)) < 3 * 3600e3)) return;
-  accUp().then(m => m.settle({ quiet: true }).then(() => { if (clear()) { render(); m.tell(); } })).catch(() => {});
+function accLook(every = 3 * 3600e3) {
+  const A = acc(); if (!A.in || navigator.onLine === false || (!A.todo && !A.del && A.chat !== undefined && Math.abs(Date.now() - (A.look || 0)) < every)) return;
+  accUp().then(m => m.settle({ quiet: true }).then(() => { if (clear()) { render(); m.tell(); } redraw(); })).catch(() => {});
 }
 // Offered once ever: ticks on 3 days, nothing else asked or open, online. Shown = offered: closing it is a no.
 const accOffer = () => setTimeout(() => { const A = acc(); if (!ACC || A.in || A.over || A.no || S.acNo || !S.tapped || said || inst || instSoon || navigator.onLine === false || !clear() || closing || queue().length) return;
@@ -1064,7 +1064,7 @@ function accStart(first = false) {
   accLook(); accOffer();
 }
 if (ACC) { B.holds(async () => { if (!acc().del) return false; if (navigator.onLine !== false) await accUp().then(m => m.settle({ quiet: true })).catch(() => {}); return !!acc().del; });
-  B.told(() => { if (clear()) render(); else homeKey = ''; }); addEventListener('online', accLook); }
+  B.told(() => { if (clear()) render(); else homeKey = ''; }); addEventListener('online', () => accLook()); }
 // ---------- Marco on the home screen (install.js) ----------
 // Closing it any way (Not now, Back) counts as an answer; opening the page again without one shows it again.
 let inst = null;                                         // { at, bring, save, note }: what the open page shows
@@ -1679,14 +1679,15 @@ function whichDay(d, from) {
 
 // ---------- Add / Edit habit: the When row, the plan fields, save (spec 2A, 3, 5) ----------
 // Chat counts as offline with no connection, or for a while after it failed (10 min; 6 h when it's off or talked out).
-// A phone linked to a Marco (still, or once) chats on its own Claude key, never on Ori's credit.
-const ownBrain = () => LINK && !!S.link, noKey = () => ownBrain() && !KEYS.get();
+// Everybody chats on a Claude key of their own (Ori, 2026-12-28). Only an account Ori chose runs on Ori's: the server decides that and says so
+// at each look (acc().chat: 1 yes, 0 no, not there = not asked yet, then a message finds out).
+const guest = () => { const A = acc(); return !!A.in && A.chat !== 0; }, noKey = () => !KEYS.get() && !guest();
 const chatUp = () => !!FN_CHAT && !noKey() && navigator.onLine !== false
-  && !(S.chatErr && Date.now() - S.chatErr.at < (['limit', 'nokey'].includes(S.chatErr.e) ? 6 * 3600e3 : 600e3));
+  && !(S.chatErr && S.chatErr.e !== 'addkey' && Date.now() - S.chatErr.at < (['limit', 'nokey'].includes(S.chatErr.e) ? 6 * 3600e3 : 600e3));
 const shapeUp = () => shapeReady() && chatUp();          // Shape it with Marco: only once the shaping chat ships (step 8)
-const talk = (extra = {}) => openChat({ S, key: CLOUD.key, face: () => marco(mood(), 0, 0, { joy: boopM != null }), su: shapeSU, digest: () => digest(S, new Date(), chatMore()), aliases: () => ({ ...aliases(S), home: homeAsk()?.key }), today: () => todayKey(),
+const talk = (extra = {}) => { if (noKey() && acc().in) accLook(60e3); return openChat({ S, key: CLOUD.key, face: () => marco(mood(), 0, 0, { joy: boopM != null }), su: shapeSU, digest: () => digest(S, new Date(), chatMore()), aliases: () => ({ ...aliases(S), home: homeAsk()?.key }), today: () => todayKey(),
   apply: chatAct, save: () => { save(); }, onClose: () => render(), refresh: () => render(), down: () => !chatUp(),
-  own: () => (ownBrain() ? { own: 1, key: KEYS.get() } : null), noKey, askKey: () => { addEventListener('popstate', () => setTimeout(keySheet, 30), { once: true }); history.back(); }, ...extra });
+  own: async () => { if (KEYS.get()) return { own: 1, key: KEYS.get() }; const tok = guest() && await accUp().then(m => m.token()); return tok ? { tok } : null; }, barred: () => { if (acc().in) accKeep({ chat: 0 }); }, noKey, askKey: () => { addEventListener('popstate', () => setTimeout(keySheet, 30), { once: true }); history.back(); }, ...extra }); };
 const cap = s => s[0].toUpperCase() + s.slice(1);
 let joyT;                                                // Marco's happy face for a moment (no full redraw of its own)
 function joy() { boopM = 1; clearTimeout(joyT); joyT = setTimeout(() => { boopM = null; }, 2500); }
@@ -1824,7 +1825,7 @@ function act(a, el) {
     case 'lostno': if (itemUnseen()) return; S.link.later = SES; break;
     case 'gadget': gadget(); return;
     case 'ckey': keySheet(); return;
-    case 'ckeyno': KEYS.set(''); delete S.chatErr; closeSheet(); toast('Key removed. Chat is off.'); break;
+    case 'ckeyno': KEYS.set(''); delete S.chatErr; closeSheet(); toast(noKey() ? 'Key removed. Chat is off.' : 'Key removed.'); break;
     case 'gvac': { const on = el.dataset.v === '1'; M?.tell('pause_all', { on }, 'all'); gadget({ vac: on }); return; }
     case 'gdemo': M?.tell('demo', {}); toast('Watch Marco!'); closeSheet(); return render();
     case 'gzone': M?.useZone(); gadget({ note: 'Marco’s clock will follow this phone.' }); return;

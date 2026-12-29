@@ -29,6 +29,11 @@ async function call(body) {
     const j = await ask(body, tok); return ['auth', 'who'].includes(j.error) ? over() : j;
   } catch { return { error: 'net' }; }
 }
+// The sign-in as it is now, for a chat that runs on Ori's key (solo-chat). '' = it is over. No connection = throws.
+export async function token() {
+  const { data, error } = await Promise.race([auth().then(a => a.getSession()), new Promise((_, no) => setTimeout(no, 12e3))]), tok = data?.session?.access_token;
+  if (error && (lost(error) || error.status === 429)) throw error; if (!tok) { over(); return ''; } return tok;
+}
 // A name and a password go in, a sign-in comes back, and the library keeps that one. how: 'join' (a new account) | 'in'.
 async function enter(how, name, pass) {
   if (navigator.onLine === false) return { error: 'net' };
@@ -47,7 +52,7 @@ let going = null;
 export const settle = (o = {}) => (going ??= look(o).finally(() => { going = null; }));
 async function look({ quiet = false, start = false }) {
   let r = await call({ get: 1 }), first = false; const { del } = H.acc();
-  if (del && r.error === 'auth') { await gone(); return 'gone'; } if (r.error) return r.error; H.keep({ look: Date.now() });
+  if (del && r.error === 'auth') { await gone(); return 'gone'; } if (r.error) return r.error; H.keep({ look: Date.now(), chat: r.chat ? 1 : 0 });
   if (del) {      // was it deleted? The code is still there: no. Only the sign-in is left: the rest of it goes too
     if (!r.code) { r = await call({ delete: 1 }); if (r.error && r.error !== 'auth') return r.error; await gone(); return 'gone'; } H.keep({ del: undefined }); }
   if (!r.code) {
@@ -96,7 +101,7 @@ async function sign(how) {
   if (!nameOk(name)) { wrong(SAY.name); return n.focus(); } if (!pass && document.activeElement === n) return p.focus(); const no = badPass(pass); if (no) { wrong(SAY[no]); return p.focus(); }
   busy = true; cover(); const done = press('One moment…'), r = await enter(how, name, pass); busy = false; done();
   if (r.error) { if (p.isConnected && H.sheetUp()) { asWas(); wrong(SAY[r.error] ?? SAY.down); if (r.error === 'taken') mine(); (r.error === 'taken' ? n : p).focus(); } else clean(); return; }
-  H.keep({ name: r.name || name, in: 1, over: undefined, tell: how === 'join' ? 1 : undefined, todo: 1, other: undefined, del: undefined, no: 1 }); H.S.acNo = 1; H.persist(); await finish({ start: how === 'join' }); clean();
+  H.keep({ name: r.name || name, in: 1, chat: undefined, over: undefined, tell: how === 'join' ? 1 : undefined, todo: 1, other: undefined, del: undefined, no: 1 }); H.S.acNo = 1; H.persist(); await finish({ start: how === 'join' }); clean();
 }
 // The name is taken, maybe by himself: the way in stands out.
 const mine = () => { const l = document.querySelector('#sheet [data-act="acin"]'); l?.classList.add('lav'); };

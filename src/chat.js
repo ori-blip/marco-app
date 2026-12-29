@@ -14,7 +14,7 @@
 // habit even if another chat opened meanwhile; Back partway, then "Ask Marco anything" resumes the shaping while its chips
 // are live; Back at the setup step counts as Later; the setup question gets its own line; taps on chips drawn under 400 ms
 // ago are ignored (a double tap never hits the next row).
-// A phone linked to a real Marco brings its own Claude key (Ori, 2026-12-23): Ori's credit is never used for it, so without a
+// Everybody brings a Claude key of their own, except the accounts Ori chose (2026-12-28; solo-chat). A phone linked to a real Marco did so before (Ori, 2026-12-23): Ori's credit is never used for it, so without a
 // key the chat is off and says where to add one. The key lives only in KEYS below: not in the app's data, never in a backup.
 import { FN_CHAT } from './config.js'; import { cut } from './habit.js'; import { ui } from './friends-ui.js'; import { pick } from './friends-photo.js';
 
@@ -25,7 +25,7 @@ const CAM = `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke=
 // Chat failing (spec 5d rule 5, only inside chat): "Chat's resting. Taps still work." Off or talked out say so.
 const RESTING = 'Chat’s resting. Taps still work.';
 const FAIL = { nokey: 'My brain isn’t switched on yet. Soon!', limit: 'I’m talked out for today. Tomorrow?', down: RESTING, net: RESTING,
-  addkey: 'Add your Claude key in Settings.', badkey: 'Your Claude key stopped working. Check it in Settings.', scope: 'Your Claude key needs one workspace. Make a new one.',
+  addkey: 'I need a Claude key to chat.', badkey: 'Your Claude key stopped working. Check it in Settings.', scope: 'Your Claude key needs one workspace. Make a new one.',
   nocredit: 'Your Claude key is out of credit.', busy: 'Too fast for me. Try again in a minute.' };
 const BOX = 'solo-claude-key';
 export const KEYS = {
@@ -224,6 +224,8 @@ function draw() {
   C.setBtn?.(); scrollEnd();
 }
 
+// The account was looked up while the chat stands open: may he chat now?
+export const redraw = () => { if (C?.el?.isConnected && !busy) draw(); };
 async function send(t, img, hid = false) {
   const { S } = C, at = Date.now(), dayKey = C.today();   // the day you meant, even if the reply lands after midnight
   const mine = { r: 'u', t: t || (img ? '📷' : ''), at, ...(img ? { photo: img.thumb } : {}), ...(hid ? { hid: 1 } : {}) };
@@ -237,12 +239,13 @@ async function send(t, img, hid = false) {
   const msgs = S.chat.filter(m => !m.err && (m.at ?? 0) > at - SESSION).slice(-8).map(m => ({ r: m.r, t: m.photo && m !== mine ? `[sent a photo] ${m.t === '📷' ? '' : m.t}`.trim() : m.t }));
   let out;
   try {
-    const r = await fetch(FN_CHAT, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: C.key },
-      body: JSON.stringify({ v: 4, secret: S.secret, data: C.digest(), msgs, ...(img ? { img: img.data } : {}), ...(shape ? { shape } : {}), ...C.own?.() }) });
+    const pays = await C.own?.(), r = await fetch(FN_CHAT, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: C.key },
+      body: JSON.stringify({ v: 4, secret: S.secret, data: C.digest(), msgs, ...(img ? { img: img.data } : {}), ...(shape ? { shape } : {}), ...pays }) });
     out = await r.json().catch(() => ({ error: 'down' }));
   } catch { out = { error: 'net' }; }
   if (out?.error || typeof out?.reply !== 'string') {
     busy = false;
+    if (out?.error === 'addkey') C.barred?.();
     mine.err = 1;                                                // this message is not sent again
     S.chatErr = { at: Date.now(), e: String(out?.error || 'down') };   // the Add page hides "Shape it with Marco" for a while
     if (ss) C.su?.fail(sid);                                    // the wish is already saved: it gets its setup item (spec 5b)
