@@ -13,7 +13,7 @@ import { address, place } from './install.js';
 import { ui, ownSays, SHEETS, headFace, visitor, guest as guestHtml, badge } from './friends-ui.js';
 import * as chat from './friends-chat.js';
 import * as photo from './friends-photo.js';
-import { undone, stop, codeText, pair, week, friend as says, talk as talkTop, dayLine, clock, cardLine, starts, perWeek, news as words, stopping, removing, and, invitation, share, sees, err, ERR, offline, UNHEARD, dayName, startDay, dated, hour, MOVIE } from './friends-words.js';
+import { undone, stop, codeText, pair, tiles, week, friend as says, talk as talkTop, dayLine, clock, cardLine, starts, perWeek, news as words, stopping, removing, and, invitation, share, sees, err, ERR, offline, UNHEARD, dayName, startDay, dated, hour, MOVIE } from './friends-words.js';
 import { slotsFor, planOf, marksOf, keepOf, prevOf, scoreOf, weekPlan, countsFor, alike, cleanCode } from './friends-rules.js';
 
 const BOX = 'solo-friends-1', MIN = 60_000, HOUR = 60 * MIN, NO_ANSWER = 15_000, SOON = 8000, LONG = 30_000, MOST = 3, ALL = 9;       // MOST = friends, and habits with one of them; ALL = habits with all of them. SOON = an invite says "No connection" after that, and its call goes on till LONG
@@ -315,14 +315,15 @@ function accept(st, nth, said) {
 
 // Everything the server needs from me. As text it says whether anything is new since the last time.
 function news() {
-  const fr = mine(), sure = sureDay(), open = (C.st?.races ?? []).filter(r => runs(r) && !r.asked && fr.slots?.[fr.one?.[r.id]]), pushes = C.st?.me.push && C.st.can.push && ctx.pushOn();
+  const fr = mine(), sure = sureDay(), open = (C.st?.races ?? []).filter(r => runs(r) && !r.asked && fr.slots?.[fr.one?.[r.id]]), pushes = C.st?.can.push && ctx.pushOn();      // one switch for all of it, in Settings (Ori, 2026-12-28)
+ 
   const desk = ctx.deskNow(), there = desk ? Object.fromEntries(habits().filter(f => shares(f) && fr.slots?.[f.id] && Number.isInteger(f.mid) && f.mid >= 0).slice(0, 8).map(f => [fr.slots[f.id], f.mid])) : {};      // what is ticked on my desk Marco counts too
   const plan = (Object.keys(C.bye).length && sentPlan()) || planNow(fr.slots ?? {});                     // a deleted habit mustn't look like a break before the server hears that it's over
   return { tz: ctx.tz(), mid: ctx.mid(), plan, days: C.marks, one: Object.fromEntries(open.map(r => [r.id, fr.slots[fr.one[r.id]]])), ...(sure ? { sure } : {}), ...(pushes ? { push: true, phone: ctx.S.secret } : {}), ...(Object.keys(there).length ? { desk: { phone: desk, slots: there } } : {}) };
 }
 // Is something of the week that is awaited (or of this one) still only on this phone?
 function toSend(r) { const had = parse(C.sent), now = news(), w = r.closing ?? { from: r.start, to: r.end }, in7 = days => JSON.stringify(Object.entries(days ?? {}).filter(([d, s]) => s && d >= w.from && d <= w.to).sort()); return (r.closing && (now.sure ?? '') > (had.sure ?? '')) || in7(now.days) !== in7(had.days); }
-const unsent = () => JSON.stringify(news()) !== C.sent, plays = () => (C.st?.races ?? []).some(r => runs(r) && !r.asked);
+const unsent = () => JSON.stringify(news()) !== C.sent, plays = () => (C.st?.races ?? []).some(r => runs(r) && !r.asked) || (!!C.st?.can.push && !C.st.me.push && ctx.pushOn());      // or he switched notifications on, and Friends doesn't know yet
 const resting = () => C.rest > Date.now() && C.rest <= Date.now() + HOUR, may = () => on() && !!mine().key && !!mine().ok && !C.moved;
 const auto = () => may() && !C.out && !resting() && C.quiet !== utc();                               // calls nobody tapped for
 const telling = (more = {}) => { const it = news(); return [{ sync: { ...it, ...(C.read.length ? { seen: C.read.slice(0, 100) } : {}), ...more } }, { said: JSON.stringify(it) }]; };
@@ -560,7 +561,7 @@ const score = m => (m.kind === 'on' && m.counts && !m.week ? `${m.me.n} – ${m.
 // Who still owes something, for the scoreboard over the messages: one picture each at most, and all of it in words for whoever has it read out.
 const owes = ms => { const of = mine => { const all = ms.filter(m => m.owed?.mine === mine).map(m => m.owed); return all.length ? { e: all[0].e, says: all.map(o => `${o.who} ${o.what}`).join('. ') } : null; }; return { me: of(false), him: of(true) }; };
 const givesIn = ms => and([...new Set(ms.map(m => m.gives).filter(Boolean))]);           // what blocking them gives up, all habits together
-const newsOn = id => !!C.st?.me.push && !!C.st.can.push && ctx.pushOn() && !friends().find(f => f.id === id)?.muted;
+const newsOn = id => !!C.st?.can.push && ctx.pushOn() && !friends().find(f => f.id === id)?.muted;
 // The invite, one screen that changes in place. d.at says where it stands.
 const INVITE = {
   look: () => ({}),
@@ -812,7 +813,7 @@ async function request(c, p, f, { goal, prize, start }, name = shortName(f), aga
 }
 function goAsked(id, c) { const r = raceOf(id); if (!r) return; seen(n => n.kind === 'asked' && n.race === id); const all = choices(r.habit, person1(them(r)?.friend)), d = { by: nameIn(r), at: firstOf(all), skip: false }; return c ? swap(c, 'asked', { race: id, d }) : open('asked', { race: id, d }); }
 // Once per person, right when it makes sense: may Marco tell him what the friend does?
-function bell(name) { if (C.asked.bell || !C.st?.can.push || C.st.me.push || !ctx.pushOk()) return; later('bell', today()); open('bell', { d: { name } }); }
+function bell(name) { if (C.asked.bell || !C.st?.can.push || ctx.pushOn() || !ctx.pushOk()) return; later('bell', today()); open('bell', { d: { name } }); }
 async function pushes(c) {
   if (!await ctx.askPush()) { c.status = ctx.blocked; draw(c); return false; }
   quick({ k: 'push' }); return true;
@@ -906,7 +907,7 @@ const DO = {
   // the three dots
   frdots(c) { if (c.name === 'friends') return open('waits', { d: { id: c.d.id } }); if (c.name === 'photo') return open('msg', { f: c.f, d: { id: c.d.id, me: !!chat.find(c.f, c.d.id)?.me } }); if (['friend', 'talk'].includes(c.name)) return open('more', { f: c.f }); open(canRest(raceOf(c.race)) ? 'dots' : 'stop', { race: c.race }); pull(true); }, frstop: c => from(c, () => { open('stop', { race: c.race }); pull(true); }), frsees: c => open('sees', { f: c.f }),      // the newest score, for what the sheet says
   async frnews(c, d) {
-    const pal = c.f, on = d.v === '1'; if (on && !(C.st.me.push && ctx.pushOn()) && !await pushes(c)) return;
+    const pal = c.f, on = d.v === '1'; if (on && !ctx.pushOn() && !await pushes(c)) return;
     if (!on || friends().find(f => f.id === pal)?.muted) quick({ k: 'mute', f: pal, on: !on }); good(c);
   },
   frbreak(c) { const fr = ctx.S.fr; fr.rest = { ...fr.rest, ...Object.fromEntries((c.race ? [habitOf(raceOf(c.race))] : mineIn(person1(c.f))).flatMap(racesOf).map(id => [id, 1])) }; ctx.save(); send().catch(oops); ctx.closePage(); },
@@ -1003,6 +1004,7 @@ async function answer(it, yes) {
   if (it.kind === 'friends') { read(); return yes && goFriend(it.friend) ? undefined : ctx.render(); }
   if (!r) { read(); return ctx.render(); }
   if (it.kind === 'asked') { if (yes) return void goAsked(r.id); later('asked:' + r.id, today()); return ctx.render(); }
+  if (yes && it.kind === 'cheer') { read(); ctx.render(); return bell(nameIn(r)); }      // whoever likes a clap may want the next one on the phone: asked once, only if news is off
   if (yes && it.kind === 'week') return void goPair(r.id);      // the week's page first: what came after it ("Sam stopped.") is only read once it has been shown
   if (it.kind === 'sure') { sure(null, r.id, sunday(r, yes)).catch(oops); return ctx.render(); }
   if (yes && it.kind === 'joined' && them(r)?.friend && goFriend(them(r).friend)) return void read();      // its page says who's in, so it is read there
@@ -1025,10 +1027,10 @@ export const guest = asks => guard(() => {
 }, '');
 // The words over him, or a small picture and what it is for.
 function said(m, asks) { if (!m || m.me || !m.photo) return { text: textOf(m).replace(/\b(https?:\/\/|www\.)\S+/gi, 'Link') }; if (!asks) photo.want(m.photo); return photo.isGone(m.photo) ? { text: '' } : { photo: true, src: photo.pic(m.photo)?.src, text: m.habit || 'Photo' }; }
-// A tile on home: whose letter it carries (of several friends: the one with the newest news) and what stands under its name ('' = its own line stays).
+// A tile on home: the letter of every friend who does it with me, and what stands under its name ('' = its own line stays).
 // A break from the challenge this habit is in: 1 = this week, 0 = from Monday, null = none (the weekly-goal message stays quiet then).
 export const breakOf = f => guard(() => { const id = racesOf(f).find(id => mine().rest?.[id]), r = id && raceOf(id); return r ? +!!r.people.find(p => p.me)?.out : null; }, null);      // the week that runs, also while last week still waits for its winner
-export const tile = f => guard(() => { const ids = racesOf(f).filter(id => raceOf(id)?.state === 'on'), n = unread().filter(it => ids.includes(it.race)).sort((a, b) => (a.at < b.at ? 1 : -1))[0], id = n?.race ?? (ids.includes(C.last) ? C.last : ids[0]), m = id ? look(raceOf(id)) : null; return m ? { letter: m.letter, line: m.tile } : null; }, null);
+export const tile = f => guard(() => tiles(racesOf(f).map(raceOf).filter(r => r?.state === 'on').map(look).sort((a, b) => (a.name < b.name ? -1 : 1))), null);
 // Who does this habit with me? { name, days } or null. A question nobody answered yet counts too.
 export const sharedWith = f => guard(() => { const id = racesOf(f)[0], r = id && raceOf(id); return r ? { name: palIn(r), days: r.habit.goal } : null; }, null);
 export const visitorOf = it => guard(() => {

@@ -132,7 +132,7 @@ ui.week = v => { const { w } = v; return page({ cls: 'res', left: 'close', look:
 
 // ---------- one question, one answer ----------
 // Asked once, right after the first habit with a friend: with an example, so it's clear what would come.
-const FEW = 'One a day at most, 8 AM to 10 PM.';
+const FEW = 'A few a day at most, 8 AM to 10 PM.';
 ui.bell = v => page({ cls: 'ask', left: 'close',
   body: `<div class="ping2"><span class="av">${marco(5, 0, 0)}</span><span><small>Marco<time>for example</time></small><b>${esc(v.name)} did it. Your move.</b></span></div>${GAP}${title(`News from ${v.name}?`, FEW)}`,
   bottom: foot(v, ['frbell', 'Yes, tell me'], null, [['frnobell', 'Not now']]) });
@@ -166,7 +166,7 @@ ui.counts = v => sheet('Which habit counts?', `${v.list.length ? `<div class="ro
 ui.starts = v => v.days ? sheet('When does it start?', `<div class="wks" role="radiogroup" aria-label="When does it start?">${[...NAMES7].map(d => `<em aria-hidden="true">${d}</em>`).join('')}${v.days.map((d, i) => { const at = i ? null : { style: `grid-column:${v.lead + 1}` }, in1 = `${d.tag ? `<small>${esc(d.tag)}</small>` : ''}<b>${d.n}</b>`; return d.no ? `<span${attrs({ ...at, class: 'dn' })}>${in1}</span>` : tap(d.on ? 'on' : '', 'frmonday', in1, { v: d.day }, { ...at, role: 'radio', 'aria-checked': String(!!d.on), 'aria-label': d.name }); }).join('')}</div>${shut()}`)
   : sheet('When does it start?', `<div class="rows pickone" role="radiogroup">${v.list.map(d => tap(`ro op${d.on ? ' on' : ''}`, 'frmonday', `<b>${esc(d.name)}</b>${d.on ? svg(IC.yes, 20, 2.6) : ''}`, { v: d.day }, { role: 'radio', 'aria-checked': String(!!d.on) })).join('')}</div><p class="sp">It always starts on a Monday.</p>${shut()}`);
 ui.more = v => sheet(v.name, `${row('frsees', `What ${v.name} sees`)}
-  ${tap('set', 'frnews', `<span><b>News from ${esc(v.name)}</b><small>${v.news ? 'One a day at most, 8 AM to 10 PM' : `Only in Marco. ${v.name.length > 9 ? 'They aren’t' : `${esc(v.name)} isn’t`} told`}</small></span><i class="tg${v.news ? ' on' : ''}"></i>`, { v: v.news ? 0 : 1 }, { role: 'switch', 'aria-checked': String(v.news) })}
+  ${tap('set', 'frnews', `<span><b>News from ${esc(v.name)}</b><small>${v.news ? 'A few a day at most, 8 AM to 10 PM' : `Only in Marco. ${v.name.length > 9 ? 'They aren’t' : `${esc(v.name)} isn’t`} told`}</small></span><i class="tg${v.news ? ' on' : ''}"></i>`, { v: v.news ? 0 : 1 }, { role: 'switch', 'aria-checked': String(v.news) })}
   ${v.plays ? pause(v, 'Take a break') : ''}
   ${v.room ? row('fradder', 'Invite another friend') : ''}${row('frremove', `Remove or report ${v.name}`)}${say(v)}${shut()}`);
 ui.sees = v => { const line = (ok, t) => `<div class="ln${ok ? ' ok' : ''}">${ok ? svg(IC.yes, 18, 2.6, '#7FDDB8') : svg('<path d="M17 7 7 17M7 7l10 10"/>', 18, 2.4, 'rgba(246,238,243,.5)')}<span>${esc(t)}</span></div>`;

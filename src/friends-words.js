@@ -114,6 +114,13 @@ export function pair(r, day, o = {}) {
   // Under the habit's name on home. Never his own zero (spec 2C): then the friend's number alone, "Sam did 2". A long name is "They": the line stays one row, also on a small phone.
   function tile() { const n = B?.name ?? '', who = n.length < 8 ? n : n.split(/\s+/)[0], did = Math.max(b, [...(B?.days ?? '')].filter(d => d !== '0').length); return me.out && o.paused ? 'On a break' : kind !== 'on' || rest || !(a || b) ? '' : !a ? `${who && who.length < 8 ? who : 'They'} did ${did}` : `${a} – ${b} ${a > b ? 'ahead' : a < b ? 'behind' : 'tied'}`; }
 }
+// The same on home for a habit I do with several friends (ms = what pair() says about each): every letter (from three on the first and how many more: a tile is narrow), and where I stand among all of us. Without a day of my
+// own it is the one who leads, as with one friend. One score says it for one of them only, and the other challenge seems to be gone (Ori, 2026-12-28).
+export function tiles(ms) {
+  if (!ms.length) return null; const all = ms.map(m => m.letter), letters = all.length > 2 ? [all[0], `+${all.length - 1}`] : all, on = ms.filter(m => m.kind === 'on' && !m.rest && (m.me.n || m.him.n)); if (on.length < 2) return { letters, line: (on[0] ?? ms.find(m => m.tile) ?? ms[0]).tile };
+  const me = m => Math.min(m.me.n, m.goal), him = m => Math.min(m.him.n, m.goal), top = on.reduce((a, b) => (him(b) > him(a) ? b : a)); if (!on.some(me)) return { letters, line: top.tile };
+  const ahead = on.filter(m => him(m) > me(m)).length, level = on.some(m => him(m) === me(m)), place = ['1st', '2nd', '3rd'][ahead] ?? `${ahead + 1}th`; return { letters, line: level ? `Tied ${place} of ${on.length + 1}` : `${place} of ${on.length + 1}` };
+}
 // What "Remove" and "Block" cost me: a week I'm ahead in that isn't called yet, and what is owed to me. After "You give up".
 const loses = (owed, week) => [week && `${week} week`, owed && 'what’s owed'].filter(Boolean).join(' and ');
 // What the Stop sheet says, line by line. Delete: ms = everybody who shares that habit. Then the ones I'm behind come one by one, and what

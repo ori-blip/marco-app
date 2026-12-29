@@ -754,7 +754,7 @@ function home() {
       : (at != null && nameTime(h.name) === at ? '' : when) || tileSched(h), fr = F.tile(h);   // the time is in the name: say it once (Ori, 2026-12-21); fr: a friend does it too, his letter and the score
     const hit = ok && said && just === h.id;
     return `<div class="tile${ok ? ' ok' : ''}${rest || over.includes(h) ? ' rest' : ''}${hit ? ' just' : ''}"${hit ? ` style="--ago:-${Date.now() - justAt}ms"` : ''} data-act="habit" data-id="${h.id}" role="button">
-      <div class="ring" data-act="tick" data-id="${h.id}" role="button">${ok ? chk() : iconOf(h)}</div><b>${glue(esc(h.name))}</b><span>${fr?.line && !h.paused ? esc(fr.line) : line}</span>${fr ? `<em class="wth">${esc(fr.letter)}</em>` : ''}</div>`;
+      <div class="ring" data-act="tick" data-id="${h.id}" role="button">${ok ? chk() : iconOf(h)}</div><b>${glue(esc(h.name))}</b><span>${fr?.line && !h.paused ? esc(fr.line) : line}</span>${fr ? `<div class="wths">${fr.letters.map(l => `<em class="wth">${esc(l)}</em>`).join('')}</div>` : ''}</div>`;
   }).join('');
   // Up to 3 to-dos between the habits and the buttons (Ori, 2026-12-17). 1-2 sit centred in the free space,
   // 3 start just under the habits. If the phone is too short for all of them, fitTodos() hides the last ones into "N more".
@@ -907,8 +907,9 @@ const timesBox = () => { const l = rems(), T = l.map(r => r[1]); return `<div cl
   l.map(([n, m, o], i) => `<label><span>💪</span><b class="rn"><em>${esc(remName(o))}</em>${o?.d ? `<i class="soft">${esc(scheduleText({ days: o.d }))}</i>` : ''}</b>${timeSel(i ? `rem${n}` : 'mid', REM.from, REM.to, m, T.filter(t => t !== m), l.length > 1 ? '<option value="x">Remove</option>' : '').replace('<select', `<select data-rem="${n}"`)}</label>`).join('')}${
   l.length < REM.max ? '<div class="radd" data-act="remadd" role="button">+ Add a reminder</div>' : ''}<label><span>🌙</span>How did your day go?${timeSel('eve', 1080, 1290)}</label></div>`; };
 const maxDay = () => { const l = rems(), n = Math.max(...[0, 1, 2, 3, 4, 5, 6].map(d => l.filter(r => !r[2]?.d || r[2].d >> d & 1).length)); return `Max ${(l.length > 1 || l[0][2] ? 3 + n : 3) + (weekly() ? 1 : 0)} a day`; };
+const mostDay = () => maxDay() + (F.myName() ? ', plus friends' : '');      // one switch for his reminders and what friends do
 function remDraw(n) {                                              // in place: the rows stay where they are, by time again when Settings opens
-  const box = document.querySelector('#sheet .times'); if (!box) return; box.outerHTML = timesBox(); const s = document.querySelector('#sheet .nmax'); if (s) s.textContent = maxDay();
+  const box = document.querySelector('#sheet .times'); if (!box) return; box.outerHTML = timesBox(); const s = document.querySelector('#sheet .nmax'); if (s) s.textContent = mostDay();
   if (n) document.querySelector(`#sheet [data-rem="${n}"]`)?.focus({ preventScroll: true });
 }
 function settings() {
@@ -916,7 +917,7 @@ function settings() {
   const cloud = N.cloudReady() && N.pushOk();
   sheet(`<h3>Settings</h3>
     <div class="set"><b>Marco’s jokes</b><div class="seg"><span class="${S.spicy ? 'on' : ''}" data-act="voice" data-v="1" role="button">Spicy</span><span class="${S.spicy ? '' : 'on'}" data-act="voice" data-v="0" role="button">Nice</span></div></div>
-    <div class="set"><b>Phone check-ins<i class="sub soft nmax">${maxDay()}</i></b>${cloud
+    <div class="set"><b>Notifications<i class="sub soft nmax">${mostDay()}</i></b>${cloud
       ? `<div class="seg"><span class="${S.nudge.on ? 'on' : ''}" data-act="nudge" data-v="1" role="button">On</span><span class="${S.nudge.on ? '' : 'on'}" data-act="nudge" data-v="0" role="button">Off</span></div>`
       : `<span class="soft">${N.cloudReady() && P.place() ? 'Home screen first' : 'Coming soon'}</span>`}</div>${note ? `<div class="note soft">${esc(note)}</div>` : ''}
     ${cloud && S.nudge.on ? timesBox() : ''}
@@ -1344,7 +1345,7 @@ function pingAt(x) {
 // A to-do's ping: one notification at that minute, whatever the hour, on top of the 3 check-ins a day (solo-nudges ringing()).
 function setPing(t, p) {
   delete t.up; t.on = p.on; t.at = p.at;
-  const chip = `⏰ ${whenTx(t)}: ${t.name}`; return !S.nudge.on ? [chip, 'Couldn’t ping: check-ins are off'] : window.Notification?.permission !== 'granted' ? [chip, 'Couldn’t ping: the phone blocks it'] : chip;
+  const chip = `⏰ ${whenTx(t)}: ${t.name}`; return !S.nudge.on ? [chip, 'Couldn’t ping: notifications are off'] : window.Notification?.permission !== 'granted' ? [chip, 'Couldn’t ping: the phone blocks it'] : chip;
 }
 // A name with its time changed, am/pm included ("Laptop shut by 8" + 9pm), or null when there's no telling where it goes.
 // Only the time itself gets the am/pm, never a count before it ("Read 5 pages at 9").
@@ -1529,10 +1530,10 @@ function chatAct(a = {}, dayKey = todayKey(), A0) {
       const label = b.textContent.trim(); act(b.dataset.act, b); return `Answered: ${label}`;
     }
     case 'checkins': {                                           // off always works; on only once the phone has said yes
-      const on = text === 'on'; if (!on && text !== 'off') return no('change check-ins');
-      if (!!S.nudge.on === on) return `Phone check-ins are already ${text}`;
+      const on = text === 'on'; if (!on && text !== 'off') return no('change notifications');
+      if (!!S.nudge.on === on) return `Notifications are already ${text}`;
       if (on && window.Notification?.permission !== 'granted') return 'Couldn’t from here: tap On in Settings';
-      return Promise.race([nudge(on, 'chat'), new Promise(r => setTimeout(r, 9000))]).then(() => (!!S.nudge.on === on ? `Phone check-ins: ${text}` : no('reach the cloud. Try Settings')));
+      return Promise.race([nudge(on, 'chat'), new Promise(r => setTimeout(r, 9000))]).then(() => (!!S.nudge.on === on ? `Notifications: ${text}` : no('reach the cloud. Try Settings')));
     }
     case 'marco': {                                              // the gadget on their desk (linked phones only)
       if (!linked() || !M) return no('reach a Marco on your desk');
@@ -1573,7 +1574,7 @@ function chatAct(a = {}, dayKey = todayKey(), A0) {
     }
     case 'reminder': {                                           // v = "r1" (its number) or "new", to = "HH:MM|days|habit|own words" ('' = as it is, "any" = none) or "off"
       const l = rems(), n = +/^r([1-9])$/.exec(norm(v))?.[1], was = l.find(r => r[0] === n), raw = String(to ?? '').replace(/\s+/g, ' ').trim(); if (!was && norm(v) !== 'new') return no('find that reminder');
-      if (/^off$/i.test(raw)) { if (l.length < 2 || !was) return no('remove the only one. You can move it, or switch check-ins off'); setRems(l.filter(r => r !== was)); return `Reminder off: ${clock(was[1])}`; }
+      if (/^off$/i.test(raw)) { if (l.length < 2 || !was) return no('remove the only one. You can move it, or switch notifications off'); setRems(l.filter(r => r !== was)); return `Reminder off: ${clock(was[1])}`; }
       if (!was && l.length >= REM.max) return no(`add a 4th: ${REM.max} is the most. Change one?`);
       const [tm, dy = '', hb = '', ...w] = raw.split('|').map(x => x.trim()), words = w.join('|'), any = x => /^(any|none|every ?day|daily)$/i.test(x), o = { ...was?.[2] }, m = /^(\d{1,2}):(\d{2})$/.exec(tm); if (tm ? !m || +m[1] > 24 || +m[2] > 59 : !was) return no('set that time');
       const at = m ? Math.round((+m[1] * 60 + +m[2]) / 30) * 30 : was[1]; if (at < REM.from || at > REM.to) return no(`set ${clock(at)}: ${at < REM.from ? `${clock(REM.from)} is the earliest` : `${clock(REM.to)} is the latest`}`);
@@ -1582,7 +1583,7 @@ function chatAct(a = {}, dayKey = todayKey(), A0) {
       if (any(hb)) delete o.h; else if (hb) { const x = S.habits.find(x => !x.check && (x.id === A.h[hb] || norm(x.name) === norm(hb))); if (!x) return no('find that habit'); o.h = x.id; }
       if (/^any$/i.test(words)) delete o.t; else if (words) { if ([...words].length > 25) return no('use those words: 25 letters at most'); o.t = words; }
       const r = [was?.[0] ?? remNew(l), at, ...(Object.keys(o).length ? [o] : [])]; setRems(was ? l.map(x => (x === was ? r : x)) : [...l, r]);
-      const chip = `Reminder ${clock(at)}${[o.d && scheduleText({ days: o.d }), remHabit(o)?.name, o.t && `“${o.t}”`].filter(Boolean).map(x => ` · ${x}`).join('')}`; return S.nudge.on ? chip : [chip, 'Couldn’t ping: check-ins are off'];
+      const chip = `Reminder ${clock(at)}${[o.d && scheduleText({ days: o.d }), remHabit(o)?.name, o.t && `“${o.t}”`].filter(Boolean).map(x => ` · ${x}`).join('')}`; return S.nudge.on ? chip : [chip, 'Couldn’t ping: notifications are off'];
     }
     case 'remember': {
       const note = oneRow(v, 120); if (!note) return;
