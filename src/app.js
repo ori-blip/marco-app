@@ -89,7 +89,20 @@ function reread() {
 let M = null;                                            // marco.js, loaded only on a linked phone
 const linked = () => LINK && L.linked(S) && !S.link.off, tnum = () => L.dayNo(todayKey());
 const zone = () => setClock(linked() ? S.link.tz || Intl.DateTimeFormat().resolvedOptions().timeZone : null); zone();
-const save = () => { if (linked()) L.push(S, tnum()); F.keep(); persist(); N.sync(S.secret, snapshot(), synced); B.schedule(S, CLOUD.key); if (linked()) M?.flush(); F.sync(); };
+const save = () => { if (linked()) L.push(S, tnum()); F.keep(); persist(); N.sync(S.secret, snapshot(), synced); B.schedule(S, CLOUD.key); if (linked()) M?.flush(); F.sync(); unring(); };
+// A reminder still on the lock screen goes away once nothing it asks is open any more: its question is answered, and the habits it is about (ids) are done
+// or not due any more. A to-do's goes with that to-do. Own words about no habit, friends, replies and the battery stay till he swipes them away.
+// On a day that is over only its question counts, or what that day says is done. (On an iPhone the browser may not do any of it.)
+async function unring() {
+  try {
+    const r = await navigator.serviceWorker?.getRegistration?.(), live1 = live();
+    for (const n of await r?.getNotifications?.() ?? []) {
+      const m = n.data ?? {}, todo = /^todo:(.+)/.exec(m.tag)?.[1], ask = /^\?do=(sleep|day)$/.exec(m.open)?.[1], D = S.days[m.day] ?? {}, today = m.day === todayKey();
+      const open = id => { const h = S.habits.find(h => h.id === id || 'm' + h.mid === id); if (!h && linked() && /^m\d+$/.test(id) && !S.link.uids?.includes(+id.slice(1))) return true; return !D.done?.[h?.id] && (today ? live1.includes(h) : !ask); };      // m<number>: one the server only knows from his Marco, and maybe this phone not yet
+      if (todo ? !S.todos.some(t => t.id === todo && !t.done) : Array.isArray(m.ids) && (ask ? D[ask] != null : m.ids.length) && !m.ids.some(open)) n.close();
+    }
+  } catch {}
+}
 const stuck = (h, k = todayKey()) => (linked() ? L.blocked(S, h, L.dayNo(k), tnum()) : null);   // why a day can't be ticked on Marco
 // With a friend his own limits (this week is full, a rest day, yesterday) hold nobody back: the tick counts for the two and stays on the phone (link.js).
 const cant = (h, k = todayKey()) => { const w = stuck(h, k); return ['goal', 'week', 'rest'].includes(w) && F.sharedWith(h) ? null : w; };
@@ -2043,18 +2056,18 @@ function fitTiles() {
   app.querySelectorAll('.hw .wt b').forEach(b => shrink(b, 14));
 }
 // A Friends page (.du): names and lines on one row each, three rows of habits at most, two on a low phone (the rest behind More), and when the phone is too
-// low for the middle, all of it gets smaller evenly.
+// low for the middle, all of it gets smaller evenly. Over the bar, with more rows than one screen takes, the faces get small first, then go (as on a low phone).
 function fitDu(p, max = 3) {
   p.querySelectorAll('.ch.two').forEach(box => {
     const all = [...box.children], more = all.pop(), rows = () => new Set(all.concat(more).filter(b => !b.hidden).map(b => b.offsetTop)).size; all.forEach(b => { b.hidden = false; }); more.hidden = true; if (rows() <= max) return;
     more.hidden = false; for (const b of [...all].reverse()) { if (rows() <= max) break; if (!b.classList.contains('on')) b.hidden = true; }
   });
-  const m = p.querySelector('.du-m'); if (!m) return; m.style.setProperty('--dz', 1); const names = () => { p.querySelectorAll('.du h2').forEach(h => shrink(h, 18)); p.querySelectorAll('.pal b,.wkg > span,.fs span,.du .bc-h b,.du .o-b .habit b,.ping2 b,.du .quiet').forEach(b => shrink(b, 11, -.5)); p.querySelectorAll('.bd-top .ttl').forEach(b => shrink(b, 13, -.5));
+  const m = p.querySelector('.du-m'); if (!m) return; m.classList.remove('nof', 'sm'); m.style.setProperty('--dz', 1); const names = () => { p.querySelectorAll('.du h2').forEach(h => { h.style.overflowWrap = ''; shrink(h, 18); }); p.querySelectorAll('.fp h2.wr').forEach(h => { if (over(h)) h.style.overflowWrap = 'anywhere'; let f = parseFloat(getComputedStyle(h).fontSize); while (f > 16 && h.offsetHeight > 2.5 * parseFloat(getComputedStyle(h).lineHeight)) { h.style.fontSize = (f -= 1) + 'px'; h.style.lineHeight = 1.2; } }); p.querySelectorAll('.hcd.two .tx b').forEach(b => { b.classList.remove('wr'); b.style.overflowWrap = ''; shrink(b, 14, -.5); if (over(b, -.5)) { b.style.fontSize = ''; b.classList.add('wr'); let f = parseFloat(getComputedStyle(b).fontSize); while (f > 11 && b.scrollWidth > b.clientWidth) b.style.fontSize = (f -= .5) + 'px'; if (b.scrollWidth > b.clientWidth) b.style.overflowWrap = 'anywhere'; } }); p.querySelectorAll('.pal b,.wkg > span,.fs span,.du .bc-h b,.du .o-b .habit b,.ping2 b,.du .quiet,.fb-s').forEach(b => shrink(b, 11, -.5)); p.querySelectorAll('.bd-top .ttl').forEach(b => shrink(b, 13, -.5));
     p.querySelectorAll('.fcd small:not(.msg),.hcd small').forEach(b => { b.classList.remove('wr'); shrink(b, 12, -.5); if (over(b, -.5)) { b.style.fontSize = ''; b.classList.add('wr'); } });
     p.querySelectorAll('.du p,.du .o-b .st b,.du .o-b .msg').forEach(b => { b.classList.remove('wr'); shrink(b, b.matches('.msg') ? 15 : 13, -.5); if (over(b, -.5)) { b.style.fontSize = ''; b.classList.add('wr'); } }); }; names();      // the longest name with the longest stake: two rows, never tiny
   const css = getComputedStyle(m), have = m.clientHeight - parseFloat(css.paddingTop) - parseFloat(css.paddingBottom), t = document.createElement('i'); let z = 1;
   t.style.cssText = 'position:absolute;height:100px;zoom:.5'; m.append(t); const own = t.getBoundingClientRect().height > 60; t.remove();      // Apple's engine tells the size of a shrunk box as if it weren't
-  for (let i = 0; i < 5; i++) { const all = [...m.children], need = (all.at(-1).getBoundingClientRect().bottom - all[0].getBoundingClientRect().top) * (own ? z : 1); if (need <= have + .5) break; if (max > 2 && p.querySelector('.ch.two')) return fitDu(p, 2); z = Math.max(.6, z * have / need - .004); m.style.setProperty('--dz', z.toFixed(3)); names(); }
+  for (let i = 0; i < 6; i++) { const all = [...m.children].filter(e => e.getClientRects().length), need = (all.at(-1).getBoundingClientRect().bottom - all[0].getBoundingClientRect().top) * (own ? z : 1); if (need <= have + .5) break; if (max > 2 && p.querySelector('.ch.two')) return fitDu(p, 2); if (have / need < .93 && z === 1 && m.closest('.wb') && all.some(e => e.matches('.twin'))) { m.classList.add(m.classList.contains('sm') ? 'nof' : 'sm'); names(); continue; } z = Math.max(.6, z * have / need - .004); m.style.setProperty('--dz', z.toFixed(3)); names(); }
 }
 // A photo fills its box when that costs a fifth of it at most, else it stands there whole.
 const fitShot = e => { const r = +e.style.getPropertyValue('--r'), q = e.offsetWidth / (e.offsetHeight || 1); e.classList.toggle('all', Math.min(r, q) / Math.max(r, q) < .8); };

@@ -6,10 +6,11 @@
 // This page is written once and then only touched where something changed (paint): nobody loses his place, his word or his keyboard.
 // The pictures themselves are in friends-photo.js and never kept: one that wasn't sent when the app was closed has to be taken again.
 import { pairFace } from './friends-face.js';
-import { ui, esc, svg, tap, ib, pts, dots3, IC, DUSK, EXTRA } from './friends-ui.js';
+import { ui, esc, svg, tap, ib, pts, dots3, hint, IC, DUSK, EXTRA } from './friends-ui.js';
 import { dayLine, clock, short } from './friends-words.js';
 import * as photo from './friends-photo.js';
 import * as live from './friends-live.js';
+import { todayKey } from './brain.js';
 
 const MOST = 60, LETTERS = 500, SEC = 1000, MIN = 60 * SEC, HERE = 45 * SEC, STAYS = 7 * 24 * 60 * MIN;
 let H = null;                                              // friends.js's hands, from init()
@@ -43,6 +44,17 @@ function get(f) {
   if (asking[f]) { again.add(f); return asking[f]; }
   return asking[f] = (async () => { let any = false; for (;;) { again.delete(f); const since = turn, his = hisLast(f); gotAt[f] = Date.now(); const { a, word, cut } = await H.post({ chat: { friend: f, live: 1, ...(photo.wanted() ? { pic: hasPic(f) } : {}) } }, { single: () => H.talk()?.f !== f }); if (cut) return any || null; if (word || !Array.isArray(a.msgs)) { if (!H.lost) failed[f] = Date.now(); show(f); if (['gone', 'closed'].includes(word)) H.pull(true); return any || null; } delete failed[f]; here[f] = Date.now(); if (a.pic) await photo.take(a.pic.id, a.pic.img); if (boxOf(f).live !== topicOk(a.live)) keep(f, { live: topicOk(a.live) }); tune(); any = merge(f, a.msgs.filter(isMsg), !!a.more, since) || any; if (hisLast(f) > his) types(f, false); show(f); if (!again.has(f)) return any; } })().finally(() => { delete asking[f]; });
 }
+// Their page (friends.js) shows what is new without opening it: the messages are asked for, none counts as read, and what came goes into the friend itself, so home and the list say
+// the same. near = whenever that page is drawn: only when the server has a newer one than this phone, and in vain not again for half a minute.
+const near1 = {};
+export async function peek(f) {
+  const any = await get(f), it = H.friend(f), l = boxOf(f).msgs.at(-1), was = it?.last?.n ?? 0; if (!it || H.talk()?.f === f || !l || l.n <= was) return any;
+  const more = all(f).filter(m => !m.me && m.n > was && m.n > boxOf(f).read).length, last = { n: l.n, me: !!l.me, text: l.text ?? null, photo: l.photo ?? null, habit: l.habit ?? null, at: l.at }; H.patch(s => ({ ...s, friends: s.friends.map(q => (q.id === f ? { ...q, last, unread: (q.unread || 0) + more } : q)) })); H.came(); return any;
+}
+export function near(f) { const n = H.friend(f)?.last?.n, b = boxOf(f), t = near1[f]; if (!n || !H.auto() || document.hidden || asking[f] || (b.got && n <= (b.msgs.at(-1)?.n ?? 0)) || (t?.n === n && ago(t.at) < MIN / 2)) return; near1[f] = { n, at: Date.now() }; peek(f).catch(H.oops); }
+// Their newest one, and their photo of today (the app's day, till 4 AM) for this habit: { id, src ('' = not here yet) }.
+export const newestOf = f => { const l = H.friend(f.id)?.last, m = all(f.id).findLast(q => !q.me); return l && !l.me && l.n > (m?.n ?? 0) ? l : m ?? null; };
+export function photoFor(f, habit) { const m = all(f).findLast(q => !q.me && q.photo && q.habit === habit && todayKey(new Date(q.at)) === H.today() && stands(q)); if (!m) return null; const p = picOf(m); if (!p) photo.want(m.photo); return { id: m.id, src: p?.src ?? '' }; }
 let reaching = false;
 async function reach(c) {                                  // further back, when he scrolls there. What he looks at stays where it is
   const f = c.f, first = all(f)[0]; if (reaching || !more[f] || !first) return; reaching = true;
@@ -54,6 +66,8 @@ async function reach(c) {                                  // further back, when
 const over = m => (m.photo ? photo.isGone(m.photo) || Date.now() - Date.parse(m.at) > STAYS : !m.pic), picOf = m => photo.pic(m.photo ?? m.id), isPic = m => m.text == null, stands = m => isPic(m) && !over(m);
 // One that can't go out: its picture went with the app, or photos are switched off on the server. It never holds up what was written after it.
 const without = m => !!m.pic && !photo.pic(m.id), waits = m => without(m) || (!!m.pic && !H.photos());
+// What of mine didn't get through, for their page: none of my messages stands there. The chat says it with the way out.
+export const unsent = f => { const m = boxOf(f).out.findLast(m => m.fail || waits(m)); return !m ? '' : `${m.pic ? 'Photo' : 'Message'} not sent.${m.fail === H.today() ? ' Try tomorrow.' : ''}`; };
 export const label = m => { const d = dayLine(dayOf(m.at), dayOf(Date.now())); return m.habit ? `${m.habit}, ${/^(To|Yester)day$/.test(d) ? d.toLowerCase() : d}` : d; };
 // The large one. Null = there is nothing to see any more.
 export function large(f, id) { const m = find(f, id); if (!m || !stands(m)) return null; const p = picOf(m); if (!p && m.photo) photo.want(m.photo); return { src: p?.src ?? '', w: p?.w ?? 4, h: p?.h ?? 5, me: !!m.me, out: !!m.out, clap: !!m.clap, title: label(m), no: p ? '' : photo.lost(m.photo) }; }
@@ -110,9 +124,11 @@ export function listen(anew) {
   tune(); if (anew) { active = Date.now(); clearTimeout(ear); ear = 0; } if (ear || !talking() || !H.auto()) return; const idle = ago(active); if (idle > 120 * MIN) return;
   ear = setTimeout(async () => { const it = ear; let on = true; try { on = await look(); } catch (e) { H.oops(e); } if (ear !== it) return; ear = 0; if (on) listen(); }, anew ? 400 : H.lost || H.missed ? 4 * SEC : hearing() ? (idle < 10 * MIN ? 25 * SEC : MIN) : idle < 2 * MIN ? 4 * SEC : idle < 20 * MIN ? 15 * SEC : MIN);
 }
+// The server stumbled: again after half a minute, here and on their page. A photo after 5: the server counts every try, and 20 a day is all there is.
+export function resend(f) { if (tries[f] && ago(tries[f]) > (boxOf(f).out.find(m => !waits(m))?.pic ? 5 * MIN : MIN / 2) && (boxOf(f).out.some(m => !waits(m)) || boxOf(f).del.length)) retry(f); }
 async function look() {
   const c = talking(); if (!c || !H.auto() || asking[c.f]) return true; const at = Date.now(), sure = hearing() && live.up() < lookAt, { a, word } = await H.post({ glance: 1 }, { single: true }); if (word) return word !== 'limit';
-  nearby(c.el.querySelector('.tk-l')); if (tries[c.f] && ago(tries[c.f]) > MIN / 2 && (boxOf(c.f).out.some(m => !waits(m)) || boxOf(c.f).del.length)) retry(c.f);                 // the server stumbled: again after half a minute
+  nearby(c.el.querySelector('.tk-l')); resend(c.f);
   if (a.v !== H.C.v && ago(failed[c.f]) > MIN / 2) { H.put({ v: a.v }); const his = hisLast(c.f), any = await get(c.f); if (sure && hisLast(c.f) > his && ago(pingAt) > 5 * SEC) deaf = true; if (any) { active = Date.now(); vain = nextAt = 0; } if (any === null) H.put({ v: undefined }); else if (!any) owe = Math.max(owe, ago(mineAt) < 10 * SEC ? 1 : 2); }
   lookAt = at; if ((owe && ago(H.tried) > (owe > 1 ? MIN / 2 : 3 * MIN)) || (ago(H.C.at) > 5 * MIN && ago(H.tried) > MIN)) { owe = 0; await H.send(); }
   if (ago(here[c.f]) > HERE && ago(active) < 10 * MIN && talking() === c) read(c, true); return true;
@@ -151,17 +167,17 @@ function tellRead(f, beat) {
 }
 
 // ---------- the page ----------
-// v: name, f { me, him } faces, owes { me, him } = the picture on whoever still owes something, sub = the lavender line under the name, board = the habits [{ name, me, him, score, won, no = what stands there without a score }], or row = [action, words, button, data] instead of it.
-const head = v => (v.sub ? tap('tk-n', 'frwk', `<b>${esc(v.name)}</b><small>${esc(v.sub)}${svg(IC.go, 12, 3)}</small>`) : `<div class="tk-n"><b>${esc(v.name)}</b></div>`);
+// v: name, f { me, him } faces, owes { me, him } = the picture on whoever still owes something, board = the habits [{ name, me, him, score, won, no = what stands there without a score }], or row = [action, words, button, data] instead of it.
+const head = v => `<div class="tk-n"><b>${esc(v.name)}</b></div>`;
 const seat = (f, name, owes) => `<span class="tk-f"><i${f === 'zz' ? ' class="zz"' : ''}>${pairFace(f)}${owes ? `<u role="img" aria-label="${esc(owes.says)}">${owes.e}</u>` : ''}</i><em>${esc(short(name))}</em></span>`;
 const top = v => (v.row ? tap(`tk-b tk-r${v.row[2] || v.row[4] ? '' : ' mid'}`, v.row[0], `<b>${esc(v.row[1])}</b>${v.row[2] ? `<span>${esc(v.row[2])}</span>` : v.row[4] ? svg(IC.go, 18, 2.2) : ''}`, v.row[3])
-  : `<div class="tk-b" data-act="frwk">${seat(v.f.me, 'You', v.owes?.me)}<span class="tk-c">${v.board.map(h => `<span>${h.score ? pts(h) : `<b class="pt no${h.won ? ' won' : ''}">${esc(h.no)}</b>`}<em>${esc(h.name)}</em></span>`).join('')}</span>${seat(v.f.him, v.name, v.owes?.him)}</div>`);
-const to = v => esc(`Message ${v.name.replace(/\.$/, '')}`), hint = v => (v.name.length > 10 && innerWidth < 350 ? 'Message' : to(v));      // a long name beside the plus on the smallest phone
+  : tap('tk-b', 'frwk', `${seat(v.f.me, 'You', v.owes?.me)}<span class="tk-c">${v.board.map(h => `<span>${h.score ? pts(h) : `<b class="pt no${h.won ? ' won' : ''}">${esc(h.no)}</b>`}<em>${esc(h.name)}</em></span>`).join('')}</span>${seat(v.f.him, v.name, v.owes?.him)}`));
+const to = v => esc(`Message ${v.name.replace(/\.$/, '')}`);
 // Says what a tap does: with one thing to choose it is that one, else a menu opens over it.
 const plus = v => { const n = v.plus.length > 1; return { 'aria-label': n ? 'Start a habit or send a photo' : EXTRA[v.plus[0] ?? 'fradd'][1], 'aria-haspopup': n ? 'menu' : null, 'aria-expanded': n ? 'false' : null }; };
 ui.talk = v => `<div class="wash" style="${DUSK}"></div><div class="bd du tk"><div class="bd-top">${ib('frback', 'Back', 'back')}<div class="tk-h">${head(v)}</div>${dots3}</div><div class="tk-t">${top(v)}</div>
   <div class="tk-w"><div class="tk-l" role="log" aria-label="Messages" tabindex="-1"></div>${tap('tk-p', 'frnewest', `${svg('<path d="M12 5v14M5.5 12.5 12 19l6.5-6.5"/>', 16, 2.6)}New message`, {}, { hidden: true })}<div class="tk-ok" role="status"></div></div><div class="tk-st" role="status"></div>
-  <form class="tk-i" data-form="frsay">${tap('tk-plus', 'frplus', svg(IC.plus, 21, 2.2), {}, plus(v))}<textarea rows="1" name="say" dir="auto" autocomplete="off" enterkeyhint="send" placeholder="${hint(v)}…" aria-label="${to(v)}"></textarea><button type="submit" class="tk-go" aria-label="Send" disabled>${svg('<path d="M12 19V5M5.5 11.5 12 5l6.5 6.5"/>', 20, 2.4)}</button></form></div>`;
+  <form class="tk-i" data-form="frsay">${tap('tk-plus', 'frplus', svg(IC.plus, 21, 2.2), {}, plus(v))}<textarea rows="1" name="say" dir="auto" autocomplete="off" enterkeyhint="send" placeholder="${esc(hint(v.name))}…" aria-label="${to(v)}"></textarea><button type="submit" class="tk-go" aria-label="Send" disabled>${svg('<path d="M12 19V5M5.5 11.5 12 5l6.5 6.5"/>', 20, 2.4)}</button></form></div>`;
 
 const GONE = 'This photo is gone.', CLAP = '<em class="cl">👏</em>';
 // A photo: its picture, under it what it is for. The box has its size before the picture is here, so nothing jumps.
@@ -192,7 +208,7 @@ export function paint(c, v) {
   if (c.low !== false) down(c); else { if (held?.isConnected && held.offsetTop !== was0) list.scrollTop = at0 + held.offsetTop - was0; if (grew) q('.tk-p').hidden = false; }
   nearby(list); read(c); listen();
 }
-const show = f => { const c = H.cur(); if (c?.name === 'talk' && c.f === f) H.draw(c); };
+const show = f => { const c = H.cur(); if (c?.f !== f) return; if (c.name === 'talk') H.draw(c); else if (c.name === 'friend') H.came(); };
 // The scoreboard: no word is ever broken, no name cut, and it is one or two rows high. First everything gets a little smaller, then a long word takes room from
 // the short ones, then from the faces. The friend's name: the same, or it is left out, it stands in the title.
 function board(el) {

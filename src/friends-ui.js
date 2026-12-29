@@ -39,8 +39,8 @@ const big = ([act, text, on, cls = ''], v) => (act === 'submit' ? `<button type=
 const small = ([act, text, on], v) => (act ? tap(`lt${v?.busy && v.doing === act ? ' hot' : ''}`, act, esc(text), on, { 'data-busy': !!v?.busy }) : `<button type="button" class="lt off" disabled>${esc(text)}</button>`);
 const link = ([act, text, on, cls = '']) => (act ? tap('lnk ' + cls, act, esc(text), on) : `<span>${esc(text)}</span>`);
 const foot = (v, main, side, links = []) => `${main ? `<div class="acts">${big(main, v)}${side ? small(side) : ''}</div>` : ''}<div class="quiet" role="status">${v.status ? `<span class="say">${esc(v.status)}</span>` : links.filter(Boolean).map(link).join('<i>·</i>') || '&nbsp;'}</div>`;
-const page = ({ cls = '', left = 'back', mid = '', right = '', look = DUSK, body, bottom, form }) => `<div class="wash" style="${look}"></div>${form ? `<form class="bd du ${cls}" data-form="${form}">` : `<div class="bd du ${cls}">`}<div class="bd-top">${ib('frback', left === 'back' ? 'Back' : 'Close', left)}${mid && `<b class="ttl">${esc(mid)}</b>`}${right}</div><div class="du-m">${body}</div><div class="bd-foot">${bottom}</div>${form ? '</form>' : '</div>'}`;
-const title = (t, s = '', role = '') => { t = stop(t); return `<h2${t.length > 28 ? ' class="wr"' : ''}>${esc(t)}</h2>${s ? `<p${role && ' role="status"'}>${esc(stop(s))}</p>` : ''}`; };
+const page = ({ cls = '', left = 'back', out = 'frback', mid = '', right = '', look = DUSK, body, bottom, form }) => `<div class="wash" style="${look}"></div>${form ? `<form class="bd du ${cls}" data-form="${form}">` : `<div class="bd du ${cls}">`}<div class="bd-top">${ib(out, left === 'back' ? 'Back' : 'Close', left)}${mid && `<b class="ttl">${esc(mid)}</b>`}${right}</div><div class="du-m">${body}</div><div class="bd-foot">${bottom}</div>${form ? '</form>' : '</div>'}`;
+const title = (t, s = '', role = '', cls = '') => { t = stop(t); return `<h2${attrs({ class: [cls, t.length > 28 && 'wr'].filter(Boolean).join(' ') || null })}>${esc(t)}</h2>${s ? `<p${role && ' role="status"'}>${esc(stop(s))}</p>` : ''}`; };
 export const dots3 = `<div class="rt">${ib('frdots', 'More', 'dots', 3)}</div>`;
 const GAP = '<i class="gp3"></i>';
 
@@ -53,7 +53,7 @@ ui.invite = v => page({ cls: 'inv', left: 'close', look: v.glad ? GLAD : DUSK, b
   bottom: v.main ? foot(v, v.main, null, v.links) : '' });
 
 // ---------- all of them ----------
-export const pts = h => `<b class="pt" aria-label="You ${h.me}, they ${h.him}"><span${h.me < h.him ? ' class="lo"' : ''}>${h.me}</span><i> – </i><span${h.him < h.me ? ' class="lo"' : ''}>${h.him}</span></b>`;
+export const pts = (h, cls = 'pt', who = 'they') => `<b class="${cls}" aria-label="You ${h.me}, ${esc(who)} ${h.him}"><span${h.me < h.him ? ' class="lo"' : ''}>${h.me}</span><i> – </i><span${h.him < h.me ? ' class="lo"' : ''}>${h.him}</span></b>`;
 // One habit: a line. Two or three: a column each, as on the scoreboard over the chat.
 const scores = l => (!l?.length ? '' : l.length === 1 ? `<span class="fc-l"><em>${esc(l[0].name)}</em>${l[0].score ? pts(l[0]) : `<small>${esc(l[0].line)}</small>`}</span>` : `<span class="fc-c">${l.map(h => `<span>${h.score ? pts(h) : `<b class="pt no">${h.warm ? esc(h.no) : '–'}</b>`}<em>${esc(h.name)}</em></span>`).join('')}</span>`);
 // Somebody still to come: the card opens the page with the invite, the button sends it.
@@ -66,11 +66,17 @@ ui.list = v => page({ cls: 'fls', mid: 'Friends', body: `<div class="fl">${v.lis
 // ---------- one friend, and the habits under them ----------
 const NAMES7 = 'MTWTFSS', days7 = k => `<div class="days7" aria-hidden="true">${[...NAMES7].map((d, i) => `<span${i === k ? ' class="on"' : ''}>${d}</span>`).join('')}</div>`;
 const dotRow = (days, cls, k) => `<div class="d7">${[...days].map((d, i) => `<i class="${d === '1' ? cls : ''}${i === k ? ' td' : ''}"></i>`).join('')}</div>`;
-const habitCard = (h, name, last) => tap('hcd', h.act, `<span class="hc-h"><i class="ic${h.done ? ' me' : ''}">${habitIcon(h.name, 19)}</i><span class="tx"><b${h.score && h.name.length > 11 ? ' class="wr"' : ''}>${esc(h.name)}</b>${h.line ? `<small${h.fresh ? ' class="new"' : ''}>${esc(h.line)}</small>` : ''}</span>${h.score ? `<b class="n" aria-label="You ${h.me}, ${esc(name)} ${h.him}">${h.score}</b>` : ''}${svg(IC.go, 18, 2.2, 'rgba(246,238,243,.5)')}</span>${h.rows ? `<div class="wkg" aria-hidden="true"><span>You</span>${dotRow(h.rows[0], 'y', h.k)}<span>${esc(name)}</span>${dotRow(h.rows[1], 's', h.k)}${last ? `<i></i>${days7(h.k)}` : ''}</div>` : ''}`, { id: h.id });
+// pic = their photo of today for it: a second thing to tap, so then the card is a box with one button all over it and the photo on top of that.
+const habitCard = (h, name, last) => { const in1 = `<span class="hc-h"><i class="ic${h.done ? ' me' : ''}">${habitIcon(h.name, 19)}</i><span class="tx"><b${h.score && h.name.length > 11 ? ' class="wr"' : ''}>${esc(h.name)}</b>${h.line ? `<small${h.fresh ? ' class="new"' : ''}>${esc(h.line)}</small>` : ''}</span>${h.pic ? tap('hc-p', 'frpic', h.pic.src ? `<img src="${h.pic.src}" alt="" decoding="sync" draggable="false">` : svg(IC.pic, 18, 1.8), { id: h.pic.id }, { 'aria-label': `${name}’s photo, ${h.name}` }) : ''}${h.score ? pts(h, 'n pt', name) : ''}${svg(IC.go, 18, 2.2, 'rgba(246,238,243,.5)')}</span>${h.rows ? `<div class="wkg" aria-hidden="true"><span>You</span>${dotRow(h.rows[0], 'y', h.k)}<span>${esc(name)}</span>${dotRow(h.rows[1], 's', h.k)}${last ? `<i></i>${days7(h.k)}` : ''}</div>` : ''}`;
+  return h.pic ? `<div class="hcd two">${tap('hc-a', h.act, '', { id: h.id }, { 'aria-label': [h.name, h.line, h.score && `You ${h.me}, ${name} ${h.him}`].filter(Boolean).join('. ') })}${in1}</div>` : tap('hcd', h.act, in1, { id: h.id }); };
+// The bar of the chat, on their page: the camera, and one tap that opens the messages, ready to write. n = new ones: then the newest stands in it. Where it says what
+// is wrong is the place where the chat does.
+const to = name => `Message ${name.replace(/\.$/, '')}`, bar = (v, { cam, n, say }) => `<div class="fb-s" role="status">${esc(v.status)}</div><div class="fb">${cam ? tap('fb-c', 'frcam', svg(IC.cam, 21, 1.9), {}, { 'aria-label': 'Send a photo' }) : ''}${tap('fb-t', 'frtalk', n ? `<b>${esc(v.name)}</b><span class="msg" dir="auto">${esc(say)}</span><i></i>` : `<span>${esc(hint(v.name))}…</span>`, {}, { 'aria-label': n ? `${n} new. ${v.name}: ${say}` : to(v.name) })}</div>`;
+export const hint = name => (name.length > 10 && innerWidth < 350 ? 'Message' : to(name));      // a long name beside the plus on the smallest phone
 ui.friend = v => { const last = v.cards.findLast(h => h.rows);
-  return page({ cls: `fp n${Math.min(3, v.cards.length)}${v.cards.length > 3 ? ' many' : v.cards.length ? '' : ' none'}`, look: v.glad || ['proud', 'smug'].includes(v.f.me) ? GLAD : v.f.me === 'worried' ? WARM : DUSK, right: dots3,
-    body: `${both({ f: v.f.me }, { f: v.f.him }, v.name)}${title(v.title, v.line)}${v.act ? tap('pill' + (v.act[0] ? '' : ' off'), v.act[0] ?? 'none', esc(v.act[1]), v.act[2], v.act[0] ? {} : { disabled: true }) : ''}${v.cards.length ? `${v.plus ? GAP : '<i class="gp4"></i>'}<div class="hl">${v.plus ? `<div class="hl-h"><h3>Habits</h3>${ib('fradd', 'Another habit', 'plus')}</div>` : ''}${v.cards.map(h => habitCard(h, v.name, h === last)).join('')}</div>` : ''}`,
-    bottom: foot(v, v.main, null, []) }); };
+  return page({ cls: `fp n${Math.min(3, v.cards.length)}${v.cards.length > 3 ? ' many' : v.cards.length ? '' : ' none'}${v.bar ? ' wb' : ''}`, look: v.glad || ['proud', 'smug'].includes(v.f.me) ? GLAD : v.f.me === 'worried' ? WARM : DUSK, right: dots3,
+    body: `${both({ f: v.f.me }, { f: v.f.him }, v.name)}${title(v.title, v.line, '', v.owes ? 'ow' : '')}${v.act ? tap('pill' + (v.act[0] ? '' : ' off'), v.act[0] ?? 'none', esc(v.act[1]), v.act[2], v.act[0] ? {} : { disabled: true }) : ''}${v.cards.length ? `${v.plus ? GAP : '<i class="gp4"></i>'}<div class="hl">${v.plus ? `<div class="hl-h"><h3>Habits</h3>${ib('fradd', 'Another habit', 'plus')}</div>` : ''}${v.cards.map(h => habitCard(h, v.name, h === last)).join('')}</div>` : ''}`,
+    bottom: v.bar ? bar(v, v.bar) : foot(v, v.main, null, []) }); };
 
 // ---------- a habit with a friend: asking, and being asked ----------
 const chips = (label, list, cls = '') => `<div class="pk"><h3>${label}</h3><div class="ch${cls}">${list.map(([text, on, act, more]) => tap(`fc${on ? ' on' : ''}`, act, esc(text), more, on == null ? {} : { 'aria-pressed': String(!!on) })).join('')}</div></div>`;
@@ -130,7 +136,7 @@ const FEW = 'One a day at most, 8 AM to 10 PM.';
 ui.bell = v => page({ cls: 'ask', left: 'close',
   body: `<div class="ping2"><span class="av">${marco(5, 0, 0)}</span><span><small>Marco<time>for example</time></small><b>${esc(v.name)} did it. Your move.</b></span></div>${GAP}${title(`News from ${v.name}?`, FEW)}`,
   bottom: foot(v, ['frbell', 'Yes, tell me'], null, [['frnobell', 'Not now']]) });
-ui.moved = v => page({ cls: 'ask', left: 'close', body: `<div class="mk">${pairFace('zz')}</div>${title('It’s on your other phone.', 'Friends works on one phone at a time.')}`, bottom: foot(v, ['frtake', 'Use it here'], null, [['frback', 'Not now']]) });
+ui.moved = v => page({ cls: 'ask', left: 'close', out: 'frdone', body: `<div class="mk">${pairFace('zz')}</div>${title('It’s on your other phone.', 'Friends works on one phone at a time.')}`, bottom: foot(v, ['frtake', 'Use it here'], null, [['frdone', 'Not now']]) });
 ui.lost = v => page({ cls: 'ask', left: 'close', body: `<div class="mk">${pairFace('calm')}</div>${title(v.head, v.line)}`, bottom: foot(v, v.main, null, v.links ?? []) });
 
 // ---------- sheets ----------
