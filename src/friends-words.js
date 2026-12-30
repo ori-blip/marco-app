@@ -61,7 +61,7 @@ export function pair(r, day, o = {}) {
   const kind = r.state === 'open' ? 'open' : r.state !== 'on' ? 'off' : wait ? 'wait' : r.week ? 'on' : 'warm', from = wait ? wait.from : kind === 'warm' ? addDays(r.start, -7) : r.start, k = gap(from, day), last = k === 6, pick = kind === 'warm' && r.day < r.start ? r.day : null, far = kind === 'warm' && (pick ? day < pick : k < 0);
   const row = p => { const w = wait?.people.find(q => q.n === p?.n) ?? p; return { n: w?.done ?? 0, days: w?.days ?? '0000000', out: w?.out ?? null, sure: !!w?.sure || (p === A && (w?.done ?? 0) >= goal), late: !!w?.late, today: kind !== 'wait' && !!p?.today }; }, me = row(A), him = row(B), a = me.n, b = him.n;
   const gone = kind === 'off' && A.state === 'left', quiet = kind === 'off' && !gone && B?.state !== 'left', gift = kind === 'off' && !gone && !quiet && gaveUp(), rest = !!(me.out || him.out), counts = ['on', 'wait'].includes(kind) && !rest, both = counts && a >= goal && b >= goal, left = kind === 'open' || (kind === 'off' && !gone && !quiet);      // gone = I stopped, and something is still owed
-  const face = (x, y, p) => (kind === 'warm' ? (p.today && !rest ? 'proud' : 'calm') : !counts ? 'calm' : x >= goal ? 'proud' : x > y ? 'smug' : x < y && !p.today ? 'worried' : 'calm'), extra = p => [...p.days].filter(d => d === '1').length > goal;
+  const face = (x, y, p) => (kind === 'warm' ? (p.today && !rest ? 'proud' : 'calm') : !counts ? 'calm' : x >= goal ? 'proud' : x > y ? 'smug' : x < y && !p.today && !(o.early && kind === 'on') ? 'worried' : 'calm'), extra = p => [...p.days].filter(d => d === '1').length > goal;
   me.f = gift ? 'proud' : face(a, b, me); him.f = left ? null : quiet || (B?.asleep && !(counts && b >= goal)) ? 'zz' : face(b, a, him);
   const won = r.people.some(p => p.won) ? `Weeks won: you ${A.won}, ${pal} ${B?.won ?? 0}` : '', s = stake(r.prize), mine = r.owed?.to === A.n;
   const it = {
@@ -119,12 +119,14 @@ export function pair(r, day, o = {}) {
 }
 // The same on home for a habit I do with several friends (ms = what pair() says about each): every letter (from three on the first and how many more: a tile is narrow), and where I stand among all of us. Without a day of my
 // own it is the one who leads, as with one friend. One score says it for one of them only, and the other challenge seems to be gone (Ori, 2026-12-28).
-// g = the group it is in: { names, line }. Everybody in there does it with me too, and "2 of 4 today" says more than one score of several.
+// g = the group it is in: { names, asked, line }. wait = how many of the letters, at the end, haven't answered yet: hollow. Everybody in there does it with me too, and "2 of 4 today" says more than one score of several.
+// marks = how each letter looks: 'dn' did it today, 'no' not yet, 'ask' hasn't answered. "+2" says it when all of them did (2026-12-30, Ori).
 export function tiles(ms, g) {
-  if (g) { const t = tiles(ms), all = [...new Set([...ms.map(m => m.name), ...g.names])].sort().map(n => [...n][0].toUpperCase()); return { letters: all.length > 2 ? [all[0], `+${all.length - 1}`] : all, line: g.line || t?.line || '' }; }
-  if (!ms.length) return null; const all = ms.map(m => m.letter), letters = all.length > 2 ? [all[0], `+${all.length - 1}`] : all, on = ms.filter(m => m.kind === 'on' && !m.rest && (m.me.n || m.him.n)); if (on.length < 2) return { letters, line: (on[0] ?? ms.find(m => m.tile) ?? ms[0]).tile };
-  const me = m => Math.min(m.me.n, m.goal), him = m => Math.min(m.him.n, m.goal), top = on.reduce((a, b) => (him(b) > him(a) ? b : a)); if (!on.some(me)) return { letters, line: top.tile };
-  const ahead = on.filter(m => him(m) > me(m)).length, level = on.some(m => him(m) === me(m)), place = ['1st', '2nd', '3rd'][ahead] ?? `${ahead + 1}th`; return { letters, line: level ? `Tied ${place} of ${on.length + 1}` : `${place} of ${on.length + 1}` };
+  const pack = l => { const many = l.length > 2, rest = l.slice(1); return { letters: many ? [l[0][0], `+${rest.length}`] : l.map(x => x[0]), marks: many ? [l[0][1], rest.every(x => x[1] === 'dn') ? 'dn' : rest.every(x => x[1] === 'ask') ? 'ask' : 'no'] : l.map(x => x[1]) }; }, did = ms.filter(m => m.him?.today).map(m => m.name);
+  if (g) { const t = tiles(ms), inn = [...new Set([...ms.map(m => m.name), ...g.names])].sort(), done = [...did, ...(g.did ?? [])], first = n => [...n][0].toUpperCase(); return { ...pack([...inn.map(n => [first(n), done.includes(n) ? 'dn' : 'no']), ...(g.asked ?? []).filter(n => !inn.includes(n)).sort().map(n => [first(n), 'ask'])]), line: g.line || t?.line || '' }; }
+  if (!ms.length) return null; const packed = pack(ms.map(m => [m.letter, m.him?.today ? 'dn' : 'no'])), on = ms.filter(m => m.kind === 'on' && !m.rest && (m.me.n || m.him.n)); if (on.length < 2) return { ...packed, line: (on[0] ?? ms.find(m => m.tile) ?? ms[0]).tile };
+  const me = m => Math.min(m.me.n, m.goal), him = m => Math.min(m.him.n, m.goal), top = on.reduce((a, b) => (him(b) > him(a) ? b : a)); if (!on.some(me)) return { ...packed, line: top.tile };
+  const ahead = on.filter(m => him(m) > me(m)).length, level = on.some(m => him(m) === me(m)), place = ['1st', '2nd', '3rd'][ahead] ?? `${ahead + 1}th`; return { ...packed, line: level ? `Tied ${place} of ${on.length + 1}` : `${place} of ${on.length + 1}` };
 }
 // What "Remove" and "Block" cost me: a week I'm ahead in that isn't called yet, and what is owed to me. After "You give up".
 const loses = (owed, week) => [week && `${week} week`, owed && 'what’s owed'].filter(Boolean).join(' and ');
@@ -170,6 +172,8 @@ export const starts = m => (m.run && !m.first ? `${till(m)}.` : `${m.habit} ${m.
 // The page with the messages. row = what stands there instead of the scores: [action, words, button, data, arrow]. ask = what they ask me for, group = we are in one together.
 // A long name: its first word.
 export const short = name => (name.length > 8 ? name.split(/\s+/)[0] : name);
+// What the list of friends calls everybody: the first name, so that it is never cut. Two with the same one: "Nathan H." and "Nathan B.", and the whole name if that is the same too.
+export const calls = names => { const all = [...new Set(names)], one = n => n === 'Your friend' ? n : n.trim().split(/\s+/)[0], two = n => { const w = n.trim().split(/\s+/); return w[1] ? `${w[0]} ${[...w[1]][0].toUpperCase()}.` : n; }, alone = (n, f) => all.filter(q => f(q).toLowerCase() === f(n).toLowerCase()).length < 2; return n => (alone(n, one) ? one(n) : alone(n, two) ? two(n) : n); };
 export function talk(name, ms, ask, group = false) {
   const on = ms.filter(m => ['on', 'warm', 'wait'].includes(m.kind)), open = ms.filter(m => m.kind === 'open'), q = open.find(m => !m.declined), long = ask && `${ask.habit.name} with ${name}?`;
   return { row: ask ? ['frsee', long.length > 24 ? `${ask.habit.name}?` : long, 'See it', { id: ask.id }] : on.length || group ? null : q ? ['fraskit', `You asked for ${q.habit}`, '', { id: q.id }, 1] : open.length ? ['fraskit', `Not now, says ${name}`, '', { id: open[0].id }, 1] : ['fradd', 'Pick a habit', ''] };
@@ -188,7 +192,7 @@ export function card(m) {
   const base = { id: m.id, act: m.kind === 'open' ? 'fraskit' : 'frhabit', habit: m.habit, icon: m.icon, goal: m.goal, note: m.owed ? `${m.owed.who} ${m.owed.what}` : '' }, away = p => (p.out === 'away' ? 'Away' : 'On a break'), won = m.week || m.kind === 'wait';
   if (m.kind === 'off') return { ...base, at: won ? 1 : 5, note: base.note || m.title.replace(/\.$/, ''), ...(won ? { right: 'Who won?', hot: true } : {}) };
   const row = (p, name, me, off = '') => ({ name, me, done: Math.min(p.n, m.goal), today: !!p.today, off }), people = [row(m.me, 'You', true, m.me.out ? away(m.me) : ''), row(m.him, m.name, false, m.kind === 'open' ? (m.declined ? 'Not now' : 'Invited') : m.him.out || m.rest ? away(m.him) : '')];
-  return { ...base, people, ...(won ? { at: 1, right: 'Who won?', hot: true } : m.kind === 'open' ? { at: 4 } : m.kind === 'warm' ? { at: 3, right: `Starts ${m.on}` } : { at: 2, right: m.k === 6 ? 'Ends today' : 'Ends Sunday' }) };
+  return { ...base, people, ...(won ? { at: 1, right: 'Who won?', hot: true } : m.kind === 'open' ? { at: 4 } : m.kind === 'warm' ? { at: 3, right: `Starts ${m.on}` } : { at: 2, right: m.k === 6 ? 'Ends today' : '' }) };
 }
 
 // ---------- a week that was called ----------
@@ -231,7 +235,7 @@ export const ERR = {
 };
 export const err = (word, name) => (word === 'busy' && name ? `${name}’s done for today.` : ERR[word] ?? (['full', 'late'].includes(word) ? ERR.gone : ERR.net));
 // Something that showed at once and didn't get through: what stands there again, and why. no = it was his "Not now" that I took off.
-const UNDONE = { no: 'Not answered.', away: 'Not removed.', uninvite: 'Not cancelled.', clap: 'Clap not sent.', clapmsg: 'Clap not sent.', poke: 'Nudge not sent.', gpoke: 'Nudge not sent.', gadd: 'Not invited.', open: 'Not changed.', unsay: 'Not deleted.', got: 'Not settled.', mute: 'Not changed.', push: 'Not changed.', again: 'Not asked again.', rno: 'Not answered.', unrequest: 'Not taken back.', gno: 'Not answered.', gleave: 'You’re still in.', gclap: 'Clap not sent.', gsettle: 'Not settled.' };
+const UNDONE = { no: 'Not answered.', away: 'Not removed.', uninvite: 'Not cancelled.', clap: 'Clap not sent.', clapmsg: 'Clap not sent.', poke: 'Nudge not sent.', reask: 'Not asked again.', gpoke: 'Nudge not sent.', gadd: 'Not invited.', open: 'Not changed.', unsay: 'Not deleted.', got: 'Not settled.', mute: 'Not changed.', push: 'Not changed.', again: 'Not asked again.', rno: 'Not answered.', unrequest: 'Not taken back.', gno: 'Not answered.', gleave: 'You’re still in.', gclap: 'Clap not sent.', gsettle: 'Not settled.' };
 const NOADD = { old: 'Somebody’s Marco is too old for this. Try later.', full: 'Somebody is in three groups already.', many: 'There’s no room for one more.', closed: 'Only whoever started it can invite.' };
 export const undone = (k, word, name, no) => (word === 'busy' && k === 'poke' ? err(word, name) : word === 'busy' && k === 'gpoke' ? 'Nobody is left to nudge.' : k === 'gadd' && NOADD[word] ? NOADD[word] : `${k === 'cancel' ? (no ? 'Not removed.' : 'Not taken back.') : UNDONE[k]} ${{ net: 'No connection.', limit: 'Try tomorrow.', stop: 'Try later.', gone: 'It’s over.', late: 'It’s over.', many: 'No room.' }[word] ?? 'Try again.'}`);
 export const sees = name => `${name} sees it in Marco.`;                                // after a nudge or a clap: true with and without messages

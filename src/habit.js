@@ -159,16 +159,6 @@ export function whenOf(h, kind = hkind(h)) {
   if (!risk && nameAt != null) return { src: 'name', cue: atText(nameAt), at: nameAt };
   return { src: 'auto', cue: '', at: null };
 }
-// The card's plan line: "8pm · tiny: close Claude" (the schedule only when not daily). Opens Edit.
-export function planLine(h, hrs = '') {
-  if (h.paused) return 'Paused';
-  const tiny = String(h.tiny ?? '').trim(), when = cueText(h), parts = [];
-  if (when && !(tiny && tiny.toLowerCase().includes(when.toLowerCase()))) parts.push(when);
-  if (hrs) parts.push(parts.length ? hrs : hrs[0].toUpperCase() + hrs.slice(1));      // the only hours it is possible: "8am · until sundown (4:49pm)"
-  if (!every(h)) parts.push(scheduleText(h));
-  return parts.join(' · ') || 'Anytime';
-}
-
 // Day states for the card (same words as the Marco app): done, missed, off, pending (today, not yet), future.
 // An explicit "No" is a miss. For by / no habits an unlogged day is unknown, so it shows as off, never missed.
 // From his first day with this habit (10 years at most) till today, and always the last 8 days.
@@ -210,7 +200,7 @@ function yearHtml(h, list, tk, low) {
   return { sum, html: `<div class="cy-yr">${out}</div>` };
 }
 const DOWN = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="#C3B1FF" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
-export function cardHtml(h, S, today, { icon, pick, late, can = () => true, no = '', month, hrs = '' } = {}) {
+export function cardHtml(h, S, today, { icon, pick, late, can = () => true, no = '', month, who = '' } = {}) {
   const list = states(h, S, today), last = list[list.length - 1], tk = dk(today), cur = tk.slice(0, 7);
   const row = run(S, h, tk);
   const total = Object.entries(S.days).filter(([k, D]) => k <= tk && D?.done?.[h.id]).length;
@@ -248,7 +238,7 @@ export function cardHtml(h, S, today, { icon, pick, late, can = () => true, no =
     : no ? `<button class="btn2 no" disabled>${esc(no)}</button>${edit}`
     : `<button class="btn2 main" data-act="cdone" data-id="${h.id}">Mark done</button>${edit}`;
   return `<div class="dim" data-act="cclose"></div><div class="open2 cy" role="dialog">
-    <div class="hd"><div><h4>${esc(h.name)}</h4><div class="soft sub2 plan" data-act="hedit" data-id="${h.id}" role="button" aria-label="Change the plan"><span>${esc(planLine(h, hrs))}</span><i>›</i></div></div><button class="x" data-act="cclose" aria-label="Close">&#x2715;</button></div>
+    <div class="hd"><div><h4>${esc(h.name)}</h4>${who || (h.paused ? '<div class="soft sub2">Paused</div>' : '')}</div><button class="x" data-act="cclose" aria-label="Close">&#x2715;</button></div>
     ${year ? `<div class="cy-m"><b>Last 12 months</b></div>
     <div class="cy-h"><b>${year.sum}</b><span>${many(year.sum)}</span></div>${year.html}` : `<div class="cy-m">${hasY ? `<button type="button" class="cy-y" data-act="cymon" data-id="${h.id}" data-m="year" aria-label="${esc(mName(M))}. Last 12 months"><b>${esc(mName(M))}</b>${DOWN}</button>` : `<b>${esc(mName(M))}</b>`}${arrow(true, step(-1), M > low)}${arrow(false, step(1), !now)}</div>
     <div class="cy-h">${score}${link}</div>

@@ -3,7 +3,7 @@
 //   group(g, day, o) -> all that its page, its card and the tile on home say. g = the group as this phone sees it (friends.js, localG).
 //   o: can = a tap on my habit counts today, off = no connection.
 // Nobody can tell a "no" from no answer, so whoever isn't in yet is only "Asked". The one who asked has no other rights than the rest.
-import { ui, more, invites, photos, SHEETS, owed, bar, GLAD, DUSK, GAP, IC, svg, esc, tap, page, title, foot, chips, sheet, say, row, shut, entry, dots3, habitIcon, share } from './friends-ui.js';
+import { ui, stillAsked, more, invites, photos, SHEETS, owed, bar, GLAD, DUSK, GAP, IC, svg, esc, tap, page, title, foot, chips, sheet, say, row, shut, entry, dots3, habitIcon, share } from './friends-ui.js';
 import { pairFace } from './friends-face.js';
 import { crowned } from './looks.js';
 import { named } from './rank-ui.js';
@@ -28,7 +28,7 @@ export function group(g, day, o = {}) {
   const k = Math.round((Date.parse(day) - Date.parse(g.week)) / 864e5), inside = g.people.filter(p => p.state === 'in'), me = g.people.find(p => p.me), soon = g.start > day, goal = g.habit.goal;
   const kind = g.asked ? 'asked' : me.rest ? 'rest' : !g.on ? (g.until ? 'wait' : 'none') : inside.length < 2 ? 'alone' : soon ? 'soon' : 'on', runs = g.on && !soon, today = p => runs && !p.rest && p.days?.[k] === '1';
   const late = p => (g.invites !== undefined && runs && p.state === 'in' && p.since > day ? startDay(p.since, day) : '');      // came in while it ran: from that Monday on
-  const people = g.people.map(p => ({ ...p, name: p.me ? 'You' : p.name || 'Your friend', done: ones(p.days), today: today(p), late: late(p), f: p.state !== 'in' ? '' : p.asleep || p.away ? 'zz' : p.rest || !runs || late(p) ? 'calm' : today(p) || ones(p.days) >= goal ? 'proud' : 'worried' }));
+  const people = g.people.map(p => ({ ...p, name: p.me ? 'You' : p.name || 'Your friend', done: ones(p.days), today: today(p), late: late(p), f: p.state !== 'in' ? '' : p.asleep || p.away ? 'zz' : p.rest || !runs || late(p) ? 'calm' : today(p) || ones(p.days) >= goal ? 'proud' : o.early ? 'calm' : 'worried' }));
   const count = people.filter(p => p.state === 'in' && !p.rest && !p.late && (!p.away || p.today)), did = count.filter(p => p.today).length, of = count.length, others = people.filter(p => !p.me), names = others.map(p => p.name), on = startDay(g.start, day);
   const mine = people.find(p => p.me), theirs = others.filter(p => p.today), clap = !theirs.length || o.off ? null : theirs.some(p => !p.clapped) ? ['frclap', '👏 Clap'] : [null, '👏 Clapped'], due = ['on', 'alone'].includes(kind) && !soon && !!o.can && !mine.today && !mine.late;
   const left = kind === 'on' && !o.off && !mine.late ? others.filter(p => p.nudge && !p.today) : [], nudge = !left.length ? null : g.nudged ? [null, 'Nudged'] : ['frpoke', due ? '👋 Nudge' : `👋 Nudge ${left.length > 1 ? `${left.length} friends` : g.people.find(p => p.n === left[0].n).name || 'your friend'}`];      // one tap reaches everybody who can still do it today
@@ -47,7 +47,7 @@ const RIGHT = { on: 2, rest: 2, alone: 2, soon: 3, wait: 3, none: 5, asked: 0 };
 export function cardOf(m) {
   const base = { id: m.id, act: 'frgroup', group: true, at: RIGHT[m.kind], habit: m.habit, icon: m.icon, goal: m.goal, n: m.wrote?.n ?? 0, note: m.treat ? `${m.treat.who}: ${m.treat.what}` : '' }; if (m.kind === 'asked') return { ...base, right: 'See it', hot: true, note: m.line.replace(/\.$/, '') }; if (m.kind === 'none') return { ...base, note: 'Nobody joined this time' };
   const people = [...m.people].sort((a, b) => !!b.me - !!a.me || (a.state !== 'in') - (b.state !== 'in') || a.n - b.n).map(p => ({ name: p.name, me: p.me, done: Math.min(p.done, m.goal), today: p.today, off: p.state !== 'in' ? 'Invited' : p.rest ? 'On a break' : p.late ? `From ${p.late}` : '' }));
-  return { ...base, people, right: m.soon ? `Starts ${m.on}` : m.kind === 'wait' ? '' : m.k === 6 ? 'Ends today' : 'Ends Sunday' };
+  return { ...base, people, right: m.soon ? `Starts ${m.on}` : m.kind === 'wait' ? '' : m.k === 6 ? 'Ends today' : '' };
 }
 
 // ---------- the group's own page: everybody's face with this week's ring, today in one line, the week of each of them ----------
@@ -55,7 +55,7 @@ export function cardOf(m) {
 const face = (p, goal, at = 0, crown = false) => `<div class="${p.me ? 'me' : 'o'}${p.f === 'zz' ? ' zz' : ''}${crown ? ' cr' : ''}" style="--i:${at}">${p.f ? `<div class="fx">${crown ? crowned(pairFace(p.f, goal, p.done), p.look) : pairFace(p.f, goal, p.done, p.look)}</div>` : '<div class="nob"></div>'}${named(p.first, p.f ? p.rank : null, p.me)}</div>`;
 const dot = (p, i, d, v) => { const c = `${d === '1' ? (p.me ? 'y' : 's') : ''}${i === v.m.k ? ' td' : ''}${p.me && v.fix.includes(i) && d !== '1' && i !== v.m.k ? ' ask' : ''}${p.me && d === '1' && v.fresh === i ? ' new' : ''}`;
   return p.me && v.fix.includes(i) ? tap('dy', 'frday', `<i class="${c}"></i>`, { k: i }, { 'aria-label': `${DAYS[i]}, ${d === '1' ? 'done' : 'not done'}`, 'aria-pressed': String(d === '1') }) : `<i class="${c}"></i>`; };
-const line = (p, v) => `<span${p.me ? ' class="me"' : ''}>${esc(p.first)}</span>${p.state !== 'in' || p.rest || p.late ? `<em>${p.rest ? 'On a break' : p.late ? `From ${p.late}` : 'Asked'}</em><b></b>` : `<div class="d7">${[...p.days ?? '0000000'].map((d, i) => dot(p, i, d, v)).join('')}</div><b${p.done >= v.m.goal ? ' class="dn"' : ''} aria-label="${p.done} this week">${p.done}</b>`}`;
+const line = (p, v) => `<span${p.me ? ' class="me"' : ''}>${esc(p.first)}</span>${p.state !== 'in' && p.re ? stillAsked(p) : p.state !== 'in' || p.rest || p.late ? `<em>${p.rest ? 'On a break' : p.late ? `From ${p.late}` : 'Asked'}</em><b></b>` : `<div class="d7">${[...p.days ?? '0000000'].map((d, i) => dot(p, i, d, v)).join('')}</div><b${p.done >= v.m.goal ? ' class="dn"' : ''} aria-label="${p.done} this week">${p.done}</b>`}`;
 const firsts = all => { const names = all.map(p => short(p.name)); all.forEach((p, i) => { p.first = names.indexOf(names[i]) === names.lastIndexOf(names[i]) ? names[i] : p.name; }); return all; };
 const row0 = l => l.map((p, i) => [p, i - (l.length - 1) / 2]), cols = '<i></i><div class="days7" aria-hidden="true">', week7 = k0 => `${cols}${[...'MTWTFSS'].map((d, k) => `<span${k === k0 ? ' class="on"' : ''}>${d}</span>`).join('')}</div><i></i>`;
 // Everybody did it: a burst around them, once a day. x, y, half its size, in a box 260 wide in the middle (behind the headline where the faces have no room).
@@ -74,12 +74,12 @@ ui.result = v => { const { m } = v, all = firsts(m.people), many = all.length > 
     body: `<div class="g-faces${many}${all.length === 5 ? ' five' : ''}${v.play ? ' play' : ''}" style="--t:-${v.play || 0}ms">${row0([...all].sort((a, b) => !!b.me - !!a.me || a.n - b.n)).map(([p, at]) => face(p, p.made ? m.goal : 0, at, !!p.made)).join('')}</div>${title(m.title)}${GAP}<div class="bc"><div class="bc-h"><b>${esc(m.habit)}</b><span>Last week</span></div>
       <div class="wkg gp${many}">${week7(-1)}${[...all].sort((a, b) => a.rest - b.rest || b.done - a.done || !!b.me - !!a.me || a.n - b.n).map(p => line(p, { m, fix: [] })).join('')}</div></div>${m.treat ? treats(m.treat, v) : ''}`,
     bottom: foot(v, ['frgweek', 'See the new week'], null, [share(v)]) }); };
-ui.gdots = v => sheet(v.habit, `${v.talk ? tap('set', 'frnews', `<span><b>Tell me about messages</b><small>${v.news ? 'One at a time, never at night' : 'Only in Marco'}</small></span><i class="tg${v.news ? ' on' : ''}"></i>`, { v: v.news ? 0 : 1 }, { role: 'switch', 'aria-checked': String(v.news) }) : ''}${more(v)}${row('frgleave', v.sure ? 'Tap again to leave' : 'Leave group', 'You keep the habit.', '', null, 'red')}${say(v)}${shut()}`);
+ui.gdots = v => sheet(v.habit, `${v.talk ? tap('set', 'frnews', `<span><b>Message notifications</b><small>${v.news ? 'Never at night' : 'Only in Marco'}</small></span><i class="tg${v.news ? ' on' : ''}"></i>`, { v: v.news ? 0 : 1 }, { role: 'switch', 'aria-checked': String(v.news) }) : ''}${more(v)}${row('frgleave', v.sure ? 'Tap again to leave' : 'Leave group', 'You keep the habit.', '', null, 'red')}${say(v)}${shut()}`);
 SHEETS.add('gdots');
 
 // ---------- starting one, and being asked ----------
 ui.gmake = v => { const n = v.with.filter(p => p.on), all = n.length > 2 ? `Ask all ${n.length}` : n.length === 2 ? 'Ask both' : n.length ? `Ask ${n[0].name}` : 'Ask';
-  return page({ cls: 'ask5', left: 'close', mid: 'Group habit',
+  return page({ cls: 'ask5', left: 'close', mid: 'Do a habit together',
     body: `<div class="pk"><h3>With</h3><div class="ch">${v.with.map(p => tap(`fc p${p.on ? ' on' : ''}`, 'frgwith', `${pairFace(p.f, 0, 0, p.look)}${esc(p.name)}`, { id: p.id }, { 'aria-pressed': String(!!p.on) })).join('')}</div></div>
       ${chips(`Habit${v.room ? '' : '<small>Six habits is the most.</small>'}`, [...(v.room ? [['+ New habit', null, 'frnew']] : []), ...v.habits.map(h => [h.name, h.on, 'frpick', { id: h.id }]), ['More', null, 'frhabits']], ' two')}
       <div class="pk pr2">${tap('rw go3', 'frdays', `<span>Each of you</span><b>${perWeek(v.goal)}</b>${svg(IC.go, 16, 2.4)}`)}${tap('rw go3', 'frstart', `<span>Starts</span><b>${esc(v.start)}</b>${svg(IC.go, 16, 2.4)}`)}${v.treats ? tap('rw go3 stk', 'frstakes', `<span>${MISS}</span><b dir="auto">${esc(forOthers(v.prize))}</b>${svg(IC.go, 16, 2.4)}`) : ''}${invites(v)}</div>`,

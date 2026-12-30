@@ -17,6 +17,7 @@ import * as P from './install.js';
 import { helloHtml, IDEAS } from './hello.js';
 import * as F from './friends.js';
 import { weekPlan } from './friends-rules.js';
+import { and } from './friends-words.js';
 import { keepWeeks, backAgain, longest, MARKS, monday as weekStart } from './runs.js';
 import { keepRank, risen, seen as rankSeen, view as rankView, mine as myRank } from './ranks.js';
 import { badgeBy, rankPage, friendRank, rankUp, rankPicture } from './rank-ui.js';
@@ -197,7 +198,7 @@ function mood() {
   if (shutNow().length && live().every(h => isDone(h))) return 0;      // nothing can be done any more today: a calm evening, not proud, never sad
   if (missed) return 4;
   const open = live().filter(h => !h.check && !isDone(h) && h.startedAt !== todayKey()), m = mins(), v = rated();   // added today: no impatient face yet (Ori, 2026-12-27)
-  if (!open.length || v === 1 || v === 2 || m >= 22 * 60 || missLine(m)) return 0;
+  if (!open.length || v === 1 || v === 2 || m >= 22 * 60 || missSay(m)) return 0;
   return Math.max(...open.map(h => habitMood(h, m)));
 }
 const soft = () => { const v = rated(); return v === 1 || v === 2; };   // a Rough or Meh day (spec 2E): no roasting today
@@ -677,6 +678,16 @@ function rankNow() {
   rankPicture(s).then(f => { if (f) setTimeout(() => { upPic = f; const b = at.querySelector('[data-act="rankshare"]'); if (b) b.hidden = false; }, Math.max(0, 700 - (Date.now() - t))); }).catch(() => {});
 }
 addEventListener('popstate', () => rankSoon());
+// A habit of the evening that was missed waits with its line until 5 PM: "Easy does it tonight." says nothing in the morning (Ori, 2026-12-30). What else waits for a miss line (queue()) doesn't change.
+const EVENING = 17 * 60;
+function missSay(m = mins()) { const all = missLine(m); return !all || m >= EVENING || tonight(all.h) !== 'tonight' ? all : missNow(live().filter(h => tonight(h) !== 'tonight')); }
+// The small line under Marco's: one thing that is worth knowing now. A friend did what I haven't; in the evening what is still to come; what the week still needs. '' = how many are left.
+function useful(m = mins()) {
+  const open = live().filter(h => !isDone(h)), fits = t => t.length <= 38 && t, say = t => `<span class="use">${esc(t)}</span>`;
+  for (const h of open) { const l = F.didIt(h), nm = shortName(h), t = l.length && (fits(`${and(l)} did ${nm} today`) || fits(l.length > 1 ? `${l.length} friends did ${nm} today` : `${l[0]} did it today`)); if (t) return say(t); }
+  if (m >= EVENING) { const h = open.filter(x => notYet(x, m) && timeOf(x) != null).sort((a, b) => wrap(timeOf(a)) - wrap(timeOf(b)))[0], n = h && String(h.name).trim(), t = h && fits(nameTime(n) != null ? n : `${shortName(h)} at ${atText(timeOf(h))}`); if (t) return say(t); }
+  const h = open.filter(x => x.goal && x.goal < 7 && x.goal > weekCount(x)).map(x => ({ x, n: x.goal - weekCount(x) })).sort((a, b) => b.n - a.n)[0], t = h && fits(`${h.n} more ${shortName(h.x)} this week`); return t ? say(t) : '';
+}
 // ---------- the one screen ----------
 // Tap guard for the home items: an item's buttons answer only once its own question has been on screen for 450 ms
 // (a double tap, or a tap during the toast, never answers the next item unseen).
@@ -741,7 +752,7 @@ function home() {
     }
   } else if (last) {                                     // "Tefillin: until 4:49.": the last hour in which it can be done
     const t = atShort(windowOf(S, last).to), nm = startName(last); title = esc(LOCK.until(nm, t)); sub = nm ? left : esc(wholeName(last, 34)); alt = nm ? [[LOCK.until('', t), wholeName(last, 34)]] : [];
-  } else if ((miss = missLine())) {                      // "Missed one. Tonight counts." No sub of its own: the yellow subline stays
+  } else if ((miss = missSay())) {                      // "Missed one. Tonight counts." No sub of its own: the yellow subline stays
     // The sub names the habit it's about (Ori, 2026-12-21: "which habit?"), with the count when both fit on one line.
     const nm = shortName(miss.h), cnt = left.replace(/<[^>]+>/g, '');
     title = esc(missText(miss)); sub = `${esc(nm)}${(nm + ' · ' + cnt).length <= 34 ? ' · ' + left : ''}`;
@@ -777,7 +788,7 @@ function home() {
     if (!rs && c && deadline(c) && cueSay(c).length > 28) alt = [[`You have until ${atShort(atOf(c))}.`, clipName(c)]];      // a long name moves down
     title = rs ? esc(rs.t)
       : c ? esc(cueSay(c)) : open.length && !can.length ? (n ? 'Done for now' : 'Nothing due yet') : h ? esc(say(h, spicy() && !open.some(x => misses(x).n), todayKey())) : open.length ? esc(LOCK.quiet) : 'Almost there';
-    sub = bd ? sub : left;
+    sub = bd ? sub : wait || !S.tapped ? left : useful() || left;
   }
   const tiles = shownHabits().map(h => {
     const ok = isDone(h, D);                                 // same look for every tile, the Feel check-in too (Ori, 2026-12-17)
@@ -790,7 +801,7 @@ function home() {
       : (at != null && nameTime(h.name) === at ? '' : when) || tileSched(h), fr = F.tile(h);   // the time is in the name: say it once (Ori, 2026-12-21); fr: a friend does it too, his letter and the score
     const hit = ok && said && just === h.id;
     return `<div class="tile${ok ? ' ok' : ''}${rest || over.includes(h) ? ' rest' : ''}${hit ? ' just' : ''}"${hit ? ` style="--ago:-${Date.now() - justAt}ms"` : ''} data-act="habit" data-id="${h.id}" role="button">
-      <div class="ring" data-act="tick" data-id="${h.id}" role="button">${ok ? chk() : iconOf(h)}</div><b>${glue(esc(h.name))}</b><span>${fr?.line && !h.paused ? esc(fr.line) : line}</span>${fr ? `<div class="wths">${fr.letters.map(l => `<em class="wth">${esc(l)}</em>`).join('')}</div>` : ''}</div>`;
+      <div class="ring" data-act="tick" data-id="${h.id}" role="button">${ok ? chk() : iconOf(h)}</div><b>${glue(esc(h.name))}</b><span>${fr?.line && !h.paused ? esc(fr.line) : line}</span>${fr ? `<div class="wths">${fr.letters.map((l, i) => `<em class="wth ${fr.marks[i]}">${esc(l)}</em>`).join('')}</div>` : ''}</div>`;
   }).join('');
   // Up to 3 to-dos between the habits and the buttons (Ori, 2026-12-17). 1-2 sit centred in the free space,
   // 3 start just under the habits. If the phone is too short for all of them, fitTodos() hides the last ones into "N more".
@@ -889,7 +900,7 @@ window.soloDepth = () => layers.length;
 if (history.state && (history.state.pg || history.state.sheet || history.state.chat || history.state.works)) history.replaceState(null, '');
 const cantTx = h => { const w = cant(h); return w && !(day().done[h.id]) ? { rest: 'Rest day', paused: 'Paused', goal: `${weekCount(h)}/${h.goal} this week` }[w] || '' : ''; };
 const hrsTx = h => (h.hours ? hoursToday(h.hours, windowOf(S, h)) : '');
-const openCard = (h, pick, again, late, month) => page(cardHtml(h, S, dayNow(), { pick, late: late ? lateAt(h) : null, month, hrs: hrsTx(h), can: k => !cant(h, k), no: cantTx(h) }), 'ov', !again);
+const openCard = (h, pick, again, late, month) => page(cardHtml(h, S, dayNow(), { pick, late: late ? lateAt(h) : null, month, who: F.cardRow(h), can: k => !cant(h, k), no: cantTx(h) }), 'ov', !again);
 const afterSheet = go => { if (!document.getElementById('sheet').hidden) { addEventListener('popstate', () => setTimeout(go, 30), { once: true }); closeSheet(); } else go(); };
 // What's working: proven links from brain.js, worked out again when a new day starts, or when a past day or a habit changes.
 // Of today only the sleep answer counts (it belongs to yesterday's habits). Working it out takes a moment, so a tick must not wait for it.
