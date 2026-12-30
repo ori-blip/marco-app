@@ -203,6 +203,8 @@ export function merge(S, snap, today, onPause) {
       if (!same(pick(r), B.m)) { Object.assign(B.m, pick(r)); Object.assign(B.s, want(h)); }
     }
     if (!busy(L, r.uid, 'pause') && !busy(L, r.uid, 'all') && !L.out.some(o => o.f === 'all') && !!r.paused !== B.m.paused) { h.paused = !!r.paused; if (!h.paused) delete h.paused; onPause?.(h); B.m.paused = B.s.paused = !!r.paused; touch(); }
+    // He is still to hear that it was removed and brought back: the days he has now are from before that, and say nothing about a tick (it was lost: random run 610058).
+    if (busy(L, r.uid, 'list')) continue;
     for (const d of [today - 1, today]) {
       const on = doneOn(r, d), k = keyOf(d); if (on && S.days[k]?.po?.[h.id]) { free(S.days[k], h.id); touch(); }      // ticked on him as well: his, too
       if (busy(L, r.uid, 'd' + d) || on === !!B.d[d]) continue;

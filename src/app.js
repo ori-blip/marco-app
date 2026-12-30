@@ -963,6 +963,7 @@ function settings() {
     ${LINK ? `<div class="set" data-act="gadget" role="button"><b>Desk Marco<i class="sub soft">${gadgetLine()}</i></b><span class="go">${linked() ? 'Open' : 'Link'}</span></div>` : ''}
     ${KEYS.get() || noKey() ? `<div class="set" data-act="ckey" role="button"><b>Chat<i class="sub soft">${keyLine()}</i></b><span class="go">${KEYS.get() ? 'Change' : 'Add key'}</span></div>` : ''}
     <div class="set" data-act="looks" role="button"><b>Your Marco<i class="sub soft">${lookName(S.look)}</i></b><span class="go">Change</span></div>
+    ${inApp && S.habits.some(h => !h.check && !h.paused) ? '<div class="set" data-act="places" role="button"><b>Place reminders<i class="sub soft">I ask when you arrive</i></b><span class="go">Set</span></div>' : ''}
     ${F.hasLink() ? '<div class="set" data-act="frmyqr" role="button"><b>My QR code<i class="sub soft">Friends scan it to add you</i></b><span class="go">Show</span></div>' : ''}
     ${F.myName() ? `<div class="set" data-act="frme" role="button"><b>Friends<i class="sub soft">Name, rules, delete</i></b><span class="go">Open</span></div>` : ''}
     ${accRow()}
@@ -1890,6 +1891,7 @@ function act(a, el) {
     case 'gadget': gadget(); return;
     case 'rank': { const n = +el.dataset.n, dull = el.dataset.dull === '1'; page(el.dataset.name ? friendRank(el.dataset.name, { n, dull }) : rankPage(rankView(S, todayKey(), onBreak))); return; }      // a tap on a badge: mine, or a friend's
     case 'rankshare': if (upPic) navigator.share({ files: [upPic] }).catch(() => {}); return;
+    case 'places': placeSheet(); return;
     case 'looks': afterSheet(() => page(lookPage(S.look ?? 'none'))); return;
     case 'look': {                                       // tried on: only the big one and the frame change, nothing is saved yet
       const f = el.closest('.lkp'), v = el.dataset.v, b = f.querySelector('.lkb'), now = f.dataset.look === v ? 'none' : v;      // the one he has on: off
@@ -2241,19 +2243,33 @@ F.init({
 // A tapped push, while the app was open. It comes before the app is in front again: then Friends opens as soon as it is.
 navigator.serviceWorker?.addEventListener?.('message', e => { if (e.data?.open !== 'friends' || !F.on()) return; const go = () => F.pushed(e.data.pair, e.data.group, !!e.data.chat); if (document.hidden) document.addEventListener('visibilitychange', go, { once: true }); else go(); });
 
+// ---------- "At the gym?" (only in the Android app, android/: it knows the place and asks. Marco never hears where he is) ----------
+// A tap on that notification opens #here=<habit>: done, and "Add photo" stands there as after every Done. Too late for its hours: its card asks. Not today, or done already: just home.
+const inApp = (() => { try { if (/[?&]app=1\b/.test(location.search)) sessionStorage.setItem('app', '1'); return sessionStorage.getItem('app') === '1'; } catch { return /[?&]app=1\b/.test(location.search); } })();
+const HERE = () => { const id = /[#&]here=([\w-]+)/.exec(location.hash)?.[1]; if (id) history.replaceState(history.state, '', location.pathname); return id; };
+function hereNow(id) {
+  const h = habitById(id); if (!h || h.paused || day(todayKey()).done[h.id] || cant(h)) return;
+  if (shut(h) || lateNow(h)) return void openCard(h, null, false, true); doneHabit(h); S.tapped = true; save(); render();
+}
+// Which place belongs to which habit is asked and kept by the app itself: a tap goes there.
+const placeUrl = h => `intent://place?id=${encodeURIComponent(h.id)}&name=${encodeURIComponent(h.name)}#Intent;scheme=marcoplace;package=app.marco.pet;end`;
+const placeSheet = () => sheet(`<h3>Place reminders</h3><div class="soft bk-note">Pick a habit while you’re at its place.<br>I’ll ask next time you arrive.</div>
+  ${S.habits.filter(h => !h.check && !h.paused).map(h => `<a class="set" href="${esc(placeUrl(h))}"><b>${esc(h.name)}</b><span class="go">Set</span></a>`).join('')}<div class="lnk" data-act="close" role="button">Close</div>`);
+
 const PAIR = () => LINK && /pair=(\d{6})/.exec(location.hash + location.search)?.[1];
 (async () => {
   await inbox(); await pipes();
-  const code = PAIR(), from = F.link(); if (code) history.replaceState(null, '', location.pathname);
+  const at = HERE(), code = PAIR(), from = F.link(); if (code) history.replaceState(null, '', location.pathname);
   const invite = from === 'friend' && !code; if (invite) { save(); render(); invited = true; F.start(from); invited = false; }      // a friend's link: the invite is the first thing he sees, home never
   // A phone that is linked, was linked by the old Marco app, or opened Marco's link. Never in the way: 2.5 s at most.
   if (code || hasMarco()) { save(); render(); await Promise.race([marcoUp().catch(() => {}), new Promise(r => setTimeout(r, 2500))]); }
   if (code) gcode(code);                                                               // also on a linked phone: a new Marco took the old one's place
-  addEventListener('hashchange', () => { const c = PAIR(); if (c) { history.replaceState(null, '', location.pathname); gcode(c); }
+  addEventListener('hashchange', () => { const id = HERE(); if (id) return void setTimeout(() => afterSheet(() => hereNow(id)), 60); const c = PAIR(); if (c) { history.replaceState(null, '', location.pathname); gcode(c); }
     const f = F.link(); if (f) setTimeout(() => afterSheet(() => F.start(f)), 60); });                 // the open pages close first: the new address is a step of its own
   const gap = opened();
   save(); render();
   if (gap >= 2 && gap < 4) { missed = true; render(); toast(line('back', spicy())); }   // 4+: "You're back" says it
+  if (at) hereNow(at);
   setTimeout(checkNew, 400);
   const want = new URLSearchParams(location.search).get('do');
   if (want === 'todo') todoList(true); else if (want === 'day' || want === 'sleep') askSheet(want);
