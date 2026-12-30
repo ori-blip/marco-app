@@ -69,6 +69,11 @@ export function photosOf(f, habits = null) {
   const last = new Map(); for (const m of [...all(f), ...boxOf(f).out.map(q => ({ ...q, me: true }))]) if (isPic(m) && stands(m) && (!habits || habits.includes(m.habit)) && todayKey(new Date(m.at)) === H.today()) last.set(m.me ? 'me' : m.by ?? 'him', m);
   return [...last].map(([k, m]) => { const p = picOf(m); if (!p && m.photo) photo.want(m.photo); return { id: m.id, src: p?.src ?? '', me: k === 'me', by: m.by ?? null }; }).sort((a, b) => b.me - a.me).slice(0, 4);
 }
+// Which days of a week have a photo: { 'me3': id, '2.0': id }, the newest of each. who = me, his number in a group, him between two; 3 = Thursday.
+export function picDays(f, week, habits = null) {
+  const o = {}; for (const m of [...all(f), ...boxOf(f).out.map(q => ({ ...q, me: true }))]) if (isPic(m) && (m.habit || inG(f)) && stands(m) && (!habits || habits.includes(m.habit))) { const k = Math.round((Date.parse(todayKey(new Date(m.at))) - Date.parse(week)) / 864e5); if (k >= 0 && k < 7) o[(m.me ? 'me' : (m.by ?? 'him') + '.') + k] = m.id; }
+  return o;
+}
 let reaching = false;
 async function reach(c) {                                  // further back, when he scrolls there. What he looks at stays where it is
   const f = c.f, first = all(f)[0]; if (reaching || !more[f] || !first) return; reaching = true;
@@ -166,7 +171,7 @@ function ping(f, k, late) {
   if (pulling) { more1 = true; return; } if (soon) return; soon = setTimeout(() => { soon = 0; fetchNew().catch(H.oops); }, Math.max(0, Math.min(nextAt - Date.now(), 5 * MIN)));
 }
 async function fetchNew() {
-  const c = H.talk(); if (!c || document.hidden || !H.auto() || pulling) return; pulling = true; more1 = false; let any = null; try { any = await get(c.f); } finally { pulling = false; } if (any) active = Date.now(); vain = any ? 0 : vain + 1;
+  const c = H.talk(); if (!c || document.hidden || !H.auto() || pulling) return; pulling = true; more1 = false; let any = null; try { any = await get(c.f); } finally { pulling = false; } if (any) active = Date.now(); vain = any ? 0 : vain + 1; if (any === false && ago(H.tried) > 3 * SEC) { owe = 0; await H.send(); }      // no message: somebody said yes, or ticked
   nextAt = Date.now() + (vain < 4 ? 250 : Math.min(5 * MIN, SEC * 2 ** (vain - 3))); if (more1) ping(c.f, '', true);
 }
 // "Sam is typing…", till 4 seconds after the last sign of it. It stands where the page says what is wrong, that place is always there: nothing moves.

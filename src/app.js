@@ -123,10 +123,10 @@ function synced(ok, dev, forgot) {
   const H = HS(), k = todayKey();
   if (ok) { H.syncOk = k; delete H.syncFail; } else if (H.syncFail?.day !== k) H.syncFail = { n: (H.syncFail?.n | 0) + 1, day: k };
   // The cloud doesn't know this phone any more (its push address had died): it signs up again by itself, with a new address, and
-  // when that worked the next sync clears the failure. At most every 3 days, so one that keeps dying still ends in the alert (a try
+  // when that worked the next sync clears the failure. At most 3 times a day (installing the app anew can kill it more than once; 2026-12-30, Ori), so one that keeps dying still ends in the alert (a try
   // that didn't get through doesn't count, the next open tries again).
-  const again = forgot && window.Notification?.permission === 'granted' && tried !== SES && !(H.again && daysFrom(H.again, k) < 3);
-  persist(); if (again) { tried = SES; nudge(true, 'auto', true).then(on => { if (on) { HS().again = todayKey(); persist(); } }); }
+  const again = forgot && window.Notification?.permission === 'granted' && tried !== SES && !(H.again === k && (H.againN ?? 1) >= 3);
+  persist(); if (again) { tried = SES; nudge(true, 'auto', true).then(on => { if (on) { const X = HS(), d = todayKey(); X.againN = X.again === d ? (X.againN ?? 1) + 1 : 1; X.again = d; persist(); } }); }
 }
 
 const pad = n => String(n).padStart(2, '0');
@@ -163,8 +163,8 @@ const lastNow = (m = mins()) => live().filter(h => !isDone(h) && hrs(h, m) === '
 const live = () => S.habits.filter(h => !h.check && (isDone(h) || dueToday(h) && !shut(h)));      // today's habits: due, or done anyway
 const doneN = () => S.habits.filter(h => !h.check && isDone(h)).length, dayN = () => live().length + shutNow().length, allDone = () => doneN() >= dayN();      // of how many: one whose hours are over stays in the day's score and in Marco's ring
 // Marco's 6 moods (same faces and colours as the Marco gadget). Mood follows each open habit's cue (spec 3 #9, 2C, 2E):
-// restless from cue − 30; after the cue a `by` / `no` habit gives the waiting face (unknown is not failure), a `do` habit
-// turns grumpy from cue + 60. A habit with no time means "some time today" (Ori, 2026-12-26): waiting after noon, restless only from 9 PM, never grumpy
+// a `do` habit at a time waits from cue + 10, is restless from + 30 and grumpy from + 60; one to do "By" a time waits from 30 minutes before, restless from
+// + 10. A `by` / `no` habit: restless from cue − 30, after the cue the waiting face (unknown is not failure). A habit with no time means "some time today" (Ori, 2026-12-26): waiting from 6 PM, restless only from 9 PM, never grumpy
 // (`by` / `no` never past waiting). The most pressing open habit sets the face. Calm, never grumpy, after a Rough or Meh day,
 // after 22:00 and while the miss line shows. Heartbroken only when you come back after 2+ days away, until your first tap.
 // Done = proud. A phone with a desk Marco: always the gadget's face instead (Ori, 2026-12-23). Only the words stay kind.
@@ -181,13 +181,16 @@ function leftText(m = mins()) {
   const open = live().filter(h => !isDone(h)), later = open.filter(h => notYet(h, m)), now = open.length - later.length; if (!later.length) return `<b>${now} left today</b>`;
   return `${now ? `<b>${now} left</b> · ` : ''}${later.length} ${later.every(h => starts(h) == null || starts(h) >= 17 * 60) ? 'tonight' : 'later'}`;
 }
+// From 6 PM on he waits for what is open, at noon nobody is done yet (Ori, 2026-12-30: "I have work"). One whose hours end before that: 2 hours before they do.
+const WAITS = 18 * 60, GRACE = 10;
 function habitMood(h, m) {
   const w = hrs(h, m); if (w === 'before') return 0; if (w === 'last') return Math.max(2, habitMood({ ...h, hours: undefined }, m));      // its last hour: restless, like 9 PM for one with no time
-  const k = hkind(h), at = timeOf(h), noon = m >= 12 * 60 && !notYet(h, m) ? 1 : 0;
+  const k = hkind(h), at = timeOf(h), end = windowOf(S, h)?.to ?? 1440, noon = m >= Math.min(WAITS, end - 120) && !notYet(h, m) ? 1 : 0;
   if (at == null) { const clock = m >= 21 * 60 ? 2 : noon; return k === 'do' ? clock : Math.min(clock, 1); }
-  const a = wrap(at);
-  if (k !== 'do') return m >= a ? 1 : m >= a - 30 ? 2 : noon;
-  return m >= a + 60 ? 3 : m >= a - 30 ? 2 : noon;
+  const a = wrap(at);                                    // with a time only that time counts, 6 PM has no say (Ori, 2026-12-30)
+  if (k !== 'do') return m >= a ? 1 : m >= a - 30 ? 2 : 0;
+  if (anyTime(h)) return m >= a + 60 ? 3 : m >= a + GRACE ? 2 : m >= a - 30 ? 1 : 0;      // "By 7pm": a sign half an hour before, or it comes too late
+  return m >= a + 60 ? 3 : m >= a + 30 ? 2 : m >= a + GRACE ? 1 : 0;                       // "At noon": calm till it has passed
 }
 function mood() {
   if (linked()) return L.face(S, mins(), tnum());
@@ -682,8 +685,9 @@ addEventListener('popstate', () => rankSoon());
 const EVENING = 17 * 60;
 function missSay(m = mins()) { const all = missLine(m); return !all || m >= EVENING || tonight(all.h) !== 'tonight' ? all : missNow(live().filter(h => tonight(h) !== 'tonight')); }
 // The small line under Marco's: one thing that is worth knowing now. A friend did what I haven't; in the evening what is still to come; what the week still needs. '' = how many are left.
-function useful(m = mins()) {
-  const open = live().filter(h => !isDone(h)), fits = t => t.length <= 38 && t, say = t => `<span class="use">${esc(t)}</span>`;
+// one = the habit his big line is about: then this line is about that one too, or says how many are left (Ori, 2026-12-30).
+function useful(one = null, m = mins()) {
+  const open = one ? [one] : live().filter(h => !isDone(h)), fits = t => t.length <= 38 && t, say = t => `<span class="use">${esc(t)}</span>`;
   for (const h of open) { const l = F.didIt(h), nm = shortName(h), t = l.length && (fits(`${and(l)} did ${nm} today`) || fits(l.length > 1 ? `${l.length} friends did ${nm} today` : `${l[0]} did it today`)); if (t) return say(t); }
   if (m >= EVENING) { const h = open.filter(x => notYet(x, m) && timeOf(x) != null).sort((a, b) => wrap(timeOf(a)) - wrap(timeOf(b)))[0], n = h && String(h.name).trim(), t = h && fits(nameTime(n) != null ? n : `${shortName(h)} at ${atText(timeOf(h))}`); if (t) return say(t); }
   const h = open.filter(x => x.goal && x.goal < 7 && x.goal > weekCount(x)).map(x => ({ x, n: x.goal - weekCount(x) })).sort((a, b) => b.n - a.n)[0], t = h && fits(`${h.n} more ${shortName(h.x)} this week`); return t ? say(t) : '';
@@ -783,12 +787,12 @@ function home() {
     // it." after the deadline (unknown is not failure, 2E). Else the all-quiet line. While any open habit is in a miss run
     // (3+ included: no new line, 2D), the kind voice: no roast.
     const open = live().filter(x => !x.check && !isDone(x)), m = mins(), c = cueNow(), rs = roughSay();
-    const can = open.filter(x => !notYet(x, m)), h = can.find(x => hkind(x) === 'do') || can.find(x => !generic(x) && (timeOf(x) == null || m < wrap(atOf(x))));
+    const can = open.filter(x => !notYet(x, m)), h = can.find(x => hkind(x) === 'do' && F.didIt(x).length) || can.find(x => hkind(x) === 'do') || can.find(x => !generic(x) && (timeOf(x) == null || m < wrap(atOf(x))));
     if (rs?.small) { bd = rs.h.id; sub = '<b>Small still counts today</b>'; }
     if (!rs && c && deadline(c) && cueSay(c).length > 28) alt = [[`You have until ${atShort(atOf(c))}.`, clipName(c)]];      // a long name moves down
     title = rs ? esc(rs.t)
       : c ? esc(cueSay(c)) : open.length && !can.length ? (n ? 'Done for now' : 'Nothing due yet') : h ? esc(say(h, spicy() && !open.some(x => misses(x).n), todayKey())) : open.length ? esc(LOCK.quiet) : 'Almost there';
-    sub = bd ? sub : wait || !S.tapped ? left : useful() || left;
+    sub = bd ? sub : wait || !S.tapped ? left : useful(rs ? rs.h ?? null : c || h || null) || left;
   }
   const tiles = shownHabits().map(h => {
     const ok = isDone(h, D);                                 // same look for every tile, the Feel check-in too (Ori, 2026-12-17)
@@ -900,7 +904,7 @@ window.soloDepth = () => layers.length;
 if (history.state && (history.state.pg || history.state.sheet || history.state.chat || history.state.works)) history.replaceState(null, '');
 const cantTx = h => { const w = cant(h); return w && !(day().done[h.id]) ? { rest: 'Rest day', paused: 'Paused', goal: `${weekCount(h)}/${h.goal} this week` }[w] || '' : ''; };
 const hrsTx = h => (h.hours ? hoursToday(h.hours, windowOf(S, h)) : '');
-const openCard = (h, pick, again, late, month) => page(cardHtml(h, S, dayNow(), { pick, late: late ? lateAt(h) : null, month, who: F.cardRow(h), can: k => !cant(h, k), no: cantTx(h) }), 'ov', !again);
+const openCard = (h, pick, again, late, month) => page(cardHtml(h, S, dayNow(), { pick, late: late ? lateAt(h) : null, month, who: F.cardRow(h), pic: isDone(h) ? F.photoPill(h) : '', can: k => !cant(h, k), no: cantTx(h) }), 'ov', !again);
 const afterSheet = go => { if (!document.getElementById('sheet').hidden) { addEventListener('popstate', () => setTimeout(go, 30), { once: true }); closeSheet(); } else go(); };
 // What's working: proven links from brain.js, worked out again when a new day starts, or when a past day or a habit changes.
 // Of today only the sleep answer counts (it belongs to yesterday's habits). Working it out takes a moment, so a tick must not wait for it.

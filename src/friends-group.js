@@ -3,7 +3,7 @@
 //   group(g, day, o) -> all that its page, its card and the tile on home say. g = the group as this phone sees it (friends.js, localG).
 //   o: can = a tap on my habit counts today, off = no connection.
 // Nobody can tell a "no" from no answer, so whoever isn't in yet is only "Asked". The one who asked has no other rights than the rest.
-import { ui, stillAsked, more, invites, photos, SHEETS, owed, bar, GLAD, DUSK, GAP, IC, svg, esc, tap, page, title, foot, chips, sheet, say, row, shut, entry, dots3, habitIcon, share } from './friends-ui.js';
+import { ui, stillAsked, more, invites, photos, picDot, SHEETS, owed, bar, GLAD, DUSK, GAP, IC, svg, esc, tap, page, title, foot, chips, sheet, say, row, shut, entry, dots3, habitIcon, share } from './friends-ui.js';
 import { pairFace } from './friends-face.js';
 import { crowned } from './looks.js';
 import { named } from './rank-ui.js';
@@ -54,6 +54,7 @@ export function cardOf(m) {
 // at = how far from the middle he stands, crown = he made last week.
 const face = (p, goal, at = 0, crown = false) => `<div class="${p.me ? 'me' : 'o'}${p.f === 'zz' ? ' zz' : ''}${crown ? ' cr' : ''}" style="--i:${at}">${p.f ? `<div class="fx">${crown ? crowned(pairFace(p.f, goal, p.done), p.look) : pairFace(p.f, goal, p.done, p.look)}</div>` : '<div class="nob"></div>'}${named(p.first, p.f ? p.rank : null, p.me)}</div>`;
 const dot = (p, i, d, v) => { const c = `${d === '1' ? (p.me ? 'y' : 's') : ''}${i === v.m.k ? ' td' : ''}${p.me && v.fix.includes(i) && d !== '1' && i !== v.m.k ? ' ask' : ''}${p.me && d === '1' && v.fresh === i ? ' new' : ''}`;
+  const pic = d === '1' && v.pics?.[p.me ? 'me' + i : `${p.n}.${i}`]; if (pic) return picDot(pic, c, p.me ? 'your' : p.first, i);
   return p.me && v.fix.includes(i) ? tap('dy', 'frday', `<i class="${c}"></i>`, { k: i }, { 'aria-label': `${DAYS[i]}, ${d === '1' ? 'done' : 'not done'}`, 'aria-pressed': String(d === '1') }) : `<i class="${c}"></i>`; };
 const line = (p, v) => `<span${p.me ? ' class="me"' : ''}>${esc(p.first)}</span>${p.state !== 'in' && p.re ? stillAsked(p) : p.state !== 'in' || p.rest || p.late ? `<em>${p.rest ? 'On a break' : p.late ? `From ${p.late}` : 'Asked'}</em><b></b>` : `<div class="d7">${[...p.days ?? '0000000'].map((d, i) => dot(p, i, d, v)).join('')}</div><b${p.done >= v.m.goal ? ' class="dn"' : ''} aria-label="${p.done} this week">${p.done}</b>`}`;
 const firsts = all => { const names = all.map(p => short(p.name)); all.forEach((p, i) => { p.first = names.indexOf(names[i]) === names.lastIndexOf(names[i]) ? names[i] : p.name; }); return all; };
@@ -63,7 +64,7 @@ const BURST = `<div class="bst" aria-hidden="true">${[[-26, 30, 6], [8, -20, 8],
 const FLAME = '<svg viewBox="0 0 24 24" width="18" height="18" fill="rgba(246,238,243,.9)" aria-hidden="true"><path d="M12.6 2.2c.5 3.6-1 5.2-2.7 7.2C8.3 11.2 6 13 6 16.2A6.2 6.2 0 0 0 12.2 22.4 6 6 0 0 0 18.2 16.4c0-3-1.6-5.2-2.7-6.4-.2 1.5-.8 2.4-1.7 3C14.4 9 14.7 5 12.6 2.2z"/></svg>';
 const treats = (t, v) => owed({ ...t, wait: !t.mine }, v.again === 'frgot');      // whoever gets it says that it is settled
 ui.group = v => { const { m } = v, all = m.people, many = all.length > 5 ? ' many' : ''; firsts(all); const rank = p => (p.state === 'in' ? p.done + (p.me ? .5 : 0) : -1);
-  const words = v.bar ? bar({ name: m.habit, status: '' }, { ...v.bar, cam: false, who: v.bar.who || m.habit }) : '';      // the messages, under the buttons: 24 px between them
+  const words = v.bar ? bar({ name: m.habit, status: '' }, { ...v.bar, who: v.bar.who || m.habit }) : '';      // the messages, under the buttons: 24 px between them
   return page({ cls: `duel${v.bar ? ' gb' : ''}`, look: m.did ? GLAD : DUSK, right: (m.weeks ? `<span class="tgt">${FLAME}${m.weeks} weeks together</span>` : '') + dots3,
     body: `<div class="g-faces${many}${all.length === 5 ? ' five' : ''}${v.bar && m.treat && many ? ' no' : ''}${m.all ? ' all' : ''}${v.play ? ' play' : ''}" style="--t:-${v.play || 0}ms">${row0([...all].sort((a, b) => !!b.me - !!a.me || (b.state === 'in') - (a.state === 'in') || a.n - b.n)).map(([p, at]) => face(p, m.kind === 'on' ? m.goal : 0, at)).join('')}${v.play ? BURST : ''}</div>${title(m.title, m.line)}${photos(v.photos)}${GAP}<div class="bc"><div class="bc-h"><b>${esc(m.habit)}</b><span>${esc(perWeek(m.goal))}</span></div>
       <div class="wkg gp${many}">${week7(m.k)}${[...all].sort((a, b) => rank(b) - rank(a) || a.n - b.n).map(p => line(p, v)).join('')}</div>${m.prize && !m.treat ? `<p class="mis">${esc(missLine(m.prize))}</p>` : ''}</div>${m.treat ? treats(m.treat, v) : ''}`,

@@ -200,7 +200,7 @@ function yearHtml(h, list, tk, low) {
   return { sum, html: `<div class="cy-yr">${out}</div>` };
 }
 const DOWN = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="#C3B1FF" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
-export function cardHtml(h, S, today, { icon, pick, late, can = () => true, no = '', month, who = '' } = {}) {
+export function cardHtml(h, S, today, { icon, pick, late, can = () => true, no = '', month, who = '', pic = '' } = {}) {
   const list = states(h, S, today), last = list[list.length - 1], tk = dk(today), cur = tk.slice(0, 7);
   const row = run(S, h, tk);
   const total = Object.entries(S.days).filter(([k, D]) => k <= tk && D?.done?.[h.id]).length;
@@ -241,7 +241,7 @@ export function cardHtml(h, S, today, { icon, pick, late, can = () => true, no =
     <div class="hd"><div><h4>${esc(h.name)}</h4>${who || (h.paused ? '<div class="soft sub2">Paused</div>' : '')}</div><button class="x" data-act="cclose" aria-label="Close">&#x2715;</button></div>
     ${year ? `<div class="cy-m"><b>Last 12 months</b></div>
     <div class="cy-h"><b>${year.sum}</b><span>${many(year.sum)}</span></div>${year.html}` : `<div class="cy-m">${hasY ? `<button type="button" class="cy-y" data-act="cymon" data-id="${h.id}" data-m="year" aria-label="${esc(mName(M))}. Last 12 months"><b>${esc(mName(M))}</b>${DOWN}</button>` : `<b>${esc(mName(M))}</b>`}${arrow(true, step(-1), M > low)}${arrow(false, step(1), !now)}</div>
-    <div class="cy-h">${score}${link}</div>
+    <div class="cy-h">${score}${link || (now ? pic : '')}</div>
     <div class="cy-w">${'MTWTFSS'.split('').map(L => `<b>${L}</b>`).join('')}</div><div class="cy-g${lead + dim > 35 ? ' six' : ''}">${cal}</div>`}
     <div class="cy-s">${row >= 2 ? `<span>In a row<b>${row} weeks</b></span>` : ''}<span>Total<b>${dash(total)}</b></span><span>Best week<b>${dash(bestWeek(list))}</b></span></div>
     <div class="acts">${acts}</div></div>`;

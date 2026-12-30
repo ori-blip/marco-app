@@ -142,7 +142,10 @@ ui.photo = v => page({ cls: `snap${v.w > v.h ? ' wd' : ''}`, left: 'close', mid:
 // Seven days, Monday to Sunday. Mine of today and yesterday can be tapped. 👏 = clapped for.
 // The habit's own page: both weeks, the score, what's at stake.
 const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+// A day with a photo has a camera at the top right of its dot (Ori, 2026-12-30: done, and done with proof, at a glance); a tap shows it.
+export const picDot = (id, c, who, k, in1 = '') => tap('dy', 'frpic', `<i class="${c} cam">${in1}<em class="ph">📸</em></i>`, { id }, { 'aria-label': `${DAYS[k]}, ${who === 'your' ? 'your' : `${who}’s`} photo` });
 const dots = (days, cls, v, mine) => `<div class="d7">${[...days].map((d, k) => { const on = d === '1', c = `${on ? cls : ''}${k === v.m.k ? ' td' : ''}${mine && v.fix.includes(k) && !on && k !== v.m.k ? ' ask' : ''}${on && mine && v.fresh === k ? ' new' : ''}`, clap = (mine ? v.claps.me : v.claps.him).includes(k) && on ? '<em>👏</em>' : '';
+  const pic = on && v.pics?.[(mine ? 'me' : 'him.') + k]; if (pic) return picDot(pic, c, mine ? 'your' : v.m.name, k, clap);
   return mine && v.fix.includes(k) ? tap('dy', 'frday', `<i class="${c}">${clap}</i>`, { k }, { 'aria-label': `${DAYS[k]}, ${on ? 'done' : 'not done'}`, 'aria-pressed': String(on) }) : `<i class="${c}">${clap}</i>`; }).join('')}</div>`;
 // Asked and not answered: once a day he can be asked again. p.re: 1 = now, 2 = done today.
 export const stillAsked = p => `<em class="re"><span>Asked</span>${p.re === 2 ? '<b>Asked again</b>' : p.re ? tap('rea', 'frreask', 'Ask again', { id: p.friend }, { 'aria-label': `Ask ${p.name} again` }) : ''}</em>`;
