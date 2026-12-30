@@ -3,6 +3,7 @@
 // Solo habits: days = bitmask, bit 0 = Sunday (0x7F = every day), goal = N a week (flexible), paused.
 // Left out on purpose: per-habit reminders (Marco's check-ins remind). A deadline comes only from the name ("by 8pm"), see kindOf.
 import { marco, ICONS, ICON_WORDS } from './face.js';
+import { run } from './runs.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const pad = n => String(n).padStart(2, '0');
@@ -197,8 +198,21 @@ function bestWeek(list) {
 // late = a `by` habit tapped 30+ min after its deadline: the action row asks "By 8" · "Late" (honest logging, spec 2C).
 // can(date) = this day can still be ticked (a linked Marco takes today and yesterday); no = why today can't ("3/3 this week").
 const ARROW = l => `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${l ? 'M15 5l-7 7 7 7' : 'M9 5l7 7-7 7'}"/></svg>`;
+// The last 12 months at once (Settled 2026-12-29): a month is a block of dots, 7 in a row from the 1st on. Done = mint, every other day the same faint
+// grey: a year only shows what is there, a miss is never marked. A tap on a month goes into it. Two paths per month, so only 12 things fade in.
+const spots = l => l.map(n => `M${3.5 + 10 * ((n - 1) % 7)} ${3.5 + 10 * Math.floor((n - 1) / 7)}h0`).join('');
+function yearHtml(h, list, tk, low) {
+  const [y, m] = tk.split('-').map(Number), done = new Set(list.filter(x => x.state === 'done').map(x => x.date)); let sum = 0, out = '';
+  for (let i = 11; i >= 0; i--) {
+    const d = new Date(y, m - 1 - i, 1), k = dk(d).slice(0, 7), dim = i ? new Date(y, m - i, 0).getDate() : +tk.slice(8), all = Array.from({ length: dim }, (_, j) => j + 1), on = all.filter(n => done.has(`${k}-${pad(n)}`)); sum += on.length;
+    out += `<button type="button"${k >= low ? ` data-act="cymon" data-id="${h.id}" data-m="${k}"` : ' disabled'} aria-label="${d.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}: ${on.length} ${on.length === 1 ? 'day' : 'days'}"><b>${d.toLocaleDateString('en-US', { month: 'short' })}</b><span><svg viewBox="0 0 67 47" aria-hidden="true"><path d="${spots(all.filter(n => !on.includes(n)))}"/></svg><svg viewBox="0 0 67 47" class="on" style="animation-delay:${(11 - i) * 40}ms" aria-hidden="true"><path d="${spots(on)}"/></svg></span></button>`;
+  }
+  return { sum, html: `<div class="cy-yr">${out}</div>` };
+}
+const DOWN = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="#C3B1FF" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
 export function cardHtml(h, S, today, { icon, pick, late, can = () => true, no = '', month, hrs = '' } = {}) {
   const list = states(h, S, today), last = list[list.length - 1], tk = dk(today), cur = tk.slice(0, 7);
+  const row = run(S, h, tk);
   const total = Object.entries(S.days).filter(([k, D]) => k <= tk && D?.done?.[h.id]).length;
   // A day he forgot (Ori, 2026-12-18): tap one of the last 7 days, then confirm with the main button ("Mark Tue"). Only its ring says so (Ori, 2026-12-27).
   const past = h.paused ? [] : list.slice(-8, -1).filter(x => can(x.date)), sel = past.find(x => x.date === pick), selOn = sel?.state === 'done';
@@ -215,6 +229,9 @@ export function cardHtml(h, S, today, { icon, pick, late, can = () => true, no =
   const plan = all.filter(x => x !== last && onDay(h, x.d.getDay()) && !S.days[x.date]?.off?.[h.id] && !(h.startedAt && x.date < h.startedAt)).length;
   const of = !h.goal && !h.paused && (!unsure(h) || (counted >= 4 && counted >= plan / 2)), many = n => (n === 1 ? 'day' : 'days');
   const score = doneM ? `<b>${doneM}</b><span>${of ? `of ${counted} ${many(counted)}` : many(doneM)}</span>` : `<span>${now ? 'No days yet' : 'No days'}</span>`;
+  // The year is there once there are two months to look back on.
+  const first = list.find(x => x.state === 'done')?.date, back2 = new Date(today); back2.setDate(1); back2.setMonth(back2.getMonth() - 2);
+  const hasY = !!first && first <= `${dk(back2).slice(0, 7)}-${tk.slice(8)}`, year = hasY && month === 'year' ? yearHtml(h, list, tk, low) : null;
   let cal = '<i></i>'.repeat(lead);
   for (let n = 1; n <= dim; n++) {
     const k = `${M}-${pad(n)}`, x = days.get(k), st = k > tk ? 'future' : x?.state ?? 'off', cls = [st, k === tk ? 'today' : ''];
@@ -232,10 +249,11 @@ export function cardHtml(h, S, today, { icon, pick, late, can = () => true, no =
     : `<button class="btn2 main" data-act="cdone" data-id="${h.id}">Mark done</button>${edit}`;
   return `<div class="dim" data-act="cclose"></div><div class="open2 cy" role="dialog">
     <div class="hd"><div><h4>${esc(h.name)}</h4><div class="soft sub2 plan" data-act="hedit" data-id="${h.id}" role="button" aria-label="Change the plan"><span>${esc(planLine(h, hrs))}</span><i>›</i></div></div><button class="x" data-act="cclose" aria-label="Close">&#x2715;</button></div>
-    <div class="cy-m"><b>${esc(mName(M))}</b>${arrow(true, step(-1), M > low)}${arrow(false, step(1), !now)}</div>
+    ${year ? `<div class="cy-m"><b>Last 12 months</b></div>
+    <div class="cy-h"><b>${year.sum}</b><span>${many(year.sum)}</span></div>${year.html}` : `<div class="cy-m">${hasY ? `<button type="button" class="cy-y" data-act="cymon" data-id="${h.id}" data-m="year" aria-label="${esc(mName(M))}. Last 12 months"><b>${esc(mName(M))}</b>${DOWN}</button>` : `<b>${esc(mName(M))}</b>`}${arrow(true, step(-1), M > low)}${arrow(false, step(1), !now)}</div>
     <div class="cy-h">${score}${link}</div>
-    <div class="cy-w">${'MTWTFSS'.split('').map(L => `<b>${L}</b>`).join('')}</div><div class="cy-g${lead + dim > 35 ? ' six' : ''}">${cal}</div>
-    <div class="cy-s"><span>Total<b>${dash(total)}</b></span><span>Best week<b>${dash(bestWeek(list))}</b></span></div>
+    <div class="cy-w">${'MTWTFSS'.split('').map(L => `<b>${L}</b>`).join('')}</div><div class="cy-g${lead + dim > 35 ? ' six' : ''}">${cal}</div>`}
+    <div class="cy-s">${row >= 2 ? `<span>In a row<b>${row} weeks</b></span>` : ''}<span>Total<b>${dash(total)}</b></span><span>Best week<b>${dash(bestWeek(list))}</b></span></div>
     <div class="acts">${acts}</div></div>`;
 }
 
@@ -281,13 +299,19 @@ const MORE_WORDS = [[/tefill?in|daven|shul|torah|shabbat|shema|siddur|mezuzah|ko
   [/clean|tidy|dishes|laundry|chores?/i, 'broom'], [/creatine|magnesium|omega.?3|fish oil|collagen|melatonin|probiotic/i, 'pill']];
 const SVG = (d, col) => `<svg viewBox="0 0 24 24" fill="none" stroke="${col}" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 // The best icon path for a habit name, or '' for none.
-export function iconPath(name) {
+export function iconPath(name) { const k = iconKey(name); return k ? iconOfKey(k) : ''; }
+export const iconOfKey = k => (Object.hasOwn(MORE, k ?? '') ? MORE[k] : Object.hasOwn(ICONS, k ?? '') ? ICONS[k] : '');
+export function iconKey(name) {
   const n = String(name || ''), m = MORE_WORDS.find(([re]) => re.test(n))?.[1];
-  if (m) return MORE[m] || ICONS[m];
-  const k = ICON_WORDS.find(([re]) => re.test(n))?.[1]; return k ? ICONS[k] : '';
+  return m ?? ICON_WORDS.find(([re]) => re.test(n))?.[1] ?? '';
 }
-export function formIcon(name) {
-  const n = (name || '').trim(), d = iconPath(n);
+// The ones to choose from (a tap on the circle beside the name). h.icon is only there when he chose one that the name doesn't bring by itself.
+export const PICKS = ['drop', 'gym', 'book', 'stretch', 'sprout', 'walk', 'moon', 'pill', 'sparkle', 'music', 'apple', 'cup', 'ban', 'phoneoff', 'chat', 'broom', 'pen', 'laptop', 'globe', 'candle', 'star', 'snow', 'paw', 'leaf'];
+const PNAME = { drop: 'Water', gym: 'Weights', book: 'Book', stretch: 'Stretch', sprout: 'Sprout', walk: 'Steps', moon: 'Moon', pill: 'Pill', sparkle: 'Sparkle', music: 'Music', apple: 'Apple', cup: 'Cup', ban: 'Stop', phoneoff: 'No phone', chat: 'Chat', broom: 'Broom', pen: 'Pen', laptop: 'Laptop', globe: 'Globe', candle: 'Candle', star: 'Star of David', snow: 'Snow', paw: 'Paw', leaf: 'Leaf' };
+export const iconSheet = now => `<div class="shb" data-act="pgback" role="button" aria-label="Close"></div><div class="sh icp"><h3>Icon</h3><div class="icg">${PICKS.map(k => `<button type="button" data-act="icon" data-v="${k}" aria-label="${PNAME[k]}" aria-pressed="${k === now}">${SVG(iconOfKey(k), '#F6EEF3')}</button>`).join('')}</div></div>`;
+export function formIcon(name, own) {
+  const n = (name || '').trim(), d = iconOfKey(own) || iconPath(n);
+  if (d && !n) return SVG(d, '#F6EEF3');
   if (!n) return SVG(ICONS.sprout, '#F6EEF3');
   return SVG(d || ICONS.sprout, 'rgba(246,238,243,.85)');   // no word matched: the sprout (a habit growing), never a letter
 }
@@ -310,10 +334,9 @@ export function formHtml(h, { chat = false, hrs = '' } = {}) {
   for (let k = 0; k < 7; k++) { const bit = (k + 1) % 7; dz += `<input type="checkbox" id="d${bit}" ${days & (1 << bit) ? 'checked' : ''}><label for="d${bit}">${'MTWTFSS'[k]}</label>`; }
   const field = (id, label, v, max) => `<label class="pf"><span>${label}</span><input id="${id}" maxlength="${max}" dir="auto" enterkeyhint="done" placeholder="Optional" value="${esc(v ?? '')}"></label>`;
   return `<div class="wash" style="--mood:#3A3340;--top:#1B1419"></div>
-  <form id="habit" class="se${weekly ? ' weekly' : ''}${vg ? ' vague' : ''}${edit ? ' edit' : ''}" data-id="${edit ? h.id : ''}" data-name0="${esc(name)}" data-kind0="${kind}" autocomplete="off" novalidate>
+  <form id="habit" class="se${weekly ? ' weekly' : ''}${vg ? ' vague' : ''}${edit ? ' edit' : ''}" data-id="${edit ? h.id : ''}" data-icon="${edit && iconOfKey(h.icon) && h.icon !== iconKey(name) ? h.icon : ''}" data-name0="${esc(name)}" data-kind0="${kind}" autocomplete="off" novalidate>
     <div class="se-top"><a class="ib" data-act="pgback" role="button" aria-label="Back">${BACK}</a></div>
-    <div class="ico${name ? '' : ' empty'}" id="ico">${formIcon(name)}</div>
-    <div class="nmw"><input id="n" class="nmx" dir="auto" maxlength="18" placeholder="New habit" value="${esc(name)}" aria-label="Habit name">${edit ? '' : `<div class="vg" aria-hidden="${!vg}"><span class="vgm">${marco(0, 0, 0)}</span>Make it a plan with Marco?</div>`}</div>
+    <div class="nmw"><button type="button" class="ico" id="ico" data-act="icons" aria-label="Icon">${formIcon(name, h?.icon)}</button><input id="n" class="nmx" dir="auto" maxlength="18" placeholder="New habit" value="${esc(name)}" aria-label="Habit name">${edit ? '' : `<div class="vg" aria-hidden="${!vg}"><span class="vgm">${marco(0, 0, 0)}</span>Make it a plan with Marco?</div>`}</div>
     <div class="mid3">
       <div class="dz">${dz}</div>
       <div class="wk" aria-live="polite"><button type="button" class="stp" data-act="hstep" data-v="-1" aria-label="Fewer"${n <= 1 ? ' disabled' : ''}>&minus;</button><span id="wkTx">${n}× a week</span><button type="button" class="stp" data-act="hstep" data-v="1" aria-label="More"${n >= 6 ? ' disabled' : ''}>+</button></div>

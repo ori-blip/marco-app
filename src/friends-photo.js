@@ -1,14 +1,27 @@
 // Friends: the pictures in the messages. From the camera or my photos, made small on this phone, and those of a friend while they are looked at.
-// They live in memory only and are gone with the app; the server keeps them 7 days. What is kept about them (who, when, for which habit) is a message, friends-chat.js.
+// Those that were here once are kept on this phone too, the newest 60 and never longer than the server's 7 days, so opening the app again fetches none twice (the store,
+// below). One of mine that isn't sent yet lives in memory only. What is kept about them (who, when, for which habit) is a message, friends-chat.js.
 const SIDE = 1280, MOST = 280_000, ROOM = 24, SEC = 1000;     // the server takes 1600 and 300,000. ROOM = how many of the friends' stay in memory
 let H = null; export const init = hands => { H = hands; };
 const pics = new Map(), gone = new Set(), failed = {}, queue = [], under = new Set(); let busy = 0, enough = '';      // pics = by the photo's id, a photo of mine that isn't sent yet by its message's: { src, w, h, img (mine till it is sent) }. queue = to fetch, under = on its way, enough = the day the server said so
 
 const bytes = b64 => Uint8Array.from(atob(b64), c => c.charCodeAt(0)), urlOf = b64 => URL.createObjectURL(new Blob([bytes(b64)], { type: 'image/jpeg' }));
 export const pic = id => pics.get(id) ?? null, isGone = id => gone.has(id), hold = (id, p) => { pics.set(id, p); };
-export function forget(id, forGood = false) { const p = pics.get(id); if (p) { pics.delete(id); setTimeout(() => URL.revokeObjectURL(p.src), 5 * SEC); } if (forGood) gone.add(id); }
+export function forget(id, forGood = false) { const p = pics.get(id); if (p) { pics.delete(id); setTimeout(() => URL.revokeObjectURL(p.src), 5 * SEC); } if (forGood) { gone.add(id); lose([id]); } }
 // Mine got through: under the server's id it needn't be fetched again.
-export function moved(id, to) { const p = pics.get(id); if (!p) return; pics.delete(id); if (to) pics.set(to, { src: p.src, w: p.w, h: p.h }); }
+export function moved(id, to) { const p = pics.get(id); if (!p) return; pics.delete(id); if (to) { pics.set(to, { src: p.src, w: p.w, h: p.h }); if (p.img) save(to, p.img); } }
+// ---------- the store ----------
+// One picture per answer, the oldest first. Whatever goes wrong here (a full phone, a browser without it), the picture is fetched as ever.
+const STORE = 'solo-pics', KEPT = 60, STAYS = 7 * 24 * 3600 * SEC, key = id => 'p/' + encodeURIComponent(id); let storing = Promise.resolve();
+const inStore = job => (storing = storing.then(async () => { if (globalThis.caches) return await job(await caches.open(STORE)); }).catch(() => {}));
+function save(id, img) { inStore(async c => { await c.put(key(id), new Response(new Blob([bytes(img)], { type: 'image/jpeg' }), { headers: { 'x-at': String(Date.now()) } })); const all = await c.keys(); for (const it of all.slice(0, Math.max(0, all.length - KEPT))) await c.delete(it); }); }
+// Into memory, if it is here. true = it is.
+export async function stored(id) {
+  if (!id || pics.has(id)) return true; if (gone.has(id)) return false; let b = null; await inStore(async c => { const r = await c.match(key(id)); if (r) { if (Date.now() - r.headers.get('x-at') < STAYS) b = await r.blob(); else await c.delete(key(id)); } }); return !!b && await show(id, URL.createObjectURL(b));
+}
+// The message or the photo is gone: here as well. clear = everything: another person, or nobody any more.
+export function lose(ids) { if (ids.length) inStore(async c => { for (const id of ids) await c.delete(key(id)); }); }
+export function clear() { for (const id of [...pics.keys()]) forget(id); return inStore(() => caches.delete(STORE)); }
 
 // When it was taken, written into the picture itself (Ori, 2026-12-28): a photo is a proof, so it says its own time wherever it is shown. Out of the camera just now = the
 // time of the phone. Any other says that it is from the photos, with its own date if the file has one: yesterday's gym is never today's.
@@ -57,8 +70,11 @@ export function pick(from, then) {
 const good = img => /^\/9j\/[A-Za-z0-9+/]+={0,2}$/.test(img ?? '');
 export const wanted = () => enough !== H.today(), back = () => { for (const id in failed) delete failed[id]; };
 export async function take(id, img) {
-  if (typeof id !== 'string' || !good(img) || pics.has(id) || gone.has(id)) return; const src = urlOf(img), i = new Image(); i.src = src; try { await i.decode(); } catch {} if (pics.has(id) || gone.has(id)) return URL.revokeObjectURL(src); delete failed[id]; pics.set(id, { src, w: i.naturalWidth || 3, h: i.naturalHeight || 4 });
-  const old = [...pics].filter(([, p]) => !p.img); for (const [k] of old.slice(0, Math.max(0, old.length - ROOM))) forget(k);
+  if (typeof id !== 'string' || !good(img) || pics.has(id) || gone.has(id)) return; save(id, img); await show(id, urlOf(img));
+}
+async function show(id, src) {
+  const i = new Image(); i.src = src; try { await i.decode(); } catch {} if (pics.has(id) || gone.has(id)) { URL.revokeObjectURL(src); return pics.has(id); } delete failed[id]; pics.set(id, { src, w: i.naturalWidth || 3, h: i.naturalHeight || 4 });
+  const old = [...pics].filter(([, p]) => !p.img); for (const [k] of old.slice(0, Math.max(0, old.length - ROOM))) forget(k); return true;
 }
 // A photo that is looked at, or nearly: fetched, three at a time. No connection: again after a while, if somebody still looks (came() asks for it anew).
 export function want(id) { if (!id || pics.has(id) || gone.has(id) || queue.includes(id) || enough === H.today() || Date.now() - (failed[id] ?? 0) < 10 * SEC) return; queue.push(id); next(); }
@@ -67,6 +83,6 @@ export const lost = id => (enough === H.today() ? 'limit' : failed[id] ? 'net' :
 async function next() {
   if (busy > 2) return; const id = queue.find(it => !under.has(it)); if (!id) return; busy++; under.add(id);
   delete failed[id]; try {
-    const { a, word } = await H.post({ see: id }); if (word === 'gone') gone.add(id); else if (word === 'limit') enough = H.today(); else if (word || !good(a.img)) failed[id] = Date.now(); else await take(id, a.img);
+    if (await stored(id)) return; const { a, word } = await H.post({ see: id }); if (word === 'gone') gone.add(id); else if (word === 'limit') enough = H.today(); else if (word || !good(a.img)) failed[id] = Date.now(); else await take(id, a.img);
   } catch (e) { failed[id] = Date.now(); H.oops(e); } finally { busy--; under.delete(id); queue.splice(queue.indexOf(id), 1); H.came(); if (failed[id]) setTimeout(H.came, 11 * SEC); next(); }
 }

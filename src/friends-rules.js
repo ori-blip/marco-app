@@ -22,7 +22,7 @@ const mine = st => (st?.races ?? []).flatMap(race => [{ from: race.start, to: ra
 // the server took last: it may have been locked since. Without an answer yet (a new phone) nobody knows, so all of them stay.
 export function keepOf({ marks, st, one, slots, plan }) {
   if (!st) return sorted(Object.values(slots ?? {}).filter(isLetter));
-  const locked = [...mine(st).flatMap(w => w.slots), ...(plan ?? [])].map(p => p[0]), shared = [...Object.values(one ?? {}).map(id => slots?.[id]), ...(st.races ?? []).map(race => race.slot)];
+  const locked = [...mine(st).flatMap(w => w.slots), ...(plan ?? [])].map(p => p[0]), shared = [...Object.values(one ?? {}).map(id => slots?.[id]), ...[...(st.races ?? []), ...(st.groups ?? [])].map(it => it.slot)];
   return sorted([...Object.values(marks ?? {}).join(''), ...Object.values(st.mine ?? {}).join(''), ...locked, ...shared].filter(isLetter));
 }
 

@@ -9,7 +9,7 @@ import { digest, seenDue, aliases, todayKey, dayNow, insights, tidy, unlock, mon
 import { hoursText, hoursToday, needsSun, parseHours, placeFrom, stateOf, within } from './hours.js';
 import * as L from './link.js';
 import { openWorks } from './works.js';
-import { cut, cardHtml, formHtml, formIcon, flexLine, onDay, every, scheduleText, iconPath, kindOf, hkind, KINDS, atOf, atText, atShort, deadline,
+import { cut, cardHtml, formHtml, formIcon, iconKey, iconOfKey, iconSheet, flexLine, onDay, every, scheduleText, iconPath, kindOf, hkind, KINDS, atOf, atText, atShort, deadline,
   unsure, nameTime, vague, whenRow, cleanTill, autoTiny, badDay, setupFor, suggest, cueWord, MOMENT, WHEN, shapeReady, setVague, retime } from './habit.js';
 import { ACCOUNTS, CLOUD, FN_ACCOUNT, FN_CHAT, LINK, VERSION } from './config.js';
 import * as B from './backup.js';
@@ -17,6 +17,9 @@ import * as P from './install.js';
 import { helloHtml, IDEAS } from './hello.js';
 import * as F from './friends.js';
 import { weekPlan } from './friends-rules.js';
+import { keepWeeks, backAgain, longest, MARKS } from './runs.js';
+import { wear, lookName, lookPage, bigLook } from './looks.js';
+import { alive, sleeping, peeking, winking, zs, turning, surprise, drops, LASTS } from './alive.js';
 
 const KEY = 'solo-marco-1';
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -89,7 +92,8 @@ function reread() {
 let M = null;                                            // marco.js, loaded only on a linked phone
 const linked = () => LINK && L.linked(S) && !S.link.off, tnum = () => L.dayNo(todayKey());
 const zone = () => setClock(linked() ? S.link.tz || Intl.DateTimeFormat().resolvedOptions().timeZone : null); zone();
-const save = () => { if (linked()) L.push(S, tnum()); F.keep(); persist(); N.sync(S.secret, snapshot(), synced); B.schedule(S, CLOUD.key); if (linked()) M?.flush(); F.sync(); unring(); };
+const weeks = () => keepWeeks(S, todayKey(), h => F.breakSince(h) ?? onBreak(h));       // runs.js: what each week needed, written down
+const save = () => { weeks(); if (linked()) L.push(S, tnum()); F.keep(); persist(); N.sync(S.secret, snapshot(), synced); B.schedule(S, CLOUD.key); if (linked()) M?.flush(); F.sync(); unring(); };
 // A reminder still on the lock screen goes away once nothing it asks is open any more: its question is answered, and the habits it is about (ids) are done
 // or not due any more. A to-do's goes with that to-do. Own words about no habit, friends, replies and the battery stay till he swipes them away.
 // On a day that is over only its question counts, or what that day says is done. (On an iPhone the browser may not do any of it.)
@@ -309,7 +313,7 @@ function unknownY(m = mins()) {
 function resumed(h) {
   const k = todayKey();
   if (h.paused) { h.pausedAt = k; return; }
-  if (h.pausedAt !== k) h.missFrom = k;
+  if (h.pausedAt !== k) { h.paused = true; weeks(); h.paused = false; backAgain(S, h, k); h.missFrom = k; }      // the weeks he was away first, while it is known since when
   delete h.pausedAt;
 }
 // Yes = an on-time done for yesterday (a comeback when it follows a miss); No = an explicit no, then the miss line.
@@ -589,7 +593,7 @@ const glue = n => n.replace(/\b(by|at|before|after|until|till) (\d)/gi, '$1\u00a
 const iconOf = h => {
   const k = h.icon || ICON_WORDS.find(([re]) => re.test(h.name))?.[1];
   if (k === 'heart') return svg(HEART);
-  if (h.icon && ICONS[h.icon]) return svg(ICONS[h.icon]);
+  const own = iconOfKey(h.icon); if (own) return svg(own);   // the one he chose
   const d = iconPath(h.name); if (d) return svg(d);
   return svg(ICONS.sprout);                                // no word matched: the sprout, never a letter (Ori, 2026-12-21)
 };
@@ -605,11 +609,18 @@ const ASK = {
   gut: { t: 'Gut part of it?', s: 'Just curious', o: [['👍', 'Yes'], ['👎', 'No']] },
 };
 
+const me = (...a) => wear(marco(...a), S.look);            // his own Marco, with what he wears (looks.js)
 let boopM = null, boopT;                                 // tap Marco: his happy face for a moment
+let pose = null;                                         // 'wink', or 'peek' = asleep, one eye open
+// Asleep from 11pm to 6am when nothing is due and he has nothing to ask or say. (After midnight it is still the evening before, up to 4.)
+const asleep = () => { const m = mins(); return (m >= 1380 || m < 360) && !!live().length && !said && boopM == null && !fx && !missed && !announcing() && !live().some(h => !isDone(h) && !notYet(h, m)) && !queue().length; };
+// His face on home. He is awake again for the moment he is happy (a tap on a habit), and sleeps on after it.
+const homeFace = (o = {}, vis = false, zz = asleep()) => { const m = mood(), open = pose === 'wink' || zz && pose === 'peek', s = marco(open && m === 5 ? 0 : m, dayN(), doneN(), { ...o, joy: o.joy || zz && !open });
+  const f = turning(wear(zz ? (open ? peeking(s) : sleeping(s)) : open ? winking(s) : s, S.look)); return zz && !open && !vis ? zs(f) : f; };
 let fx = null;                                           // one-shot hop + burst on the next render
 function face(by = '') {                                 // by = a friend's Marco next to him, while home tells about that friend
-  const f = fx; fx = null;
-  return `<div class="mw${f ? ' hop' : boopM != null ? ' boop' : ''}" data-act="boop" data-mood="${mood()}" role="button" aria-label="Marco"><div class="msh"></div>${f ? burst(f.big) : ''}<div class="mbox">${marco(mood(), dayN(), doneN(), { fresh: f?.seg ?? -1, close: !!f?.close, joy: boopM != null })}</div>${by}</div>`;
+  const f = fx, zz = asleep(); fx = null;
+  return `<div class="mw${f ? ' hop' : boopM != null ? ' boop' : zz ? ' zz' : ''}" data-act="boop" data-mood="${mood()}" role="button" aria-label="Marco"><div class="msh"></div>${f ? burst(f.big) : ''}<div class="mbox">${homeFace({ fresh: f?.seg ?? -1, close: !!f?.close, joy: boopM != null }, !!by, zz)}</div>${by}</div>`;
 }
 // The comeback (2D) gets the big burst: more, bigger and farther pieces.
 function burst(big = false) {
@@ -642,6 +653,15 @@ function worksCard() {
 // The schedule in one short tile line: Daily, 3× a week, Weekdays, Mon, Thu, or "4 days a week" (never wraps).
 const tileSched = h => { if (every(h)) return 'Daily'; const n = [0, 1, 2, 3, 4, 5, 6].filter(i => h.days >> i & 1).length;
   return h.goal || n <= 3 || h.days === 0x3E || h.days === 0x41 ? scheduleText(h) : `${n} days a week`; };
+// The longest run of weeks he has going, beside "Habits" (runs.js). Never a 0, nothing when a run ends. A tap opens that habit. Without room for the
+// name (fitRun), or with one that doesn't read well after "of" ("Be in bed by 11pm"), only the weeks.
+const FLAME = '<svg viewBox="0 0 24 24" width="18" height="18" fill="rgba(246,238,243,.9)" aria-hidden="true"><path d="M12.6 2.2c.5 3.6-1 5.2-2.7 7.2C8.3 11.2 6 13 6 16.2A6.2 6.2 0 0 0 12.2 22.4 6 6 0 0 0 18.2 16.4c0-3-1.6-5.2-2.7-6.4-.2 1.5-.8 2.4-1.7 3C14.4 9 14.7 5 12.6 2.2z"/></svg>';
+const runLine = () => { const r = longest(S, todayKey(), onBreak); if (!r) return ''; const nm = startName(r.h);
+  return `<span class="run" data-act="run" data-id="${r.h.id}" role="button" aria-label="${r.n} weeks in a row: ${esc(r.h.name)}">${FLAME}<span>${r.n} weeks${nm ? `<i> of ${esc(nm)}</i>` : ''}</span></span>`; };
+const fitRun = () => { const r = app.querySelector('.run'), t = r?.querySelector('span'); if (!t) return; r.classList.remove('few'); if (t.scrollWidth > t.clientWidth) r.classList.add('few'); };
+// The 10th, 25th, 50th, 100th, 200th and 365th Done of a habit: the big burst and his line.
+const markLine = h => { const n = doneCount(h), nm = startName(h); return MARKS.includes(n) ? `${n} days${nm && nm.length <= 20 ? ` of ${nm}` : ''}.` : ''; };
+function markUp(h) { const t = markLine(h); if (!t) return false; fx = { seg: -1, ...fx, big: true }; buzz(); joy(); toast(t, false, h.id); return true; }
 // ---------- the one screen ----------
 // Tap guard for the home items: an item's buttons answer only once its own question has been on screen for 450 ms
 // (a double tap, or a tap during the toast, never answers the next item unseen).
@@ -730,7 +750,7 @@ function home() {
   } else if (!tot) {
     title = 'Add a habit'; sub = `<b>Tap +</b>${tail(' · Marco’s waiting')}`;
   } else if (n === tot) {
-    title = 'All done'; sub = wait ? left : `<b>${n} of ${tot}</b>${tail(' · Marco sleeps happy')}`;
+    title = asleep() ? 'Zzz.' : 'All done'; sub = wait ? left : asleep() ? '<span class="dn">All done</span>' : `<b>${n} of ${tot}</b>${tail(' · Marco sleeps happy')}`;
   } else {
     // A bad day shrinks the ask for an open `by` habit; else the cue hour's line ("Lid at 8. First line, shut."); else his joke.
     // The joke is for a `do` habit, or a `by` / `no` habit with its own jokes before its time: never "Laptop shut by 8pm. Do
@@ -766,8 +786,8 @@ function home() {
   return `<div class="V3 lay-d${S.habits.length > 3 ? ' six' : ''}"><div class="wash" style="--mood:${ORB_DARK[mood()]};--top:#120B11"></div>
     <div class="top"><h1 class="serif">Marco</h1><a class="ib frd${S.ann && !S.ann.seen ? ' dot' : ''}" data-act="ww" role="button" aria-label="What’s working">${SPARK}</a><a class="ib${F.head() ? ' headf' : ''}${F.count() ? ' cts' : F.dot() ? ' dot' : ''}" data-act="friends" role="button" aria-label="Friends${F.count() ? `, ${F.count()} new` : ''}">${F.head() || DUO + F.counted()}</a><a class="ib" data-act="menu" role="button" aria-label="Settings">${GEAR}</a></div>
     <i class="g0"></i>${face((now?.type === 'friend' && !said && F.visitorOf(now.f)) || F.guest(!!now))}
-    ${said ? `<h2 class="serif said${saidKind ? ' kind' : ''}">${esc(said)}</h2>` : `<h2 class="serif"${alt.length ? ` data-alt="${esc(JSON.stringify(alt))}"` : ''}${rev ? ' data-rev="1"' : ''}${bd ? ` data-act="bday" data-id="${bd}" role="button" aria-label="Change the bad-day step"` : ''}>${title}</h2>`}<div class="l2${l2}">${sub}${now || l2 || !S.tapped ? '' : checkPill()}</div>
-    <div class="lbl"><h3>Habits</h3><a class="ib s" data-act="log" role="button" aria-label="Add">${PLUS}</a></div>
+    ${said ? `<h2 class="serif said${saidKind ? ' kind' : ''}">${esc(said)}</h2>` : `<h2 class="serif"${alt.length ? ` data-alt="${esc(JSON.stringify(alt))}"` : ''}${rev ? ' data-rev="1"' : ''}${bd ? ` data-act="bday" data-id="${bd}" role="button" aria-label="Change the bad-day step"` : ''}>${title}</h2>`}<div class="l2${l2}">${sub}${now || l2 || !S.tapped || asleep() ? '' : checkPill()}</div>
+    <div class="lbl"><h3>Habits</h3>${runLine()}<a class="ib s" data-act="log" role="button" aria-label="Add">${PLUS}</a></div>
     <div class="hab">${tiles}</div><div class="tz n${shown.length}" data-open="${open.length}">${todo}${shown.length < 3 && !ann ? worksCard() : ''}</div>
     <div class="next"><div class="acts">${acts}</div></div></div>`;
 }
@@ -924,8 +944,10 @@ function settings() {
     ${cloud && S.nudge.on ? timesBox() : ''}
     
     ${P.place() ? '<div class="set" data-act="install" role="button"><b>Home screen<i class="sub soft">Opens like an app</i></b><span class="go">Add me</span></div>' : ''}
-    ${LINK ? `<div class="set" data-act="gadget" role="button"><b>Your Marco<i class="sub soft">${gadgetLine()}</i></b><span class="go">${linked() ? 'Open' : 'Link'}</span></div>` : ''}
+    ${LINK ? `<div class="set" data-act="gadget" role="button"><b>Desk Marco<i class="sub soft">${gadgetLine()}</i></b><span class="go">${linked() ? 'Open' : 'Link'}</span></div>` : ''}
     ${KEYS.get() || noKey() ? `<div class="set" data-act="ckey" role="button"><b>Chat<i class="sub soft">${keyLine()}</i></b><span class="go">${KEYS.get() ? 'Change' : 'Add key'}</span></div>` : ''}
+    <div class="set" data-act="looks" role="button"><b>Your Marco<i class="sub soft">${lookName(S.look)}</i></b><span class="go">Change</span></div>
+    ${F.hasLink() ? '<div class="set" data-act="frmyqr" role="button"><b>My QR code<i class="sub soft">Friends scan it to add you</i></b><span class="go">Show</span></div>' : ''}
     ${F.myName() ? `<div class="set" data-act="frme" role="button"><b>Friends<i class="sub soft">Name, rules, delete</i></b><span class="go">Open</span></div>` : ''}
     ${accRow()}
     <div class="lnk" data-act="close" role="button">Close</div>`);
@@ -943,9 +965,9 @@ async function newKey(v) {                                // one tiny message pr
   if (document.getElementById('sheet').hidden || !document.getElementById('ck')) return;   // the sheet was closed meanwhile
   keySheet({ nocredit: 'Key saved. It has no credit yet.', badkey: 'Claude says that key doesn’t work.', scope: 'Make the key for one workspace.', net: 'No connection. Try again.', busy: 'Too many tries. Wait a minute.', limit: 'Too many tries. Try tomorrow.' }[r.error] ?? (r.why ? `Claude says: ${r.why}` : 'Couldn’t try it. Try again.'));
 }
-// ---------- the gadget (Settings > Your Marco) ----------
+// ---------- the gadget (Settings > Desk Marco; "Your Marco" is what he wears) ----------
 const ago = t => { const m = Math.round((Date.now() - t) / 6e4); return m < 60 ? `${Math.max(1, m)} min` : m < 1440 ? `${Math.round(m / 60)} h` : `${Math.round(m / 1440)} days`; };
-const gadgetLine = () => { if (!linked()) return S.link ? 'Link is gone. Link him again' : 'The one on your desk'; const G = M?.now; if (!G?.known) return 'Looking for him…';
+const gadgetLine = () => { if (!linked()) return S.link ? 'Link is gone. Link him again' : 'Not linked'; const G = M?.now; if (!G?.known) return 'Looking for him…';
   return G.online ? `Online${G.bat ? ` · ${G.bat.pct}%${G.bat.charging ? ', charging' : ''}` : ''}` : `Offline for ${ago(G.seen)}`; };
 // A change that hasn't reached Marco for a while says why, on home's yellow line.
 function waiting() {
@@ -954,11 +976,11 @@ function waiting() {
 }
 const HALF = (id, v) => { let o = ''; for (let m = 0; m < 1440; m += 30) o += `<option value="${m}"${m === v ? ' selected' : ''}>${fmt(m)}</option>`; if (v % 30) o += `<option value="${v}" selected>${fmt(v)}</option>`; return `<select data-g="${id}">${o}</select>`; };
 function gadget({ note = '', code = '', vac = null } = {}) {
-  if (!linked()) return void sheet(`<h3>Your Marco</h3><div class="soft bk-note">${esc(note || 'Get a code on marco.local, or from a phone that’s already linked.')}</div>
+  if (!linked()) return void sheet(`<h3>Desk Marco</h3><div class="soft bk-note">${esc(note || 'Get a code on marco.local, or from a phone that’s already linked.')}</div>
     <form data-form="gcode" class="bk-in"><input id="gc" inputmode="numeric" maxlength="7" autocomplete="one-time-code" placeholder="6-digit code"><button class="lt" type="submit">Link</button></form>
     <div class="lnk" data-act="close" role="button">Close</div>`);
   const G = M?.now ?? {}, s = G.screen ?? { bright: 70, bed: 1380, wake: 420 }, v = vac ?? G.vacation, z = M?.phoneZone(), diff = z && S.link.tz && z !== S.link.tz;
-  sheet(`<h3>Your Marco</h3><div class="soft bk-note">${esc(note || gadgetLine())}</div>
+  sheet(`<h3>Desk Marco</h3><div class="soft bk-note">${esc(note || gadgetLine())}</div>
     <div class="set"><b>Brightness</b><input type="range" data-g="bright" min="10" max="100" value="${s.bright}" aria-label="Marco’s brightness"></div>
     <div class="set"><b>Sleeps</b><div class="gt">${HALF('bed', s.bed)}<i>to</i>${HALF('wake', s.wake)}</div></div>
     <div class="set"><b>Vacation<i class="sub soft">Pauses every habit</i></b><div class="seg"><span class="${v ? 'on' : ''}" data-act="gvac" data-v="1" role="button">On</span><span class="${v ? '' : 'on'}" data-act="gvac" data-v="0" role="button">Off</span></div></div>
@@ -975,7 +997,7 @@ async function gcode(v) {
 }
 // marco.js is loaded only when it's needed, and a failure never stops Solo.
 const HANDS = { get S() { return S; }, today: () => todayKey(),
-  update(fn) { reread(); fn(S); if (S.link) tidyDays(); if (JSON.stringify(S) !== lastRaw) persist(); },
+  update(fn) { reread(); weeks(); fn(S); if (S.link) tidyDays(); if (JSON.stringify(S) !== lastRaw) persist(); },
   changed() { zone(); save(); if (!layers.length && document.getElementById('sheet').hidden) render(); },
   linked() { zone(); delete S.link.off; S.seen = todayKey(); save(); if (S.nudge.on || window.Notification?.permission === 'granted') M.oldReminders().then(had => { if (S.nudge.on || had) nudge(true, 'auto'); }); if (document.getElementById('sheet').hidden) render(); },
   gone() { if (!S.link) return; if (S.link.draft) { for (const h of S.habits) { delete h.mid; } delete S.link; } else S.link.off = 1; zone(); save(); render(); },
@@ -1318,7 +1340,9 @@ function doneHabit(h, late = false) {
   if (late) (D.late ??= {})[h.id] = 1;                   // still a done: counts for Total and this week, not for the review rate
   const all = allDone(), own = late && deadline(h) && timeOf(h) != null;
   fx = { seg: before, close: all, big: !!come }; buzz();
-  if (come) { h.comeFor = come; joy(); return void toast(LOCK.comeback, false, h.id); }   // the happy face under the big burst (never a sceptic's frown)
+  if (come) h.comeFor = come;
+  if (markUp(h)) return;
+  if (come) { joy(); return void toast(LOCK.comeback, false, h.id); }   // the happy face under the big burst (never a sceptic's frown)
   const sw = late ? null : swapLine(h, doneCount(h) - 1);
   toast(late ? (own ? LOCK.late(atShort(atOf(h))) : LOCK.lateBack(nextDay(h))) : sw || (all && (D.day === 1 || D.day === 2) ? line('allLow', spicy(), D.day - 1) : line(all ? 'all' : 'done', spicy())), false, h.id);
 }
@@ -1687,10 +1711,16 @@ const guest = () => { const A = acc(); return !!A.in && A.chat !== 0; }, noKey =
 const chatUp = () => !!FN_CHAT && !noKey() && navigator.onLine !== false
   && !(S.chatErr && S.chatErr.e !== 'addkey' && Date.now() - S.chatErr.at < (['limit', 'nokey'].includes(S.chatErr.e) ? 6 * 3600e3 : 600e3));
 const shapeUp = () => shapeReady() && chatUp();          // Shape it with Marco: only once the shaping chat ships (step 8)
-const talk = (extra = {}) => { if (noKey() && acc().in) accLook(60e3); return openChat({ S, key: CLOUD.key, face: () => marco(mood(), 0, 0, { joy: boopM != null }), su: shapeSU, digest: () => digest(S, new Date(), chatMore()), aliases: () => ({ ...aliases(S), home: homeAsk()?.key }), today: () => todayKey(),
+const talk = (extra = {}) => { if (noKey() && acc().in) accLook(60e3); return openChat({ S, key: CLOUD.key, face: () => me(mood(), 0, 0, { joy: boopM != null }), su: shapeSU, digest: () => digest(S, new Date(), chatMore()), aliases: () => ({ ...aliases(S), home: homeAsk()?.key }), today: () => todayKey(),
   apply: chatAct, save: () => { save(); }, onClose: () => render(), refresh: () => render(), down: () => !chatUp(),
   own: async () => { if (KEYS.get()) return { own: 1, key: KEYS.get() }; const tok = guest() && await accUp().then(m => m.token()); return tok ? { tok } : null; }, barred: () => { if (acc().in) accKeep({ chat: 0 }); }, noKey, askKey: () => { addEventListener('popstate', () => setTimeout(keySheet, 30), { once: true }); history.back(); }, ...extra }); };
 const cap = s => s[0].toUpperCase() + s.slice(1);
+// A new face, and what he does with it (solo.css): only Marco is drawn again, never home. poseEnd: his own face, or asleep again.
+function poseUp(cls) { const w = app.querySelector('.mw'), box = w?.querySelector('.mbox'); if (!box) return; w.querySelector('.snz')?.remove(); w.classList.remove('boop', 'hop', 'sneeze', 'hic', 'spin', 'zz');
+  box.innerHTML = homeFace({ joy: boopM != null }, !!w.querySelector('.vis')); if (cls) { void w.offsetWidth; w.classList.add(cls); } else if (asleep()) w.classList.add('zz'); }
+function poseEnd() { boopM = pose = null; poseUp(); }
+alive({ home: () => (layers.length || !document.getElementById('sheet').hidden || asleep() ? null : app.querySelector('.V3 .mw')), look: () => S.look, quiet: () => { held = Date.now(); },
+  pet: on => { clearTimeout(boopT); if (on) { boopM = 1; pose = null; buzz(); poseUp(); } else poseEnd(); } });
 let joyT;                                                // Marco's happy face for a moment (no full redraw of its own)
 function joy() { boopM = 1; clearTimeout(joyT); joyT = setTimeout(() => { boopM = null; }, 2500); }
 const tidyText = (id, max) => (document.getElementById(id)?.value ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
@@ -1744,10 +1774,11 @@ function saveForm(f) {
       if (setup) x.setup = setup; else delete x.setup;
       delete x.setupAt; if ((x.setupN || 0) < 2) { x.setupN = 1; x.setupDay = todayKey(); }
     }
-    delete x.icon; delete x.days; delete x.goal; if (f.dataset.nohrs) delete x.hours;
+    delete x.days; delete x.goal; if (f.dataset.nohrs) delete x.hours;
   }
   if (f.classList.contains('weekly')) x.goal = +document.getElementById('goal').value;
   else { const bits = [...f.querySelectorAll('.dz input')].reduce((a, i) => a | (i.checked ? 1 << +i.id.slice(1) : 0), 0); if (bits && bits !== 0x7F) x.days = bits; }
+  if (f.dataset.icon && f.dataset.icon !== iconKey(v)) x.icon = f.dataset.icon; else delete x.icon;      // the one the name brings anyway goes on following the name
   if (was != null && was !== planKey(x)) x.planAt = todayKey();
   return x;
 }
@@ -1802,8 +1833,9 @@ function act(a, el) {
       if (!D.done[h.id]) { doneHabit(h, a === 'clate'); S.tapped = true; } else if (a === 'clate') (D.late ??= {})[h.id] = 1; else unset(D, 'late', h.id);      // done already: ticked on the lock screen, asked now
       save(); closePage(); F.redraw(); return;
     case 'cyday': if (h) openCard(h, el.classList.contains('sel') ? null : el.dataset.k, true, false, el.dataset.k.slice(0, 7)); return;   // select / unselect a past day, also Cancel
+    case 'run': if (h) openCard(h); return;
     case 'cymon': if (h) openCard(h, null, true, false, el.dataset.m); return;     // another month; none = this one
-    case 'cydone': if (h && !cant(h, el.dataset.k)) { markDone(el.dataset.k, h, true); save(); toast(spicy() ? 'Logged. I believe you.' : 'Logged'); openCard(h, null, true, false, el.dataset.k.slice(0, 7)); } return;
+    case 'cydone': if (h && !cant(h, el.dataset.k)) { markDone(el.dataset.k, h, true); if (markUp(h)) { save(); closePage(); return; } toast(spicy() ? 'Logged. I believe you.' : 'Logged'); save(); openCard(h, null, true, false, el.dataset.k.slice(0, 7)); } return;      // a round number: home shows it
     case 'cyundo': if (h) { unDone(day(el.dataset.k), h.id); save(); toast('Undone'); openCard(h, null, true, false, el.dataset.k.slice(0, 7)); } return;
     case 'cclose': case 'pgback': closePage(); return;
     case 'hedit': if (h) page(formHtml(h, { hrs: hrsTx(h) })); return;
@@ -1826,6 +1858,12 @@ function act(a, el) {
     case 'lostyes': if (itemUnseen()) return; L.putBack(S, tnum()); toast('They’re on their way.'); break;
     case 'lostno': if (itemUnseen()) return; S.link.later = SES; break;
     case 'gadget': gadget(); return;
+    case 'looks': afterSheet(() => page(lookPage(S.look ?? 'none'))); return;
+    case 'look': {                                       // tried on: only the big one and the frame change, nothing is saved yet
+      const f = el.closest('.lkp'), v = el.dataset.v, b = f.querySelector('.lkb'), now = f.dataset.look === v ? 'none' : v;      // the one he has on: off
+      f.dataset.look = now; f.querySelectorAll('.lk').forEach(x => x.setAttribute('aria-pressed', x.dataset.v === now)); b.innerHTML = bigLook(now); b.classList.remove('hopl'); void b.offsetWidth; b.classList.add('hopl'); buzz(); return;
+    }
+    case 'lookon': { const v = el.closest('.lkp').dataset.look; if (v === 'none') delete S.look; else S.look = v; save(); closePage(); return; }
     case 'ckey': keySheet(); return;
     case 'ckeyno': KEYS.set(''); delete S.chatErr; closeSheet(); toast(noKey() ? 'Key removed. Chat is off.' : 'Key removed.'); break;
     case 'gvac': { const on = el.dataset.v === '1'; M?.tell('pause_all', { on }, 'all'); gadget({ vac: on }); return; }
@@ -1869,10 +1907,10 @@ function act(a, el) {
     case 'boop': {                                        // tap Marco: happy face in his own colour + one smooth squish.
       const w = document.querySelector('.mw'), box = w?.querySelector('.mbox');    // Only the face changes (no full redraw).
       if (!box) return;
-      const draw = joy => { box.innerHTML = marco(mood(), dayN(), doneN(), { joy }); };
-      boopM = 1; buzz(); clearTimeout(boopT); draw(true);
-      w.classList.remove('boop', 'hop'); void w.offsetWidth; w.classList.add('boop');
-      boopT = setTimeout(() => { boopM = null; w.classList.remove('boop'); if (box.isConnected) draw(false); }, 1100);
+      clearTimeout(boopT); if (asleep()) { pose = 'peek'; poseUp(); boopT = setTimeout(poseEnd, 1300); return; }      // one eye, and he sleeps on
+      const k = surprise(![1, 4].includes(mood())); pose = k === 'wink' ? k : null; boopM = k === 'hic' || k === 'wink' ? null : 1; buzz(); poseUp(k === 'wink' || !k ? 'boop' : k);
+      if (k === 'sneeze') setTimeout(() => { if (w.isConnected && w.classList.contains('sneeze')) w.insertAdjacentHTML('beforeend', drops()); }, 500);
+      boopT = setTimeout(poseEnd, LASTS[k] ?? 1100);
       return;
     }
     case 'todo':
@@ -1907,6 +1945,8 @@ function act(a, el) {
     case 'install': afterSheet(showInstall); return;
     case 'hpick': { const x = IDEAS[+el.dataset.v]; if (S.habits.some(y => !y.check)) return;
       const { name, ...more } = x; S.habits.push(newHabit(name, more)); save(); closePage(); return; }
+    case 'icons': { const f = el.closest('form'), n = document.getElementById('n'); n.blur(); page(iconSheet(f.dataset.icon || iconKey(n.value) || 'sprout'), 'pg shp'); return; }
+    case 'icon': { const f = document.getElementById('habit'), n = document.getElementById('n').value; f.dataset.icon = el.dataset.v; document.getElementById('ico').innerHTML = formIcon(n, el.dataset.v); el.parentNode.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b === el)); buzz(); closePage(); return; }
     case 'hown': page(formHtml(null, { chat: shapeUp() })); return;
     case 'hcode': if (F.codes()) return void F.act('frpaste', el); addEventListener('popstate', () => setTimeout(() => backupSheet(), 30), { once: true }); closePage(); return;
     case 'bugyes': if (itemUnseen() || queue()[0]?.type !== 'bug') return; bugYes(); return;
@@ -1952,6 +1992,7 @@ const askLate = () => { if (closing || !clear()) return; asked = asked.filter(id
 addEventListener('popstate', () => { if (asked.length) setTimeout(askLate, 300); });
 // Answers given on the lock screen (sw.js keeps them until the app opens).
 async function inbox() {
+  let marked = null;
   try {
     const c = await caches.open('solo-inbox');
     for (const r of await c.keys()) {
@@ -1960,11 +2001,12 @@ async function inbox() {
       if (m.k === 'on') continue;                         // On it (a cue push): seen only, it logs nothing (spec 2C)
       if (m.k === 'todo') { const x = S.todos.find(y => y.id === String(m.v)); if (x) x.done = true; continue; }
       const D = day(m.day);
-      if (m.k === 'done') { const x = S.habits.find(y => y.id === m.v); if (x) { markDone(m.day, x); const w = m.day === todayKey() && windowOf(S, x), at = w && Number.isFinite(m.at) ? wall(new Date(m.at)) : null; if (at && w.to != null && (at.getHours() < 4 && !marcoClock() ? 1440 : 0) + at.getHours() * 60 + at.getMinutes() >= w.to) asked = [...asked.filter(i => i !== x.id), x.id]; if (linked()) L.tapped(S, x, m.day, m.at, tnum()); } else D.done[m.v] = 1; }
+      if (m.k === 'done') { const x = S.habits.find(y => y.id === m.v); if (x) { if (!D.done[x.id]) marked = x; markDone(m.day, x); const w = m.day === todayKey() && windowOf(S, x), at = w && Number.isFinite(m.at) ? wall(new Date(m.at)) : null; if (at && w.to != null && (at.getHours() < 4 && !marcoClock() ? 1440 : 0) + at.getHours() * 60 + at.getMinutes() >= w.to) asked = [...asked.filter(i => i !== x.id), x.id]; if (linked()) L.tapped(S, x, m.day, m.at, tnum()); } else D.done[m.v] = 1; }
       else if (m.k === 'later') D.skip = [...D.skip.filter(i => i !== m.v), m.v];
       else if (['sleep', 'day', 'gut'].includes(m.k)) D[m.k] = m.v;
     }
   } catch {}
+  if (marked) markUp(marked);
 }
 
 // ---------- start ----------
@@ -2010,7 +2052,7 @@ function moveVis(was) {
   if (!v && was.v) { was.v.classList.add('bye'); m.append(was.v); was.v.animate([{ opacity: was.o, scale: 1 }, { opacity: 0, scale: .85 }], { ...VIS, duration: 240, fill: 'forwards' }).finished.then(() => was.v.remove(), () => {}); }
 }
 function render() {
-  const was = visNow(); app.innerHTML = home(); fit(); moveVis(was); fitTiles(); fitTodos();          // the names first: a 2-line name makes its row taller
+  const was = visNow(); app.innerHTML = home(); fit(); fitRun(); moveVis(was); fitTiles(); fitTodos();          // the names first: a 2-line name makes its row taller
   const w = app.querySelector('.wash'), r = document.documentElement.style;   // the mood colour fills the whole screen (behind the page)
   if (w) washAt(w.style.getPropertyValue('--mood').trim());
   const h = app.querySelector('.V3 h2'), t = h?.textContent;
@@ -2065,16 +2107,16 @@ function fitDu(p, max = 3) {
     const all = [...box.children], more = all.pop(), rows = () => new Set(all.concat(more).filter(b => !b.hidden).map(b => b.offsetTop)).size; all.forEach(b => { b.hidden = false; }); more.hidden = true; if (rows() <= max) return;
     more.hidden = false; for (const b of [...all].reverse()) { if (rows() <= max) break; if (!b.classList.contains('on')) b.hidden = true; }
   });
-  const m = p.querySelector('.du-m'); if (!m) return; m.classList.remove('nof', 'sm'); m.style.setProperty('--dz', 1); const names = () => { p.querySelectorAll('.du h2').forEach(h => { h.style.overflowWrap = ''; shrink(h, 18); }); p.querySelectorAll('.fp h2.wr').forEach(h => { if (over(h)) h.style.overflowWrap = 'anywhere'; let f = parseFloat(getComputedStyle(h).fontSize); while (f > 16 && h.offsetHeight > 2.5 * parseFloat(getComputedStyle(h).lineHeight)) { h.style.fontSize = (f -= 1) + 'px'; h.style.lineHeight = 1.2; } }); p.querySelectorAll('.hcd.two .tx b').forEach(b => { b.classList.remove('wr'); b.style.overflowWrap = ''; shrink(b, 14, -.5); if (over(b, -.5)) { b.style.fontSize = ''; b.classList.add('wr'); let f = parseFloat(getComputedStyle(b).fontSize); while (f > 11 && b.scrollWidth > b.clientWidth) b.style.fontSize = (f -= .5) + 'px'; if (b.scrollWidth > b.clientWidth) b.style.overflowWrap = 'anywhere'; } }); p.querySelectorAll('.pal b,.wkg > span,.fs span,.du .bc-h b,.du .o-b .habit b,.ping2 b,.du .quiet,.fb-s').forEach(b => shrink(b, 11, -.5)); p.querySelectorAll('.bd-top .ttl').forEach(b => shrink(b, 13, -.5));
+  const m = p.querySelector('.du-m'); if (!m) return; m.classList.remove('nof', 'sm', 'roll'); m.style.setProperty('--dz', 1); const names = () => { p.querySelectorAll('.du h2').forEach(h => { h.style.overflowWrap = ''; shrink(h, 18); }); p.querySelectorAll('.fp h2.wr').forEach(h => { if (over(h)) h.style.overflowWrap = 'anywhere'; let f = parseFloat(getComputedStyle(h).fontSize); while (f > 16 && h.offsetHeight > 2.5 * parseFloat(getComputedStyle(h).lineHeight)) { h.style.fontSize = (f -= 1) + 'px'; h.style.lineHeight = 1.2; } }); p.querySelectorAll('.hcd.two .tx b').forEach(b => { b.classList.remove('wr'); b.style.overflowWrap = ''; shrink(b, 14, -.5); if (over(b, -.5)) { b.style.fontSize = ''; b.classList.add('wr'); let f = parseFloat(getComputedStyle(b).fontSize); while (f > 11 && b.scrollWidth > b.clientWidth) b.style.fontSize = (f -= .5) + 'px'; if (b.scrollWidth > b.clientWidth) b.style.overflowWrap = 'anywhere'; } }); p.querySelectorAll('.pal b,.g-faces b,.fcd.grp .nm b,.wkg > span,.fs span,.du .bc-h b,.du .o-b .habit b,.ping2 b,.du .quiet,.fb-s').forEach(b => shrink(b, 11, -.5)); p.querySelectorAll('.bd-top .ttl').forEach(b => shrink(b, 13, -.5));
     p.querySelectorAll('.fcd small:not(.msg),.hcd small').forEach(b => { b.classList.remove('wr'); shrink(b, 12, -.5); if (over(b, -.5)) { b.style.fontSize = ''; b.classList.add('wr'); } });
     p.querySelectorAll('.du p,.du .o-b .st b,.du .o-b .msg').forEach(b => { b.classList.remove('wr'); shrink(b, b.matches('.msg') ? 15 : 13, -.5); if (over(b, -.5)) { b.style.fontSize = ''; b.classList.add('wr'); } }); }; names();      // the longest name with the longest stake: two rows, never tiny
   const css = getComputedStyle(m), have = m.clientHeight - parseFloat(css.paddingTop) - parseFloat(css.paddingBottom), t = document.createElement('i'); let z = 1;
   t.style.cssText = 'position:absolute;height:100px;zoom:.5'; m.append(t); const own = t.getBoundingClientRect().height > 60; t.remove();      // Apple's engine tells the size of a shrunk box as if it weren't
-  for (let i = 0; i < 6; i++) { const all = [...m.children].filter(e => e.getClientRects().length), need = (all.at(-1).getBoundingClientRect().bottom - all[0].getBoundingClientRect().top) * (own ? z : 1); if (need <= have + .5) break; if (max > 2 && p.querySelector('.ch.two')) return fitDu(p, 2); if (have / need < .93 && z === 1 && m.closest('.wb') && all.some(e => e.matches('.twin'))) { m.classList.add(m.classList.contains('sm') ? 'nof' : 'sm'); names(); continue; } z = Math.max(.6, z * have / need - .004); m.style.setProperty('--dz', z.toFixed(3)); names(); }
+  for (let i = 0; i < 6; i++) { const all = [...m.children].filter(e => e.getClientRects().length), need = (all.at(-1).getBoundingClientRect().bottom - all[0].getBoundingClientRect().top) * (own ? z : 1); if (need <= have + .5) break; if (max > 2 && p.querySelector('.ch.two')) return fitDu(p, 2); if (have / need < .93 && z === 1 && m.closest('.wb') && all.some(e => e.matches('.twin'))) { m.classList.add(m.classList.contains('sm') ? 'nof' : 'sm'); names(); continue; } z = Math.max(.6, z * have / need - .004); if (z < .8 && m.closest('.fls')) { z = 1; m.classList.add('roll'); } m.style.setProperty('--dz', z.toFixed(3)); names(); if (m.matches('.roll')) break; }
 }
 // A photo fills its box when that costs a fifth of it at most, else it stands there whole.
 const fitShot = e => { const r = +e.style.getPropertyValue('--r'), q = e.offsetWidth / (e.offsetHeight || 1); e.classList.toggle('all', Math.min(r, q) / Math.max(r, q) < .8); };
-const fitPage = (p = pg) => { if (!p) return; const pl = p.querySelector('.cy .plan span'); if (pl) shrink(pl, 11, -.5); const nm = p.querySelector('.cy h4'); if (nm && nm.scrollWidth > nm.clientWidth) nm.classList.add('l2'); if (p.querySelector('.du')) fitDu(p); p.querySelectorAll('.snp').forEach(fitShot); if (p.matches('.shp')) { p.querySelectorAll('.sh h3').forEach(h => shrink(h, 14)); p.querySelectorAll('.sh .go,.sh .lt').forEach(b => shrink(b, 12, 28)); p.querySelectorAll('.set b:not(.no)').forEach(b => shrink(b, 13, -.5)); } p.querySelectorAll('.open2 h4').forEach(h => shrink(h, 14)); const n = p.querySelector('#n'); if (n) shrink(n, 18); };
+const fitPage = (p = pg) => { if (!p) return; const pl = p.querySelector('.cy .plan span'); if (pl) shrink(pl, 11, -.5); const nr = p.querySelector('.cy-s'); if (nr) shrink(nr, 11, -.5); const nm = p.querySelector('.cy h4'); if (nm && nm.scrollWidth > nm.clientWidth) nm.classList.add('l2'); if (p.querySelector('.du')) fitDu(p); p.querySelectorAll('.snp').forEach(fitShot); if (p.matches('.shp')) { p.querySelectorAll('.sh h3').forEach(h => shrink(h, 14)); p.querySelectorAll('.sh .go,.sh .lt').forEach(b => shrink(b, 12, 28)); p.querySelectorAll('.set b:not(.no)').forEach(b => shrink(b, 13, -.5)); } p.querySelectorAll('.open2 h4').forEach(h => shrink(h, 14)); const n = p.querySelector('#n'); if (n) shrink(n, 18); };
 // Marco's big line always stays one row: shrink the letters until it fits (never below 18px).
 // The review's lines carry shorter versions in data-alt (a line, or [line, sub] when the shorter line drops the habit's
 // name, so the sub names it). A shorter line near full size beats a long one shrunk hard: first the first version that
@@ -2107,7 +2149,7 @@ document.addEventListener('submit', e => { if (e.target.id === 'habit') { e.prev
   if (e.target.dataset.form === 'gcode') return void gcode(document.getElementById('gc').value);
   if (e.target.dataset.form === 'ckey') return void newKey(document.getElementById('ck').value);
   act('save', e.target.querySelector('[data-first]') || e.target.querySelector('[data-act=save]')); });
-document.addEventListener('input', e => { if (e.target.id !== 'n') return; const i = document.getElementById('ico'); if (i) { i.innerHTML = formIcon(e.target.value); i.classList.toggle('empty', !e.target.value.trim()); } shrink(e.target, 18); formSync(); });
+document.addEventListener('input', e => { if (e.target.id !== 'n') return; const i = document.getElementById('ico'); if (i) i.innerHTML = formIcon(e.target.value, i.closest('form').dataset.icon); shrink(e.target, 18); formSync(); });
 document.addEventListener('change', e => {
   const k = e.target.dataset?.time, n = +e.target.dataset?.rem; if (n) { const v = e.target.value; setRems(v === 'x' ? rems().filter(r => r[0] !== n) : rems().map(r => (r[0] === n ? [n, +v, ...r.slice(2)] : r))); save(); remDraw(v === 'x' ? 0 : n); } else if (k) { S.nudge[k] = +e.target.value; save(); }
   if (e.target.dataset?.g && M) { const q = g => +document.querySelector(`[data-g=${g}]`).value, a = { bright: q('bright'), bed: q('bed'), wake: q('wake') }; M.now.screen = a; M.tell('settings', a); }
@@ -2132,7 +2174,7 @@ addEventListener('resize', () => { scaleApp(); render(); layers.forEach(fitPage)
 // The keyboard lies over the page on most phones: --kb = how much of it, for the sheets that stand on it (friends.js does the same once Friends is on).
 const typingTodo = () => { if (listUp() && document.activeElement?.id === 'nm') seeTodo(); };
 { const vv = window.visualViewport, lift = () => { document.documentElement.style.setProperty('--kb', Math.max(0, Math.round(innerHeight - vv.height - vv.offsetTop)) + 'px'); document.getElementById('sheet').classList.toggle('kb', tall - vv.height > 120); typingTodo(); edges(); }; if (vv) for (const it of ['resize', 'scroll']) vv.addEventListener(it, lift); }
-const refit = () => { fit(); fitVis(); fitTiles(); fitPage(); };
+const refit = () => { fit(); fitRun(); fitVis(); fitTiles(); fitPage(); };
 document.fonts?.ready.then(refit); document.fonts?.addEventListener?.('loadingdone', refit);   // names measured again once the real font is in, so none is cut
 // Updates (Ori, 2026-12-21): Android resumes the app without reloading it, so a new version never showed. On each return
 // ask for a new version; once one has taken over, the next return to the home screen reloads (never mid-page, nothing lost).
@@ -2156,6 +2198,7 @@ F.init({
   get S() { return S; }, update: HANDS.update, save, render, page, top: () => pg, closePage, clear: () => !closing && clear(),
   today: () => todayKey(), mins: () => mins(), session: () => SES, tz: () => (linked() && S.link.tz) || Intl.DateTimeFormat().resolvedOptions().timeZone, mid: () => !!marcoClock(),
   asked: () => { const q = queue()[0]; return q?.type === 'friend' && !itemUnseen() ? q.f : null; },
+  signedIn: () => { const A = acc(); return A.in ? true : A.over === 1 ? null : false; }, token: () => accUp().then(m => m.token()),      // the account, so Friends knows whose name it is. over: 1 = it ended by itself, 2 = he tapped "Sign out"
   spicy: () => spicy(), cant: (h, k) => !!cant(h, k), mark: (k, h, yes) => { if (yes) markDone(k, h, k !== todayKey()); else unDone(day(k), h.id); }, done: h => { if (shut(h)) { openCard(h, null, false, true); return false; } doneHabit(h); S.tapped = true; }, shut: h => shut(h), remove: gone, wake: h => { h.paused = false; resumed(h); },
   deskNow: () => (linked() && S.nudge.on ? S.secret : null),                   // what's ticked on his desk Marco counts too: the cloud finds it by this phone's reminders
   newHabit, addHabit: () => page(formHtml(null, { chat: shapeUp() })), afterSheet, home: friendHome, isNew, hi, hello: () => { if (isNew() && !closing && clear()) showHello(); },
@@ -2163,7 +2206,7 @@ F.init({
   pushOn: () => !!S.nudge.on, pushOk: N.pushOk, askPush: () => (S.nudge.on ? Promise.resolve(true) : nudge(true, 'ask')), blocked: HELLO.blocked,
 });
 // A tapped push, while the app was open. It comes before the app is in front again: then Friends opens as soon as it is.
-navigator.serviceWorker?.addEventListener?.('message', e => { if (e.data?.open !== 'friends' || !F.on()) return; const go = () => F.pushed(e.data.pair); if (document.hidden) document.addEventListener('visibilitychange', go, { once: true }); else go(); });
+navigator.serviceWorker?.addEventListener?.('message', e => { if (e.data?.open !== 'friends' || !F.on()) return; const go = () => F.pushed(e.data.pair, e.data.group, !!e.data.chat); if (document.hidden) document.addEventListener('visibilitychange', go, { once: true }); else go(); });
 
 const PAIR = () => LINK && /pair=(\d{6})/.exec(location.hash + location.search)?.[1];
 (async () => {

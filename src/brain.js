@@ -8,6 +8,8 @@
 //    in the day rows, with what was eaten that day and the day before, so Marco can spot food links himself.
 import { onDay, unsure, hkind, atOf, nameTime, setupFor, scheduleText } from './habit.js';
 import { tidyLink } from './link.js';
+import { okLook } from './looks.js';
+import { okWeeks } from './runs.js';
 import { hoursOn, hoursToday, okHours, okPlace, stateOf, within } from './hours.js';
 const pad = n => String(n).padStart(2, '0');
 export const dk = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -514,15 +516,17 @@ export function tidy(x) {
   const ok = (v, a, b) => Number.isInteger(+v) && +v >= a && +v <= b && v !== '' && v != null;
   x.habits = (Array.isArray(x.habits) ? x.habits : []).filter(h => h && h.id != null && String(h.name ?? '').trim()).slice(0, 6);
   for (const h of x.habits) {                        // optional step-5 fields: resume day, pause day, the add minute
-    for (const f of ['missFrom', 'pausedAt']) if (h[f] != null && !/^\d{4}-\d\d-\d\d$/.test(h[f])) delete h[f];
+    for (const f of ['missFrom', 'pausedAt', 'restFrom']) if (h[f] != null && !/^\d{4}-\d\d-\d\d$/.test(h[f])) delete h[f];
     if (h.addM != null && !(Number.isFinite(h.addM) && h.addM >= 0 && h.addM < 1680)) delete h.addM;
     // the review's fields (spec 5, step 6): day keys, the ladder step 0-5
     for (const f of ['planAt', 'setupAt', 'proofAt', 'startedAt']) if (h[f] != null && !/^\d{4}-\d\d-\d\d$/.test(h[f])) delete h[f];
     if (h.fixFor != null && typeof h.fixFor !== 'string') delete h.fixFor;
     if (h.hours !== undefined) { const w = okHours(h.hours); if (w) h.hours = w; else delete h.hours; }      // the hours it is possible at all (hours.js)
+    if (h.weeks !== undefined) { const w = okWeeks(h.weeks); if (w) h.weeks = w; else delete h.weeks; }      // what each week needed (runs.js)
     if (h.step != null && !(Number.isInteger(h.step) && h.step >= 0 && h.step <= 5)) delete h.step;
   }
   if (x.place !== undefined) { const p = okPlace(x.place); if (p) x.place = p; else delete x.place; }
+  if (x.look !== undefined && (!okLook(x.look) || x.look === 'none')) delete x.look;      // what his Marco wears (looks.js)
   // the data health (spec 5): all optional; anything broken is dropped, never a crash
   if (x.seen != null && !isDay(x.seen)) delete x.seen;
   if (x.health != null && (typeof x.health !== 'object' || Array.isArray(x.health))) delete x.health;
@@ -558,6 +562,6 @@ function tidyFriends(x) {
   if (x.fr === undefined) return; const fr = x.fr && typeof x.fr === 'object' ? x.fr : {}, pairs = (o, ok) => Object.fromEntries(Object.entries(o && typeof o === 'object' && !Array.isArray(o) ? o : {}).filter(([, v]) => typeof v === 'string' && ok(v)));
   if (!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(fr.key)) { delete x.fr; return; }
   const used = new Set(), slots = pairs(fr.slots, v => /^[a-z]$/.test(v) && !used.has(v) && !!used.add(v));
-  x.fr = { key: fr.key, name: typeof fr.name === 'string' ? cutTo(fr.name, 14) : '', ...(fr.ok ? { ok: 1 } : {}), slots, one: pairs(fr.one, v => !!v), ...(fr.rest && typeof fr.rest === 'object' && !Array.isArray(fr.rest) && Object.keys(fr.rest).length ? { rest: Object.fromEntries(Object.keys(fr.rest).slice(0, 20).map(id => [id, 1])) } : {}) };
+  x.fr = { key: fr.key, name: typeof fr.name === 'string' ? cutTo(fr.name, 14) : '', ...(fr.ok ? { ok: 1 } : {}), ...(fr.fq ? { fq: 1 } : {}), slots, one: pairs(fr.one, v => !!v), ...(fr.rest && typeof fr.rest === 'object' && !Array.isArray(fr.rest) && Object.keys(fr.rest).length ? { rest: Object.fromEntries(Object.keys(fr.rest).slice(0, 20).map(id => [id, 1])) } : {}) };
 }
 const cutTo = (t, n) => t.slice(0, n).replace(/[\uD800-\uDBFF]$/, '');      // never through the middle of an emoji

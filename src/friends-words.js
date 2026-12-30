@@ -18,11 +18,13 @@ export const daysText = n => (n === 1 ? '1 day' : `${n} days`), aWeek = n => (n 
 export const stop = t => String(t ?? '').replace(/([^.])\.\.(?=\s|$)/g, '$1.');
 
 // ---------- what they play for ----------
-// chip = after "Loser", owe(n) = after "Sam owes you". Own words follow "Loser owes". Push-ups can't be chosen any more; older ones still run.
+// Between two: whoever did fewer days treats the other. In a group: whoever misses the week treats those who made it.
+// owe(n) = after "Sam owes you", low = in the middle of a sentence. Push-ups can't be chosen any more; older ones still run.
 const STAKES = {
-  coffee: { e: '☕', name: 'Coffee', chip: 'buys coffee', owe: n => (n > 1 ? `${n} coffees` : 'a coffee') },
-  pizza: { e: '🍕', name: 'Pizza', chip: 'buys pizza', owe: n => (n > 1 ? `${n} pizzas` : 'a pizza') },
-  pushups: { e: '💪', name: '50 push-ups', chip: 'does 50 push-ups', owe: n => `${50 * n} push-ups` },
+  coffee: { e: '☕', name: 'Coffee', low: 'coffee', owe: n => (n > 1 ? `${n} coffees` : 'a coffee') },
+  pizza: { e: '🍕', name: 'Pizza', low: 'pizza', owe: n => (n > 1 ? `${n} pizzas` : 'a pizza') },
+  pushups: { e: '💪', name: '50 push-ups', low: '50 push-ups', owe: n => `${50 * n} push-ups` },
+  movie: { e: '🎬', name: 'Movie', low: 'a movie', owe: n => (n > 1 ? `${n} movies` : 'a movie') },      // only in a group
 };
 export const STAKE_KEYS = ['coffee', 'pizza'], MOVIE = 'own:movie tickets';      // the movie goes out as own words: every older app and server knows those
 // The picture that goes with their own words, from a plain list: an emoji they wrote themselves, else the word that comes first, else a present.
@@ -39,9 +41,10 @@ export function picture(text) {
   const t = text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase(); let best = null, at = Infinity; for (const [e, re] of PICS) { const k = t.search(re); if (k >= 0 && k < at) { best = e; at = k; } }
   return best ?? (/[$€£₪¥]\s*\d|\d\s*[$€£₪¥]|(?<!\p{L})(?:dollars?|bucks?|euros?|shekels?|cash|money)(?!\p{L})/u.test(t) ? '💵' : '🎁');
 }
+export const FEWER = 'Fewer days treats', MISS = 'Miss the week', forOthers = prize => { const s = stake(prize); return s ? `${s.name[0].toUpperCase()}${s.name.slice(1)} for the others` : 'Nothing'; }, missLine = prize => `${MISS}: ${stake(prize).low} for the others`;
 export function stake(prize) {
   if (!prize) return null; const own = /^own:(.+)$/.exec(prize)?.[1], s = STAKES[prize]; if (!own && !s) return null;
-  return own ? { e: picture(own), name: prize === MOVIE ? 'Movie' : own, chip: `owes ${own}`, line: `Loser owes ${own}`, owe: n => (n > 1 ? `${n}\u00a0×\u00a0${own}` : own) } : { ...s, line: `Loser ${s.chip}` };
+  return own ? { e: picture(own), name: prize === MOVIE ? 'Movie' : own, low: own, line: `${FEWER}: ${own}`, owe: n => (n > 1 ? `${n}\u00a0×\u00a0${own}` : own) } : { ...s, line: `${FEWER}: ${s.low}` };
 }
 
 // ---------- a running challenge ----------
@@ -116,7 +119,9 @@ export function pair(r, day, o = {}) {
 }
 // The same on home for a habit I do with several friends (ms = what pair() says about each): every letter (from three on the first and how many more: a tile is narrow), and where I stand among all of us. Without a day of my
 // own it is the one who leads, as with one friend. One score says it for one of them only, and the other challenge seems to be gone (Ori, 2026-12-28).
-export function tiles(ms) {
+// g = the group it is in: { names, line }. Everybody in there does it with me too, and "2 of 4 today" says more than one score of several.
+export function tiles(ms, g) {
+  if (g) { const t = tiles(ms), all = [...new Set([...ms.map(m => m.name), ...g.names])].sort().map(n => [...n][0].toUpperCase()); return { letters: all.length > 2 ? [all[0], `+${all.length - 1}`] : all, line: g.line || t?.line || '' }; }
   if (!ms.length) return null; const all = ms.map(m => m.letter), letters = all.length > 2 ? [all[0], `+${all.length - 1}`] : all, on = ms.filter(m => m.kind === 'on' && !m.rest && (m.me.n || m.him.n)); if (on.length < 2) return { letters, line: (on[0] ?? ms.find(m => m.tile) ?? ms[0]).tile };
   const me = m => Math.min(m.me.n, m.goal), him = m => Math.min(m.him.n, m.goal), top = on.reduce((a, b) => (him(b) > him(a) ? b : a)); if (!on.some(me)) return { letters, line: top.tile };
   const ahead = on.filter(m => him(m) > me(m)).length, level = on.some(m => him(m) === me(m)), place = ['1st', '2nd', '3rd'][ahead] ?? `${ahead + 1}th`; return { letters, line: level ? `Tied ${place} of ${on.length + 1}` : `${place} of ${on.length + 1}` };
@@ -141,11 +146,12 @@ const shut = iso => new Date(iso) <= new Date(), till6 = iso => { const d = new 
 
 // ---------- a friend ----------
 // ms = what pair() says about every habit the two share, with did = they did it today, clap = I may still clap for it, week = its result is new.
-// done = I did it today. o: ask = what they ask me for, joined = the habit they have just said yes to. title and line = the top of their page, say = their line in
+// done = I did it today. o: did = habits of our groups they did today, group = we are in one. ask = what they ask me for, joined = the habit they have just said yes to. title and line = the top of their page, say = their line in
 // the list (new = something waits for me there), act = the pill under the headline.
 export function friend(name, ms, o = {}) {
-  const on = ms.filter(m => ['on', 'warm', 'wait'].includes(m.kind)), did = on.filter(m => m.did), open = ms.filter(m => m.kind === 'open'), asked = open.filter(m => !m.declined), today = did.length === 1 ? did[0].habit : `${did.length} habits`, theirs = on.length && on.every(m => m.rest), mine = on.length && on.every(m => m.me.out), owes = ms.find(m => m.owed)?.owed;
-  const say = o.ask ? `Wants to do ${o.ask.habit.name} with you` : ms.some(m => m.week) ? 'Who won? See it' : o.joined?.kind === 'warm' ? `${o.joined.habit}: they’re in` : did.length ? `Did ${today} today` : !on.length ? (asked.length ? `You asked for ${asked[0].habit}` : 'No habits together yet') : theirs ? 'On a break' : 'Nothing yet today', it = { say, fresh: !!o.ask || ms.some(m => m.week) };
+  const on = ms.filter(m => ['on', 'warm', 'wait'].includes(m.kind)), did = on.filter(m => m.did), open = ms.filter(m => m.kind === 'open'), asked = open.filter(m => !m.declined), theirs = on.length && on.every(m => m.rest), mine = on.length && on.every(m => m.me.out), owes = ms.find(m => m.owed)?.owed;
+  const all = [...new Set([...did.map(m => m.habit), ...(o.did ?? [])])];
+  const say = o.ask ? `Wants to do ${o.ask.habit.name} with you` : ms.some(m => m.week) ? 'Who won? See it' : o.joined?.kind === 'warm' ? `${o.joined.habit}: they’re in` : all.length ? `Did ${all.length === 1 ? all[0] : `${all.length} habits`} today` : !on.length ? (asked.length ? `You asked for ${asked[0].habit}` : o.group ? 'Nothing yet today' : 'No habits together yet') : theirs ? 'On a break' : 'Nothing yet today', it = { say, fresh: !!o.ask || ms.some(m => m.week) };
   if (o.ask) return { ...it, title: `${o.ask.habit.name} with ${name}?`, line: `${perWeek(o.ask.habit.goal)}, each.`, act: ['frsee', 'See it', { id: o.ask.id }] };
   const results = ms.filter(m => m.week).length; if (results) return { ...it, title: results > 1 ? 'The results are in.' : 'The result’s in.', line: '' };
   if (o.joined && (o.joined.kind === 'warm' || !did.length)) return { ...it, glad: true, title: `${name}’s in.`, line: starts(o.joined) };
@@ -200,7 +206,8 @@ export function news(kind, m, how) {
     did: [`${m?.name} did it.`, under, main === 'frtick' ? 'Me too' : main === 'frclap' ? '👏 Clap' : 'Look', 'Later'],
     clap: [`${m?.name} clapped for you.`, m?.habit, 'Nice', ''],
     joined: [`${m?.name}’s in.`, m && fun + starts(m), 'Look', 'Later'],
-    asked: m && `${m.habit} with ${m.name}?`.length > 32 ? [`${m.habit} together?`, `With ${m.name}. ${perWeek(m.goal)}, each.`, 'See it', 'Later'] : [`${m?.habit} with ${m?.name}?`, m && `${m.name.length > 10 ? '' : `${m.name} asked. `}${perWeek(m.goal)}, each.`, 'See it', 'Later'],
+    asked: m?.all ? [`${m.habit} with ${m.all}?`.length > 32 ? `${m.habit} together?` : `${m.habit} with ${m.all}?`, `${m.name.length > 10 ? '' : `${m.name} asked. `}${perWeek(m.goal)}, each.`, 'See it', 'Later'] : m && `${m.habit} with ${m.name}?`.length > 32 ? [`${m.habit} together?`, `With ${m.name}. ${perWeek(m.goal)}, each.`, 'See it', 'Later'] : [`${m?.habit} with ${m?.name}?`, m && `${m.name.length > 10 ? '' : `${m.name} asked. `}${perWeek(m.goal)}, each.`, 'See it', 'Later'],
+    crowns: ['The result’s in.', m?.habit, 'See it', 'Later'],
     friends: [`You and ${how} are friends.`, '', 'Pick a habit', 'Later'],
     off: [m?.title, m?.line, 'Look', 'Later'],
     moved: ['Friends moved phones.', 'It’s on your other one now.', 'Use it here', 'Later'],
@@ -209,13 +216,13 @@ export function news(kind, m, how) {
 
 // ---------- what the server says ----------
 export const ERR = {
-  gone: 'That’s gone.', code: 'That’s not an invite.', mine: 'This is your own invite.', many: 'No room for another habit.', twice: 'You two do that one already.', friends: 'Three friends is the most.', limit: 'That’s enough for today. Try tomorrow.',
+  gone: 'That’s gone.', code: 'That’s not an invite.', mine: 'This is your own invite.', many: 'No room for another habit.', twice: 'You two do that one already.', friends: 'Seven friends is the most.', taken: 'Somebody has that name. Try another one.', limit: 'That’s enough for today. Try tomorrow.',
   stop: 'Friends is resting. Your habits work.', closed: 'No new friends right now.', name: 'Try another name.', words: 'Play for something else.', money: 'No money. Something small?', busy: 'Not now. Try tomorrow.', moved: 'Friends counts on your other phone.', who: 'Friends starts fresh here.',
   age: 'Friends is for 18 and older.', out: 'You can’t use Friends any more.', net: 'No connection. Try again.',
 };
 export const err = (word, name) => (word === 'busy' && name ? `${name}’s done for today.` : ERR[word] ?? (['full', 'late'].includes(word) ? ERR.gone : ERR.net));
 // Something that showed at once and didn't get through: what stands there again, and why. no = it was his "Not now" that I took off.
-const UNDONE = { no: 'Not answered.', away: 'Not removed.', uninvite: 'Not cancelled.', clap: 'Clap not sent.', clapmsg: 'Clap not sent.', poke: 'Poke not sent.', unsay: 'Not deleted.', got: 'Not settled.', mute: 'Not changed.', push: 'Not changed.', again: 'Not asked again.' };
+const UNDONE = { no: 'Not answered.', away: 'Not removed.', uninvite: 'Not cancelled.', clap: 'Clap not sent.', clapmsg: 'Clap not sent.', poke: 'Poke not sent.', unsay: 'Not deleted.', got: 'Not settled.', mute: 'Not changed.', push: 'Not changed.', again: 'Not asked again.', rno: 'Not answered.', unrequest: 'Not taken back.', gno: 'Not answered.', gleave: 'You’re still in.', gclap: 'Clap not sent.', gsettle: 'Not settled.' };
 export const undone = (k, word, name, no) => (word === 'busy' && k === 'poke' ? err(word, name) : `${k === 'cancel' ? (no ? 'Not removed.' : 'Not taken back.') : UNDONE[k]} ${{ net: 'No connection.', limit: 'Try tomorrow.', stop: 'Try later.', gone: 'It’s over.', late: 'It’s over.', many: 'No room.' }[word] ?? 'Try again.'}`);
 export const sees = name => `${name} sees it in Marco.`;                                // after a poke or a clap: true with and without messages
 // No connection. What isn't sent by Monday, 6 PM doesn't count: said on the last day and while the winner is awaited, but only while
@@ -230,6 +237,7 @@ export const UNHEARD = { net: 'No connection. Open Marco online to end it.', sto
 
 // The message that goes to the friend. It comes from the person, not from Marco.
 export const invitation = (link, code) => `Be my friend on Marco, the habit app.\nTap here: ${link}\nCode, if Marco asks: ${codeText(code)}`;
+export const myInvite = (link, code) => `Add me on Marco, the habit app.\nTap here: ${link}\nMy code: ${codeText(code)}`;      // my own link: it stays, and it is for everybody
 // ... and the one of an invitation to a habit, from before friends came first: it works till its week is over.
 export function share(r, link, code) {
   const s = stake(r.prize);

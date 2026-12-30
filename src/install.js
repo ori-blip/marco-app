@@ -54,18 +54,18 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 // A friend's invite in an iPhone's browser. Safari can't tell whether Marco is on the home screen already, and no link opens him there: so
 // it asks, and copies the invite on that same tap. A wrong "I'm new" would make a second, empty Marco: two real buttons, and a way back.
 // step: '' = the question, 'have' | 'new' = what to do then. copied: false = the phone didn't let us, so the code is there to hold.
-const PAD = /iPad|Macintosh/.test(UA) ? 'iPad' : 'iPhone', STEPS = { have: ['Open Marco on your home screen', 'Tap the two people at the top', 'Tap “Paste invite”'], new: [...IPHONE, 'Open <b>Marco</b>, tap <b>“Paste invite”</b>'] };
+const PAD = /iPad|Macintosh/.test(UA) ? 'iPad' : 'iPhone', STEPS = { have: ['Open Marco on your home screen', 'Tap the two people at the top', 'Paste your invite there'], new: [...IPHONE, 'Open <b>Marco</b>, tap <b>“Paste invite”</b>'] };
 const pal = name => `<div class="pal">${marco(0, 0, 0)}<b>${esc(name)}</b></div>`;
-function inviteHtml({ code, by }, step = '', copied = true) {
+function inviteHtml({ code, by, own }, step = '', copied = true) {
   const top = ([act, label, d]) => `<button type="button" class="ib" data-act="${act}" aria-label="${label}"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg></button>`;
-  const head = !step ? `<h2>Be friends with ${esc(by)}?</h2><p>Do you have Marco on this ${PAD}?</p>` : copied ? '<h2>Invite copied.</h2>' : `<b class="cd">${esc(code.slice(0, 4))}-${esc(code.slice(4))}</b><p>Hold to copy.</p>`;
+  const head = !step ? `<h2>${own ? `Add ${esc(by)} as a friend?` : `Be friends with ${esc(by)}?`}</h2><p>Do you have Marco on this ${PAD}?</p>` : copied ? '<h2>Invite copied.</h2>' : `<b class="cd">${esc(code.slice(0, 4))}-${esc(code.slice(4))}</b><p>Hold to copy.</p>`;
   return `<div class="wash" style="--mood:#3A3340;--top:#1B1419"></div><div class="bd du inst"><div class="bd-top">${top(step ? ['instback', 'Back', 'm15 18-6-6 6-6'] : ['instno', 'Close', 'M18 6 6 18M6 6l12 12'])}</div>
     <div class="du-m"><div class="vs2 twin">${pal('You')}${pal(by)}</div>${head}${step ? how(...STEPS[step]) : ''}</div>
     ${step ? '' : '<div class="bd-foot pair"><button type="button" class="go" data-act="insthas" data-v="have">Yes, I have Marco</button><button type="button" class="go off" data-act="insthas" data-v="new">No, I’m new</button></div>'}</div>`;
 }
 
 // at: a place(), or 'done'. bring = habits in this Safari already. save: 'wait' | 'ok' | 'fail', their backup. note: one line above the button.
-// friend: { code, by } = a friend's invite is open: it goes along. joined = he is in already.
+// friend: { code, by, own } = a friend's invite (own: their lasting link) is open: it goes along. joined = he is in already.
 export function installHtml(at, { bring = false, save = 'wait', note = '', friend = null, joined = false, step, copied, link = '' } = {}) {
   if (at === 'ios' && friend) return inviteHtml(friend, step, copied);
   const hello = joined ? ['You’re in.', 'Now add me to your home screen.'] : [TITLE, 'I’ll open like an app, one tap away.'], [title, text, steps, act, button] = {
