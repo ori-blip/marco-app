@@ -327,7 +327,8 @@ export function setVague(f, vg) {
   if (b) { b.classList.toggle('shp', vg); b.dataset.act = vg ? 'hshape' : 'hsave'; b.textContent = vg ? 'Shape it with Marco' : 'Add habit'; }
   if (a) { a.setAttribute('aria-hidden', String(!vg)); a.querySelector('button')?.setAttribute('tabindex', vg ? '0' : '-1'); }
 }
-export function formHtml(h, { chat = false, hrs = '' } = {}) {
+// who = the line "With?" on Edit (friends.js, withRow), '' = none.
+export function formHtml(h, { chat = false, hrs = '', who = '' } = {}) {
   const edit = !!h, name = h?.name ?? '', days = h?.days || 0x7F, weekly = (h?.goal ?? 0) > 0, n = weekly ? h.goal : 3;
   const kind = edit ? hkind(h) : 'do', w = edit ? whenOf(h, kind) : { src: 'auto', cue: '', at: null }, vg = !edit && chat && vague(name);
   let dz = '';
@@ -342,6 +343,7 @@ export function formHtml(h, { chat = false, hrs = '' } = {}) {
       <div class="wk" aria-live="polite"><button type="button" class="stp" data-act="hstep" data-v="-1" aria-label="Fewer"${n <= 1 ? ' disabled' : ''}>&minus;</button><span id="wkTx">${n}× a week</span><button type="button" class="stp" data-act="hstep" data-v="1" aria-label="More"${n >= 6 ? ' disabled' : ''}>+</button></div>
       <input type="hidden" id="goal" value="${n}">
       <div class="whn" data-kind="${kind}" data-src="${w.src}" data-cue="${esc(w.cue)}" data-at="${w.at ?? ''}">${whenRow(kind, w, kind === 'no' ? null : nameTime(name))}</div>
+      ${who}
       ${hrs ? `<button type="button" class="hrs" data-act="hhours" aria-label="Remove: ${esc(hrs)}"><span>Only ${esc(hrs)}</span><i>&#x2715;</i></button>` : ''}
       <i class="gp"></i>
       <button type="button" class="q flex" data-act="hflex" role="switch" aria-checked="${weekly}">${CAL}<span id="flexTx">${flexLine(weekly, n)}</span><i class="tg${weekly ? ' on' : ''}"></i></button>

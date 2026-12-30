@@ -58,7 +58,7 @@ export async function peek(f) {
   const any = await get(f), it = H.friend(f), l = boxOf(f).msgs.at(-1), was = it?.last?.n ?? 0; if (!it || H.talk()?.f === f || !l || l.n <= was) return any;
   const more = all(f).filter(m => !m.me && m.n > was && m.n > boxOf(f).read).length, last = { n: l.n, me: !!l.me, text: l.text ?? null, photo: l.photo ?? null, habit: l.habit ?? null, at: l.at, ...(l.by == null ? {} : { by: l.by }) }; mark(f, { last, unread: (it.unread || 0) + more }); H.came(); return any;
 }
-export function near(f) { const n = H.friend(f)?.last?.n, b = boxOf(f), t = near1[f]; if (!n || !H.auto() || document.hidden || asking[f] || (b.got && n <= (b.msgs.at(-1)?.n ?? 0)) || (t?.n === n && ago(t.at) < MIN / 2)) return; near1[f] = { n, at: Date.now() }; peek(f).catch(H.oops); }
+export function near(f) { const n = H.friend(f)?.last?.n, b = boxOf(f), t = near1[f]; if (!n || !H.auto() || document.hidden || asking[f] || (b.got && n <= (b.msgs.at(-1)?.n ?? 0)) || (t?.n === n && ago(t.at) < MIN / 2)) return; near1[f] = { n, at: Date.now() }; return peek(f).catch(H.oops); }
 // While he looks at that page the server hears it, as from the messages (read), or a push would come about words that stand in front of him. n: 0 = nothing is read by it.
 // Always before the question whether there is something new: what came before it is then fetched, and what comes after it still rings if he has left.
 export async function beat(f) { if (ago(here[f]) < 25 * SEC || !H.friend(f)) return; here[f] = Date.now(); await H.post({ readto: { ...whose(f), n: 0 } }, { single: true }); }
@@ -189,12 +189,14 @@ function tellRead(f, beat) {
 }
 
 // ---------- the page ----------
-// v: name, f { me, him } faces, owes { me, him } = the picture on whoever still owes something, board = the habits [{ name, me, him, score, won, no = what stands there without a score }], or row = [action, words, button, data] instead of it.
+// v: name, f { me, him } faces, owes { me, him } = the picture on whoever still owes something, board = the habits [{ id, act, name, me, him, score, won, no = what stands there without a score }], or row = [action, words, button, data] instead of it.
 const head = v => `<div class="tk-n"><b>${esc(v.name)}</b></div>`;
 const seat = (f, name, owes, look) => `<span class="tk-f"><i${f === 'zz' ? ' class="zz"' : ''}>${pairFace(f, 0, 0, look)}${owes ? `<u role="img" aria-label="${esc(owes.says)}">${owes.e}</u>` : ''}</i><em>${esc(short(name))}</em></span>`;
 const seats = l => `<div class="tk-g${l.length > 6 ? ' many' : l.length > 4 ? ' five' : ''}">${l.map(p => `<span class="tk-f"><i${p.f === 'zz' ? ' class="zz"' : ''}>${pairFace(p.f || 'calm', 0, 0, p.look)}</i><em>${esc(p.name)}</em></span>`).join('')}</div>`;      // a group: everybody who is in
+// The habits over the messages: each opens its own page; with only one, all of it does.
+const bar2 = (l, html) => (l.length > 1 ? `<div class="tk-b">${html}</div>` : tap('tk-b', l[0]?.act ?? 'none', html, { id: l[0]?.id }));
 const top = v => (v.seats ? seats(v.seats) : v.row ? tap(`tk-b tk-r${v.row[2] || v.row[4] ? '' : ' mid'}`, v.row[0], `<b>${esc(v.row[1])}</b>${v.row[2] ? `<span>${esc(v.row[2])}</span>` : v.row[4] ? svg(IC.go, 18, 2.2) : ''}`, v.row[3])
-  : tap('tk-b', 'frwk', `${seat(v.f.me, 'You', v.owes?.me, v.look?.me)}<span class="tk-c">${v.board.map(h => `<span>${h.score ? pts(h) : `<b class="pt no${h.won ? ' won' : ''}">${esc(h.no)}</b>`}<em>${esc(h.name)}</em></span>`).join('')}</span>${seat(v.f.him, v.name, v.owes?.him, v.look?.him)}`));
+  : bar2(v.board, `${seat(v.f.me, 'You', v.owes?.me, v.look?.me)}<span class="tk-c">${v.board.map(h => `<span${v.board.length > 1 ? ` data-act="${h.act}" data-id="${esc(h.id)}" role="button" tabindex="0"` : ''}>${h.score ? pts(h) : `<b class="pt no${h.won ? ' won' : ''}">${esc(h.no)}</b>`}<em>${esc(h.name)}</em></span>`).join('')}</span>${seat(v.f.him, v.name, v.owes?.him, v.look?.him)}`));
 const to = v => esc(`Message ${v.name.replace(/\.$/, '')}`);
 // Says what a tap does: with one thing to choose it is that one, else a menu opens over it.
 const plus = v => { const n = v.plus.length > 1; return { hidden: v.seats && !v.plus.length ? '' : null, 'aria-label': n ? 'Start a habit or send a photo' : EXTRA[v.plus[0] ?? 'fradd'][1], 'aria-haspopup': n ? 'menu' : null, 'aria-expanded': n ? 'false' : null }; };
@@ -234,7 +236,7 @@ export function paint(c, v) {
   if (c.low !== false) down(c); else { if (held?.isConnected && held.offsetTop !== was0) list.scrollTop = at0 + held.offsetTop - was0; if (grew) q('.tk-p').hidden = false; }
   nearby(list); read(c); listen();
 }
-const show = f => { const c = H.cur(); if ((c?.f ?? c?.group) !== f) return; if (c.name === 'talk') H.draw(c); else if (['friend', 'group'].includes(c.name)) H.came(); };
+const show = f => { const c = H.cur(); if ((c?.f ?? c?.group) !== f) return; if (c.name === 'talk') H.draw(c); else if (c.name === 'group') H.came(); };
 // The scoreboard: no word is ever broken, no name cut, and it is one or two rows high. First everything gets a little smaller, then a long word takes room from
 // the short ones, then from the faces. The friend's name: the same, or it is left out, it stands in the title.
 function board(el) {

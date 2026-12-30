@@ -28,12 +28,14 @@ function fitWorks() {
   }
 }
 document.fonts?.addEventListener?.('loadingdone', fitWorks);
-export function openWorks({ I, icon, onClose }) {
+export function openWorks({ I, icon, onClose, ticked = () => false }) {
   if (el?.isConnected) return;
+  // Today counts here as soon as it is ticked: what was done a minute ago is never "New". (The links themselves wait for the whole day.)
+  I = { ...I, habits: I.habits.map(h => ({ ...h, days: h.days + (ticked(h.id) ? 1 : 0) })) };
   const cols = I.habits.slice(0, 3), proven = I.habits.filter(h => h.good), testing = I.habits.filter(h => !h.proven);
   const names = proven.map(h => h.name), flat = cols.find(h => h.flat && !h.proven);
   // Nothing to compare (spec 5d rule 6): a habit done (almost) every planned day, or (almost) never, has no other days.
-  const sub = !proven.length ? (flat ? HEALTH.flat(shortName(flat), flat.flat === 'all') : 'Proven habits show up here')
+  const sub = !proven.length ? (flat ? HEALTH.flat(shortName(flat), flat.flat === 'all') : `Marco watches each for ~${NEED_DAYS} days`)
     : names.length === 1 ? `${names[0]} ${proven[0].to === 'sleep' ? 'gets you better sleep' : 'makes your good days'}`
     : `${names.slice(0, 2).join(' and ')} make your good days`;
   const col = h => {
