@@ -5,6 +5,7 @@
 // Buttons only name an action (data-act="fr..."); friends.js does it. Every word of another person goes through esc().
 import { marco } from './face.js';
 import { pairFace } from './friends-face.js';
+import { named } from './rank-ui.js';
 import { iconPath, iconOfKey } from './habit.js';
 import { STAKE_KEYS, MOVIE, FEWER, MISS, stake, daysText, perWeek, only, stop, and, err } from './friends-words.js';
 
@@ -27,7 +28,7 @@ export const visitor = p => `<div class="vis" aria-hidden="true">${pairFace(p.f,
 export const guest = p => `<div class="vis gst" data-act="frguest" data-id="${esc(p.id)}" role="button" aria-label="${esc(p.text && !p.asks ? `${p.name}: ${p.photo && p.text !== 'Photo' ? `Photo, ${p.text}` : p.text}` : `${p.name}, ${p.n} new`)}">${pairFace(p.f, 0, 0, p.look)}<b>${esc(p.name)}</b>${p.text && !p.asks ? `<span class="wrd${p.photo ? ' pic' : ''}" dir="auto">${p.photo ? `<u class="im">${p.src ? `<img src="${p.src}" alt="" decoding="sync">` : svg(IC.pic, 16, 1.9)}</u>` : ''}<i>${esc(p.text)}</i></span>` : ''}${count(p.n)}</div>`;
 const SEAT = '<div class="nob"></div>';
 // Without a face: an empty seat, for whoever is still to come.
-const pal = (p, who, name, goal) => `<div class="pal ${who}${p.f === 'zz' ? ' zz' : ''}">${p.f ? pairFace(p.f, p.ring ? goal : 0, p.n, p.look) : SEAT}<b>${esc(name) || '&nbsp;'}</b></div>`;
+const pal = (p, who, name, goal) => `<div class="pal ${who}${p.f === 'zz' ? ' zz' : ''}">${p.f ? pairFace(p.f, p.ring ? goal : 0, p.n, p.look) : SEAT}${p.rank ? named(name, p.rank, who === 'me') : `<b>${esc(name) || '&nbsp;'}</b>`}</div>`;
 const both = (me, him, name) => `<div class="vs2 twin">${pal(me, 'me', 'You')}${pal(him, 'him', name)}</div>`;
 
 // ---------- the frame every page shares: bar, middle, one row of buttons, one quiet line. Same places everywhere ----------
@@ -42,6 +43,8 @@ export const foot = (v, main, side, links = []) => `${main ? `<div class="acts">
 export const page = ({ cls = '', left = 'back', out = 'frback', mid = '', right = '', look = DUSK, body, bottom, form }) => `<div class="wash" style="${look}"></div>${form ? `<form class="bd du ${cls}" data-form="${form}">` : `<div class="bd du ${cls}">`}<div class="bd-top">${ib(out, left === 'back' ? 'Back' : 'Close', left)}${mid && `<b class="ttl">${esc(mid)}</b>`}${right}</div><div class="du-m">${body}</div><div class="bd-foot">${bottom}</div>${form ? '</form>' : '</div>'}`;
 export const title = (t, s = '', role = '', cls = '') => { t = stop(t); return `<h2${attrs({ class: [cls, t.length > 28 && 'wr'].filter(Boolean).join(' ') || null })}>${esc(t)}</h2>${s ? `<p${role && ' role="status"'}>${esc(stop(s))}</p>` : ''}`; };
 export const dots3 = `<div class="rt">${ib('frdots', 'More', 'dots', 3)}</div>`;
+// Today's photos, under the big line: seen without opening the messages. A tap shows one large.
+export const photos = (l, name = '') => (l?.length ? `<div class="phs">${l.map(q => { const who = q.me ? 'You' : q.name ?? name; return tap('ph1', 'frpic', `<span class="im">${q.src ? `<img src="${q.src}" alt="" decoding="sync" draggable="false">` : svg(IC.pic, 24, 1.8)}</span><b>${esc(who)}</b>`, { id: q.id }, { 'aria-label': q.me ? 'Your photo of today' : `${who}’s photo of today` }); }).join('')}</div>` : '');
 export const GAP = '<i class="gp3"></i>';
 
 export const ui = {};
@@ -59,7 +62,8 @@ const scores = l => (!l?.length ? '' : l.length === 1 ? `<span class="fc-l"><em>
 // Somebody still to come: the card opens the page with the invite, the button sends it.
 const SENT = '<span class="nob">' + svg('<path d="M21 3 10 14M21 3l-7 18-4-7-7-4z"/>', 22, 2) + '</span>';
 const waitCard = (p, v) => `<div class="fcd"${attrs({ 'data-act': 'frwait', 'data-id': p.id, role: 'button', tabindex: 0 })}><span class="fc-h">${SENT}<span class="tx"><b>${esc(p.name)}</b><small>${esc(p.say)}</small></span>${tap('snd', 'frshare', esc(p.wait), { id: p.id }, { 'data-busy': !!v.busy })}</span></div>`;
-const friendCard = p => tap('fcd', 'frto', `<span class="fc-h"><span class="av2${p.f === 'zz' ? ' zz' : ''}">${pairFace(p.f, 0, 0, p.look)}</span><span class="tx"><span class="nm"><b>${esc(p.name)}</b>${p.n ? count(p.n) : p.lead && !p.fresh ? `<em>${esc(p.lead)}</em>` : ''}</span><small${p.n ? ' class="msg" dir="auto"' : p.fresh ? ' class="new"' : ''}>${esc(p.say)}</small></span>${svg(IC.go, 18, 2.2, 'rgba(246,238,243,.5)')}</span>${scores(p.board)}`, { id: p.id });
+// Not a <button>: the badge in it is one of its own.
+const friendCard = p => `<div class="fcd"${attrs({ 'data-act': 'frto', 'data-id': p.id, role: 'button', tabindex: 0 })}><span class="fc-h"><span class="av2${p.f === 'zz' ? ' zz' : ''}">${pairFace(p.f, 0, 0, p.look)}</span><span class="tx"><span class="nm">${named(p.name, p.rank)}${p.n ? count(p.n) : p.lead && !p.fresh ? `<em>${esc(p.lead)}</em>` : ''}</span><small${p.n ? ' class="msg" dir="auto"' : p.fresh ? ' class="new"' : ''}>${esc(p.say)}</small></span>${svg(IC.go, 18, 2.2, 'rgba(246,238,243,.5)')}</span>${scores(p.board)}</div>`;
 // By name. A request: the name opens block and report, two buttons answer it. More than one of them are one card that opens their page.
 const FIND = '<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>', NEXT = svg(IC.go, 18, 2.2, 'rgba(246,238,243,.5)'), calm = `<span class="av2">${pairFace('calm')}</span>`, head = (name, small = '') => `<span class="tx"><b>${esc(name)}</b>${small ? `<small>${esc(small)}</small>` : ''}</span>`;
 const reqCard = (r, v) => `<div class="fcd rq">${tap('fc-h', 'frwho', calm + head(r.name, 'Wants to be friends'), { id: r.id }, { 'aria-label': `${r.name} wants to be friends. Block or report` })}<div class="two2">${tap('', 'frrno', 'Not now', { id: r.id })}${tap('ok', 'frryes', 'Add', { id: r.id, v: r.id }, { 'data-busy': !!v.busy && v.why === r.id })}</div></div>`;
@@ -83,16 +87,15 @@ ui.list = v => page({ cls: 'fls', mid: 'Friends', body: `<div class="fl">${reqCa
 // ---------- one friend, and the habits under them ----------
 const NAMES7 = 'MTWTFSS', days7 = k => `<div class="days7" aria-hidden="true">${[...NAMES7].map((d, i) => `<span${i === k ? ' class="on"' : ''}>${d}</span>`).join('')}</div>`;
 const dotRow = (days, cls, k) => `<div class="d7">${[...days].map((d, i) => `<i class="${d === '1' ? cls : ''}${i === k ? ' td' : ''}"></i>`).join('')}</div>`;
-// pic = their photo of today for it: a second thing to tap, so then the card is a box with one button all over it and the photo on top of that.
-const habitCard = (h, name, last) => { const in1 = `<span class="hc-h"><i class="ic${h.done ? ' me' : ''}">${habitIcon(h.name, 19, h.icon)}</i><span class="tx"><b${h.score && h.name.length > 11 ? ' class="wr"' : ''}>${esc(h.name)}</b>${h.line ? `<small${h.fresh ? ' class="new"' : ''}>${esc(h.line)}</small>` : ''}</span>${h.pic ? tap('hc-p', 'frpic', h.pic.src ? `<img src="${h.pic.src}" alt="" decoding="sync" draggable="false">` : svg(IC.pic, 18, 1.8), { id: h.pic.id }, { 'aria-label': `${name}’s photo, ${h.name}` }) : ''}${h.score ? pts(h, 'n pt', name) : ''}${svg(IC.go, 18, 2.2, 'rgba(246,238,243,.5)')}</span>${h.rows ? `<div class="wkg" aria-hidden="true"><span>You</span>${dotRow(h.rows[0], 'y', h.k)}<span>${esc(name)}</span>${dotRow(h.rows[1], 's', h.k)}${last ? `<i></i>${days7(h.k)}` : ''}</div>` : ''}`;
-  return h.pic ? `<div class="hcd two">${tap('hc-a', h.act, '', { id: h.id }, { 'aria-label': [h.name, h.line, h.score && `You ${h.me}, ${name} ${h.him}`].filter(Boolean).join('. ') })}${in1}</div>` : tap('hcd', h.act, in1, { id: h.id }); };
+const habitCard = (h, name, last) => { const in1 = `<span class="hc-h"><i class="ic${h.done ? ' me' : ''}">${habitIcon(h.name, 19, h.icon)}</i><span class="tx"><b${h.score && h.name.length > 11 ? ' class="wr"' : ''}>${esc(h.name)}</b>${h.line ? `<small${h.fresh ? ' class="new"' : ''}>${esc(h.line)}</small>` : ''}</span>${h.score ? pts(h, 'n pt', name) : ''}${svg(IC.go, 18, 2.2, 'rgba(246,238,243,.5)')}</span>${h.rows ? `<div class="wkg" aria-hidden="true"><span>You</span>${dotRow(h.rows[0], 'y', h.k)}<span>${esc(name)}</span>${dotRow(h.rows[1], 's', h.k)}${last ? `<i></i>${days7(h.k)}` : ''}</div>` : ''}`;
+  return tap('hcd', h.act, in1, { id: h.id }); };
 // The bar of the chat, on their page: the camera, and one tap that opens the messages, ready to write. n = new ones: then the newest stands in it. Where it says what
 // is wrong is the place where the chat does.
 const to = name => `Message ${name.replace(/\.$/, '')}`; export const bar = (v, { cam, n, say, who = v.name }) => `<div class="fb-s" role="status">${esc(v.status)}</div><div class="fb">${cam ? tap('fb-c', 'frcam', svg(IC.cam, 21, 1.9), {}, { 'aria-label': 'Send a photo' }) : ''}${tap('fb-t', 'frtalk', n ? `<b>${esc(who)}</b><span class="msg" dir="auto">${esc(say)}</span><i></i>` : `<span>${esc(hint(v.name))}…</span>`, {}, { 'aria-label': n ? `${n} new. ${who}: ${say}` : to(v.name) })}</div>`;
 export const hint = name => ((name.length > 10 && innerWidth < 350) || (name.length > 14 && innerWidth < 390) ? 'Message' : to(name));      // a long name beside the plus on the smallest phone
 ui.friend = v => { const last = v.cards.findLast(h => h.rows);
   return page({ cls: `fp n${Math.min(3, v.cards.length)}${v.cards.length > 3 ? ' many' : v.cards.length ? '' : ' none'}${v.bar ? ' wb' : ''}`, look: v.glad || ['proud', 'smug'].includes(v.f.me) ? GLAD : v.f.me === 'worried' ? WARM : DUSK, right: dots3,
-    body: `${both({ f: v.f.me, look: v.look?.me }, { f: v.f.him, look: v.look?.him }, v.name)}${title(v.title, v.line, '', v.owes ? 'ow' : '')}${v.act ? tap('pill' + (v.act[0] ? '' : ' off'), v.act[0] ?? 'none', esc(v.act[1]), v.act[2], v.act[0] ? {} : { disabled: true }) : ''}${v.cards.length ? `${v.plus ? GAP : '<i class="gp4"></i>'}<div class="hl">${v.plus ? `<div class="hl-h"><h3>Habits</h3>${ib('fradd', 'Another habit', 'plus')}</div>` : ''}${v.cards.map(h => habitCard(h, v.name, h === last)).join('')}</div>` : ''}`,
+    body: `${both({ f: v.f.me, look: v.look?.me, rank: v.ranks?.me }, { f: v.f.him, look: v.look?.him, rank: v.ranks?.him }, v.name)}${title(v.title, v.line, '', v.owes ? 'ow' : '')}${v.photos?.length ? '<div class="pha">' : ''}${photos(v.photos, v.name)}${v.act ? tap('pill' + (v.act[0] ? '' : ' off'), v.act[0] ?? 'none', esc(v.act[1]), v.act[2], v.act[0] ? {} : { disabled: true }) : ''}${v.photos?.length ? '</div>' : ''}${v.cards.length ? `${v.plus ? GAP : '<i class="gp4"></i>'}<div class="hl">${v.plus ? `<div class="hl-h"><h3>Habits</h3>${ib('fradd', 'Another habit', 'plus')}</div>` : ''}${v.cards.map(h => habitCard(h, v.name, h === last)).join('')}</div>` : ''}`,
     bottom: v.bar ? bar(v, v.bar) : foot(v, v.main, null, []) }); };
 
 // ---------- a habit with a friend: asking, and being asked ----------
@@ -116,7 +119,7 @@ ui.asked = v => { const s = !v.over && !v.none && stake(v.prize), k = v.counts;
     bottom: foot(v, v.main, null, v.links) }); };
 
 // ---------- a photo (pictures: camera/3-camera.png, 4-get-photo.png) ----------
-// As wide as the button. A little may be cut off, else it stands whole in its box (fitShot in app.js). w, h = its size, so the box is right before the picture is there.
+// As wide as the button. Where that is too tall it gets narrower, so nothing is cut off (fitShot in app.js). w, h = its size, so the box is right before the picture is there.
 const shot = (v, alt) => `<div class="snp" style="--r:${(v.w / v.h).toFixed(4)}">${v.src ? `<img src="${v.src}" alt="${esc(alt)}" decoding="sync" draggable="false">` : `<span class="im">${svg(IC.pic, 40, 1.5)}</span>`}</div>`;
 ui.check = v => page({ cls: `snap${v.w > v.h ? ' wd' : ''}`, left: 'close', mid: 'Send a photo', body: `${shot(v, 'Your photo')}${v.for.length < 2 ? '' : `<h3 class="for">What is it for?</h3><div class="ch mid" role="group" aria-label="What is it for?">${v.for.map(h => tap(`fc${h.on ? ' on' : ''}`, 'frfor', esc(h.name), { id: h.id }, { 'aria-pressed': String(!!h.on) })).join('')}</div>`}`,
   bottom: foot(v, ['frsend', `Send to ${v.name}`], null, [['frshot', v.from === 'cam' ? 'Take another' : 'Choose another', { v: v.from }]]) });
@@ -137,7 +140,7 @@ const card = v => { const { m } = v; return `<div class="bc"><div class="bc-h"${
 ui.pair = v => { const { m } = v, ring = m.counts;
   const score = ring ? `<div class="sc" role="img" aria-label="You ${m.me.n}, ${esc(m.name)} ${m.him.n}"><b>${m.me.n}</b><i></i><b>${m.him.n}</b></div>` : '<div class="sc"><i></i></div>';
   return page({ cls: 'duel', look: { proud: GLAD, smug: GLAD, worried: WARM }[m.me.f] ?? DUSK, right: m.kind === 'off' ? '' : dots3,
-    body: `<div class="vs2">${pal({ ...m.me, ring }, 'me', 'You', m.goal)}${score}${pal({ ...m.him, ring }, 'him', m.name, m.goal)}</div>${title(m.title, m.line)}${GAP}${card(v)}`,
+    body: `<div class="vs2">${pal({ ...m.me, ring }, 'me', 'You', m.goal)}${score}${pal({ ...m.him, ring }, 'him', m.name, m.goal)}</div>${title(m.title, m.line)}${photos(v.photos, m.name)}${GAP}${card(v)}`,
     bottom: foot(v, m.main, m.side, v.links) }); };
 
 // ---------- Monday: who won ----------
@@ -164,7 +167,7 @@ const SPIN = '<i class="spn" aria-hidden="true"></i>', hot = (v, act, why) => !!
 export const say = v => (v.status ? `<p class="fst" role="status">${esc(v.status)}</p>` : '');
 export const row = (act, text, sub = '', end = svg(IC.go, 18, 2.2, 'rgba(246,238,243,.5)'), on, cls = '') => tap('set ' + cls, act, `<span><b>${esc(text)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span>${end}`, on);
 export const shut = (text = 'Close') => tap('lnk', 'frback', text);
-export const SHEETS = new Set(['plus', 'mycode', 'name', 'days', 'stakes', 'habits', 'own', 'counts', 'starts', 'snap', 'paste', 'waits', 'askit', 'more', 'dots', 'sees', 'stop', 'remove', 'report', 'thanks', 'rules', 'me', 'msg']);
+export const SHEETS = new Set(['plus', 'update', 'mycode', 'name', 'days', 'stakes', 'habits', 'own', 'counts', 'starts', 'snap', 'paste', 'waits', 'askit', 'more', 'dots', 'sees', 'stop', 'remove', 'report', 'thanks', 'rules', 'me', 'msg']);
 ui.name = v => sheet('Your name', `<input class="inp" name="name" maxlength="14" autocomplete="off" autocapitalize="words" autocorrect="off" spellcheck="false" enterkeyhint="done" dir="auto" placeholder="What your friend calls you" aria-label="Your name" value="${esc(v.name)}">
   ${v.find ? tap('set', 'frfound', `<span><b>Friends can find you</b><small>They type this name to add you</small></span><i class="tg${v.found ? ' on' : ''}"></i>`, {}, { role: 'switch', 'aria-checked': String(!!v.found) }) : ''}${v.first ? `<p class="sp bal">Friends see it, your Marco and the habits you share.</p><div class="ok18">${tap('ck', 'fradult', `<i>${svg(IC.yes, 16, 3)}</i><span>I’m 18 or older and OK with the</span>`, {}, { role: 'checkbox', 'aria-checked': String(!!v.adult), 'aria-label': 'I’m 18 or older and OK with the rules' })}&nbsp;${tap('pen', 'frrules', 'rules')}.</div>` : ''}${say(v)}<div class="acts">${big(['submit', v.button], v)}</div>`, 'frname', 1);
 ui.paste = v => sheet('Paste your invite', `<input class="inp" name="code" maxlength="400" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="go" placeholder="Paste or type it here." aria-label="Your invite" value="${esc(v.text)}">${say(v)}<div class="acts">${big(['submit', 'Next'], v)}</div>`, 'frcode', 1);
@@ -206,6 +209,7 @@ ui.stop = v => sheet(v.del ? `Delete ${v.habit}?` : `Stop ${v.habit} with ${v.pa
 ui.remove = v => sheet(`Remove ${v.pal}?`, `<p class="sp">${v.lines.map(t => esc(stop(t))).join('<br>')}</p>${say(v)}<div class="acts">${big(['frback', 'Keep'], {})}${small(['frremoveyes', 'Remove'], v)}</div>${tap('lnk', 'frreport', 'Block or report')}`);
 const BLOCK = v => `${v.leaves ? `You leave ${v.leaves}. ` : ''}${blocks(v)}`, blocks = v => (v.gives ? `${v.over || v.gives.includes(' and ') ? '' : 'It ends for good. '}You give up ${v.gives}.` : v.over ? `${v.name} isn’t told.` : v.none ? `${v.name} isn’t told.` : `It ends for good. ${v.name} only sees that you stopped.`);
 ui.report = v => sheet('What’s wrong?', `<p class="sp">Only the two who make Marco read it. Marco won’t tell ${esc(v.pal.replace(/\.$/, ''))}.</p>${[['mean', 'Mean or annoying'], ['nude', 'Sexual'], ['danger', 'Somebody’s in danger'], ['other', 'Something else']].map(([k, t]) => row('frwhy', t, '', hot(v, 'frwhy', k) ? SPIN : undefined, { v: k })).join('')}${row('frblock', hot(v, 'frblock') && v.again === 'frblock' ? 'Blocking…' : v.again === 'frblock' ? 'Tap again to block' : `Just block ${v.pal}`, BLOCK(v), hot(v, 'frblock') ? SPIN : undefined)}${say(v)}${shut()}`);
+ui.update = v => sheet('Start a group habit', `<p class="sp">${esc(v.who)} ${v.many ? 'need' : 'needs'} the new Marco. Ask them to close it and open it again, twice.</p>${shut()}`);      // too few friends whose app knows groups
 ui.thanks = v => { const lines = [v.mail && `Your number for this: ${v.ref}`, v.danger && 'In danger right now? Call emergency services.', v.gives && `If you block ${v.pal}, you give up ${v.gives}.`, v.leaves && `If you block ${v.pal}, you leave ${v.leaves}.`].filter(Boolean);
   return sheet('Thanks. We’ll look at it.', `${lines.length ? `<p class="sp">${lines.map(t => esc(stop(t))).join('<br>')}</p>` : ''}${say(v)}<div class="acts">${big(['frdone', 'Close'], {})}${small(['frblock', v.again === 'frblock' ? 'Tap again' : 'Block'], v)}</div>`); };
 ui.rules = () => sheet('The rules', `<div class="lns">${['Be 18 or older.', 'Nothing cruel, nothing sexual.', 'Marco takes no money.', 'Report what’s wrong. We look at it.', 'Leave any time. Your habit stays yours.'].map(t => `<div class="ln ok">${svg(IC.yes, 18, 2.6, '#7FDDB8')}<span>${t}</span></div>`).join('')}</div><a class="set" href="privacy.html" target="_blank" rel="noopener"><span><b>Privacy</b><small>What’s kept, and for how long</small></span>${svg(IC.go, 18, 2.2, 'rgba(246,238,243,.5)')}</a>${shut()}`);

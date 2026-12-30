@@ -10,6 +10,7 @@ import { onDay, unsure, hkind, atOf, nameTime, setupFor, scheduleText } from './
 import { tidyLink } from './link.js';
 import { okLook } from './looks.js';
 import { okWeeks } from './runs.js';
+import { okRank } from './ranks.js';
 import { hoursOn, hoursToday, okHours, okPlace, stateOf, within } from './hours.js';
 const pad = n => String(n).padStart(2, '0');
 export const dk = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -527,6 +528,7 @@ export function tidy(x) {
   }
   if (x.place !== undefined) { const p = okPlace(x.place); if (p) x.place = p; else delete x.place; }
   if (x.look !== undefined && (!okLook(x.look) || x.look === 'none')) delete x.look;      // what his Marco wears (looks.js)
+  if (x.rank !== undefined) { const r = okRank(x.rank); if (r) x.rank = r; else delete x.rank; }      // his weeks and what they add up to (ranks.js)
   // the data health (spec 5): all optional; anything broken is dropped, never a crash
   if (x.seen != null && !isDay(x.seen)) delete x.seen;
   if (x.health != null && (typeof x.health !== 'object' || Array.isArray(x.health))) delete x.health;

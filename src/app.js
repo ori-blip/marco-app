@@ -17,7 +17,9 @@ import * as P from './install.js';
 import { helloHtml, IDEAS } from './hello.js';
 import * as F from './friends.js';
 import { weekPlan } from './friends-rules.js';
-import { keepWeeks, backAgain, longest, MARKS } from './runs.js';
+import { keepWeeks, backAgain, longest, MARKS, monday as weekStart } from './runs.js';
+import { keepRank, risen, seen as rankSeen, view as rankView, mine as myRank } from './ranks.js';
+import { badgeBy, rankPage, friendRank, rankUp, rankPicture } from './rank-ui.js';
 import { wear, lookName, lookPage, bigLook } from './looks.js';
 import { alive, sleeping, peeking, winking, zs, turning, surprise, drops, LASTS } from './alive.js';
 
@@ -92,7 +94,7 @@ function reread() {
 let M = null;                                            // marco.js, loaded only on a linked phone
 const linked = () => LINK && L.linked(S) && !S.link.off, tnum = () => L.dayNo(todayKey());
 const zone = () => setClock(linked() ? S.link.tz || Intl.DateTimeFormat().resolvedOptions().timeZone : null); zone();
-const weeks = () => keepWeeks(S, todayKey(), h => F.breakSince(h) ?? onBreak(h));       // runs.js: what each week needed, written down
+const weeks = () => { keepWeeks(S, todayKey(), h => F.breakSince(h) ?? onBreak(h)); keepRank(S, todayKey(), mins()); };       // runs.js: what each week needed, written down; ranks.js: was it a strong one
 const save = () => { weeks(); if (linked()) L.push(S, tnum()); F.keep(); persist(); N.sync(S.secret, snapshot(), synced); B.schedule(S, CLOUD.key); if (linked()) M?.flush(); F.sync(); unring(); };
 // A reminder still on the lock screen goes away once nothing it asks is open any more: its question is answered, and the habits it is about (ids) are done
 // or not due any more. A to-do's goes with that to-do. Own words about no habit, friends, replies and the battery stay till he swipes them away.
@@ -314,6 +316,7 @@ function resumed(h) {
   const k = todayKey();
   if (h.paused) { h.pausedAt = k; return; }
   if (h.pausedAt !== k) { h.paused = true; weeks(); h.paused = false; backAgain(S, h, k); h.missFrom = k; }      // the weeks he was away first, while it is known since when
+  else delete h.weeks?.[weekStart(k)];      // undone the same day: this week is worked out again
   delete h.pausedAt;
 }
 // Yes = an on-time done for yesterday (a comeback when it follows a miss); No = an explicit no, then the miss line.
@@ -662,6 +665,17 @@ const fitRun = () => { const r = app.querySelector('.run'), t = r?.querySelector
 // The 10th, 25th, 50th, 100th, 200th and 365th Done of a habit: the big burst and his line.
 const markLine = h => { const n = doneCount(h), nm = startName(h); return MARKS.includes(n) ? `${n} days${nm && nm.length <= 20 ? ` of ${nm}` : ''}.` : ''; };
 function markUp(h) { const t = markLine(h); if (!t) return false; fx = { seg: -1, ...fx, big: true }; buzz(); joy(); toast(t, false, h.id); return true; }
+// His rank (ranks.js, rank-ui.js): the badge beside "Marco", there with the first habit. A new one gets its page once, on home and in its own turn: never over
+// something open, over what Marco just said, right under a finger, or before Monday's page of a group.
+const ranked = () => (S.rank?.now && S.habits.some(h => !h.check) ? myRank(S) : null); let upT, upPic = null, tapAt = 0;
+addEventListener('pointerdown', () => { tapAt = Date.now(); }, true);
+function rankSoon(ms = 900) { clearTimeout(upT); if (ranked() && risen(S)) upT = setTimeout(rankNow, ms); }
+function rankNow() {
+  const s = ranked() && risen(S); if (!s) return; if (closing || said || !clear() || Date.now() - tapAt < 800 || F.crowns()) { if (!document.hidden && !layers.length) rankSoon(2000); return; }
+  rankSeen(S); save(); upPic = null; page(rankUp(s)); const at = pg, t = Date.now(); buzz();
+  rankPicture(s).then(f => { if (f) setTimeout(() => { upPic = f; const b = at.querySelector('[data-act="rankshare"]'); if (b) b.hidden = false; }, Math.max(0, 700 - (Date.now() - t))); }).catch(() => {});
+}
+addEventListener('popstate', () => rankSoon());
 // ---------- the one screen ----------
 // Tap guard for the home items: an item's buttons answer only once its own question has been on screen for 450 ms
 // (a double tap, or a tap during the toast, never answers the next item unseen).
@@ -783,10 +797,12 @@ function home() {
   const todo = shown.map((x, i) => `<div class="todo" data-act="todo" data-id="${x.id}" role="button"><div class="bx"></div><b>${esc(x.name)}</b>${ahead(x) ? `<span class="tm">${clock(x.at)}</span>` : ''}${i === shown.length - 1 && open.length > shown.length ? `<span class="more" data-act="all" role="button">${open.length - shown.length} more</span>` : ''}</div>`).join('');
   // Layout (Ori, 2026-12-17): Marco and his line on top, the habits right under them (room for 6),
   // then the next to-do (a small gap below the habits), free space, and the buttons for what Marco asks at the bottom.
+  // "Add photo" stands in the place of the second line, which keeps its room. Something he asks waits behind his answer till then: without its second line it wouldn't be clear.
+  const pill = offered(), under = `${sub}${now || l2 || !S.tapped || asleep() ? '' : checkPill()}`, tells = said || (pill && now ? offer.says : null), tellsKind = said ? saidKind : offer?.kind, held = pill && offer.room ? ` style="box-sizing:border-box;height:${offer.room}px;margin-bottom:-5px;padding:0;line-height:${offer.room - 5}px"` : ''; if (pill) alt = alt.map(a => (Array.isArray(a) ? a[0] : a));
   return `<div class="V3 lay-d${S.habits.length > 3 ? ' six' : ''}"><div class="wash" style="--mood:${ORB_DARK[mood()]};--top:#120B11"></div>
-    <div class="top"><h1 class="serif">Marco</h1><a class="ib frd${S.ann && !S.ann.seen ? ' dot' : ''}" data-act="ww" role="button" aria-label="What’s working">${SPARK}</a><a class="ib${F.head() ? ' headf' : ''}${F.count() ? ' cts' : F.dot() ? ' dot' : ''}" data-act="friends" role="button" aria-label="Friends${F.count() ? `, ${F.count()} new` : ''}">${F.head() || DUO + F.counted()}</a><a class="ib" data-act="menu" role="button" aria-label="Settings">${GEAR}</a></div>
+    <div class="top"><h1 class="serif">Marco</h1>${ranked() ? badgeBy(ranked(), 'Your') : ''}<a class="ib frd${S.ann && !S.ann.seen ? ' dot' : ''}" data-act="ww" role="button" aria-label="What’s working">${SPARK}</a><a class="ib${F.head() ? ' headf' : ''}${F.count() ? ' cts' : F.dot() ? ' dot' : ''}" data-act="friends" role="button" aria-label="Friends${F.count() ? `, ${F.count()} new` : ''}">${F.head() || DUO + F.counted()}</a><a class="ib" data-act="menu" role="button" aria-label="Settings">${GEAR}</a></div>
     <i class="g0"></i>${face((now?.type === 'friend' && !said && F.visitorOf(now.f)) || F.guest(!!now))}
-    ${said ? `<h2 class="serif said${saidKind ? ' kind' : ''}">${esc(said)}</h2>` : `<h2 class="serif"${alt.length ? ` data-alt="${esc(JSON.stringify(alt))}"` : ''}${rev ? ' data-rev="1"' : ''}${bd ? ` data-act="bday" data-id="${bd}" role="button" aria-label="Change the bad-day step"` : ''}>${title}</h2>`}<div class="l2${l2}">${sub}${now || l2 || !S.tapped || asleep() ? '' : checkPill()}</div>
+    ${tells ? `<h2 class="serif said${tellsKind ? ' kind' : ''}"${held}>${esc(tells)}</h2>` : `<h2 class="serif"${held}${alt.length ? ` data-alt="${esc(JSON.stringify(alt))}"` : ''}${rev ? ' data-rev="1"' : ''}${bd ? ` data-act="bday" data-id="${bd}" role="button" aria-label="Change the bad-day step"` : ''}>${title}</h2>`}<div class="l2${l2}${pill ? ' add' : ''}">${pill ? `<i class="was" aria-hidden="true">${under}</i>${pill}` : under}</div>
     <div class="lbl"><h3>Habits</h3>${runLine()}<a class="ib s" data-act="log" role="button" aria-label="Add">${PLUS}</a></div>
     <div class="hab">${tiles}</div><div class="tz n${shown.length}" data-open="${open.length}">${todo}${shown.length < 3 && !ann ? worksCard() : ''}</div>
     <div class="next"><div class="acts">${acts}</div></div></div>`;
@@ -1201,6 +1217,8 @@ function moveTodo(id, d) {                                // one step, without a
   [ids[i], ids[j]] = [ids[j], ids[i]]; reorder(ids); drawTodos(`Moved to ${j + 1} of ${ids.length}`);
 }
 function killTodo(id) { S.todos = S.todos.filter(x => x.id !== id); toast(spicy() ? 'Deleted. Never happened.' : 'Deleted'); save(); render(); drawTodos('Deleted'); }
+// What acts as a button without being one (a friend's card, a badge): Enter and space, as on a real one.
+document.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && !e.defaultPrevented && e.target.matches?.('[role="button"][data-act]:not(button):not(.todo)')) { e.preventDefault(); if (!e.repeat) e.target.click(); } });
 document.addEventListener('keydown', e => {
   const r = e.target.closest?.('.tl .todo'); if (!r) return; const id = r.dataset.id;
   if (e.key === ' ' || e.key === 'Enter') { if (!e.repeat) act('todo', r); } else if (e.altKey && /^Arrow(Up|Down)$/.test(e.key)) moveTodo(id, e.key === 'ArrowUp' ? -1 : 1); else if (e.key === 'Delete') killTodo(id); else return;
@@ -1330,10 +1348,22 @@ function toast(t, calm = false, id = '') {
 }
 const buzz = () => navigator.vibrate?.(18);
 
+// "Add photo" under his line, after a Done of a habit somebody else does too (friends.js says for which). Its 5 seconds run only while home is really in front: not under
+// a card, a sheet or a page, not with the app in the back. The next Done takes its place, Undo or a photo that went out ends it.
+let offer = null, offerT; const OFFER = 5000;
+// How high the big line is right now, before he answers: a long answer in smaller letters keeps that room, so nothing on home moves.
+const headRoom = () => { const h = app.querySelector('.V3 h2'), l = h?.nextElementSibling; return h && l ? l.offsetTop - h.offsetTop : 0; };
+const offered = () => { if (!offer) return ''; const h = S.habits.find(q => q.id === offer.id); return h && offer.day === todayKey() && S.days[offer.day]?.done?.[h.id] ? F.photoPill(h) : ''; };
+function offerPhoto(h, k) {
+  clearInterval(offerT); offer = { id: h.id, day: k, left: OFFER, at: Date.now(), says: said, kind: saidKind, room: headRoom() }; if (!offered()) { offer = null; return; }
+  offerT = setInterval(() => { const t = Date.now(), front = !closing && clear(); if (front && offer.front) offer.left -= t - offer.at; offer.at = t; offer.front = front; if (offer.left > 0 && offered()) return; clearInterval(offerT); offer = null; if (front) render(); }, 200);
+}
+document.addEventListener('visibilitychange', () => { if (offer) offer.front = false; });
+const doneCount = h => Object.values(S.days).filter(D => D?.done?.[h.id]).length;
 // Marco's line after a done: COMEBACK with the big burst after a miss (once per miss), "Late counts. 8 tomorrow." for a late
 // `by`, the swap rotation when the plan has one ("Lid down. Walk time."), else his usual cheer.
-const doneCount = h => Object.values(S.days).filter(D => D?.done?.[h.id]).length;
-function doneHabit(h, late = false) {
+function doneHabit(h, late = false) { doneSays(h, late); offerPhoto(h, todayKey()); }
+function doneSays(h, late) {
   missed = false; offerInstall();
   const before = doneN(), k = todayKey(), come = comebackOf(h, k), D = markDone(k, h);
   (D.t ??= {})[h.id] = mins();                           // minute of the tap (feeds the Move step later)
@@ -1401,7 +1431,7 @@ function schedOf(x) {
 function homeAsk() {
   const q = queue()[0]; if (!q || ['sleep', 'day', 'gut', 'health', 'friend', 'newer', 'which'].includes(q.type) || itemKey(q) !== shownItem) return null;
   const tx = e => e?.textContent.replace(/\s+/g, ' ').trim() || '', btns = [...app.querySelectorAll('.next .acts [data-act]')].filter(b => b.dataset.act !== 'chat');
-  const text = [said ? '' : tx(app.querySelector('.V3 h2')), tx(app.querySelector('.V3 .l2'))].filter(Boolean).join(' ');      // empty: a reply covers a tip
+  const text = [said ? '' : tx(app.querySelector('.V3 h2')), tx(app.querySelector('.V3 .l2 .was') ?? app.querySelector('.V3 .l2'))].filter(Boolean).join(' ');      // empty: a reply covers a tip
   return btns.length && text ? { key: itemKey(q), btns, q: text } : null;
 }
 // The lines of the chat's data only the app knows.
@@ -1858,6 +1888,8 @@ function act(a, el) {
     case 'lostyes': if (itemUnseen()) return; L.putBack(S, tnum()); toast('They’re on their way.'); break;
     case 'lostno': if (itemUnseen()) return; S.link.later = SES; break;
     case 'gadget': gadget(); return;
+    case 'rank': { const n = +el.dataset.n, dull = el.dataset.dull === '1'; page(el.dataset.name ? friendRank(el.dataset.name, { n, dull }) : rankPage(rankView(S, todayKey(), onBreak))); return; }      // a tap on a badge: mine, or a friend's
+    case 'rankshare': if (upPic) navigator.share({ files: [upPic] }).catch(() => {}); return;
     case 'looks': afterSheet(() => page(lookPage(S.look ?? 'none'))); return;
     case 'look': {                                       // tried on: only the big one and the frame change, nothing is saved yet
       const f = el.closest('.lkp'), v = el.dataset.v, b = f.querySelector('.lkb'), now = f.dataset.look === v ? 'none' : v;      // the one he has on: off
@@ -2052,6 +2084,7 @@ function moveVis(was) {
   if (!v && was.v) { was.v.classList.add('bye'); m.append(was.v); was.v.animate([{ opacity: was.o, scale: 1 }, { opacity: 0, scale: .85 }], { ...VIS, duration: 240, fill: 'forwards' }).finished.then(() => was.v.remove(), () => {}); }
 }
 function render() {
+  rankSoon();
   const was = visNow(); app.innerHTML = home(); fit(); fitRun(); moveVis(was); fitTiles(); fitTodos();          // the names first: a 2-line name makes its row taller
   const w = app.querySelector('.wash'), r = document.documentElement.style;   // the mood colour fills the whole screen (behind the page)
   if (w) washAt(w.style.getPropertyValue('--mood').trim());
@@ -2107,15 +2140,15 @@ function fitDu(p, max = 3) {
     const all = [...box.children], more = all.pop(), rows = () => new Set(all.concat(more).filter(b => !b.hidden).map(b => b.offsetTop)).size; all.forEach(b => { b.hidden = false; }); more.hidden = true; if (rows() <= max) return;
     more.hidden = false; for (const b of [...all].reverse()) { if (rows() <= max) break; if (!b.classList.contains('on')) b.hidden = true; }
   });
-  const m = p.querySelector('.du-m'); if (!m) return; m.classList.remove('nof', 'sm', 'roll'); m.style.setProperty('--dz', 1); const names = () => { p.querySelectorAll('.du h2').forEach(h => { h.style.overflowWrap = ''; shrink(h, 18); }); p.querySelectorAll('.fp h2.wr').forEach(h => { if (over(h)) h.style.overflowWrap = 'anywhere'; let f = parseFloat(getComputedStyle(h).fontSize); while (f > 16 && h.offsetHeight > 2.5 * parseFloat(getComputedStyle(h).lineHeight)) { h.style.fontSize = (f -= 1) + 'px'; h.style.lineHeight = 1.2; } }); p.querySelectorAll('.hcd.two .tx b').forEach(b => { b.classList.remove('wr'); b.style.overflowWrap = ''; shrink(b, 14, -.5); if (over(b, -.5)) { b.style.fontSize = ''; b.classList.add('wr'); let f = parseFloat(getComputedStyle(b).fontSize); while (f > 11 && b.scrollWidth > b.clientWidth) b.style.fontSize = (f -= .5) + 'px'; if (b.scrollWidth > b.clientWidth) b.style.overflowWrap = 'anywhere'; } }); p.querySelectorAll('.pal b,.g-faces b,.fcd.grp .nm b,.wkg > span,.fs span,.du .bc-h b,.du .o-b .habit b,.ping2 b,.du .quiet,.fb-s').forEach(b => shrink(b, 11, -.5)); p.querySelectorAll('.bd-top .ttl').forEach(b => shrink(b, 13, -.5));
+  const m = p.querySelector('.du-m'); if (!m) return; m.classList.remove('nof', 'sm', 'roll'); m.style.setProperty('--dz', 1); const names = () => { p.querySelectorAll('.du h2').forEach(h => { h.style.overflowWrap = ''; shrink(h, 18); }); p.querySelectorAll('.fp h2.wr').forEach(h => { if (over(h)) h.style.overflowWrap = 'anywhere'; let f = parseFloat(getComputedStyle(h).fontSize); while (f > 16 && h.offsetHeight > 2.5 * parseFloat(getComputedStyle(h).lineHeight)) { h.style.fontSize = (f -= 1) + 'px'; h.style.lineHeight = 1.2; } }); p.querySelectorAll('.hcd.two .tx b').forEach(b => { b.classList.remove('wr'); b.style.overflowWrap = ''; shrink(b, 14, -.5); if (over(b, -.5)) { b.style.fontSize = ''; b.classList.add('wr'); let f = parseFloat(getComputedStyle(b).fontSize); while (f > 11 && b.scrollWidth > b.clientWidth) b.style.fontSize = (f -= .5) + 'px'; if (b.scrollWidth > b.clientWidth) b.style.overflowWrap = 'anywhere'; } }); p.querySelectorAll('.pal b,.g-faces b,.fcd.grp .nm b,.wkg > span,.fs span,.du .bc-h b,.du .o-b .habit b,.ping2 b,.du .quiet,.fb-s').forEach(b => shrink(b, 11, -.5)); p.querySelectorAll('.g-faces .nb').forEach(n => { const [b, k] = n.children; k.hidden = false; shrink(b, 11, -.5); if (parseFloat(b.style.fontSize || 14) < 12.5) { k.hidden = true; shrink(b, 11, -.5); } }); p.querySelectorAll('.bd-top .ttl').forEach(b => shrink(b, 13, -.5));
     p.querySelectorAll('.fcd small:not(.msg),.hcd small').forEach(b => { b.classList.remove('wr'); shrink(b, 12, -.5); if (over(b, -.5)) { b.style.fontSize = ''; b.classList.add('wr'); } });
     p.querySelectorAll('.du p,.du .o-b .st b,.du .o-b .msg').forEach(b => { b.classList.remove('wr'); shrink(b, b.matches('.msg') ? 15 : 13, -.5); if (over(b, -.5)) { b.style.fontSize = ''; b.classList.add('wr'); } }); }; names();      // the longest name with the longest stake: two rows, never tiny
   const css = getComputedStyle(m), have = m.clientHeight - parseFloat(css.paddingTop) - parseFloat(css.paddingBottom), t = document.createElement('i'); let z = 1;
   t.style.cssText = 'position:absolute;height:100px;zoom:.5'; m.append(t); const own = t.getBoundingClientRect().height > 60; t.remove();      // Apple's engine tells the size of a shrunk box as if it weren't
   for (let i = 0; i < 6; i++) { const all = [...m.children].filter(e => e.getClientRects().length), need = (all.at(-1).getBoundingClientRect().bottom - all[0].getBoundingClientRect().top) * (own ? z : 1); if (need <= have + .5) break; if (max > 2 && p.querySelector('.ch.two')) return fitDu(p, 2); if (have / need < .93 && z === 1 && m.closest('.wb') && all.some(e => e.matches('.twin'))) { m.classList.add(m.classList.contains('sm') ? 'nof' : 'sm'); names(); continue; } z = Math.max(.6, z * have / need - .004); if (z < .8 && m.closest('.fls')) { z = 1; m.classList.add('roll'); } m.style.setProperty('--dz', z.toFixed(3)); names(); if (m.matches('.roll')) break; }
 }
-// A photo fills its box when that costs a fifth of it at most, else it stands there whole.
-const fitShot = e => { const r = +e.style.getPropertyValue('--r'), q = e.offsetWidth / (e.offsetHeight || 1); e.classList.toggle('all', Math.min(r, q) / Math.max(r, q) < .8); };
+// A photo is seen whole, its time too (it stands in the lower corner): its box takes its shape, narrower where the window is low.
+const fitShot = e => { e.style.width = ''; const r = +e.style.getPropertyValue('--r'), w = e.offsetHeight * r; if (w > 0 && w < e.offsetWidth - 1) e.style.width = `${w}px`; const q = e.offsetWidth / (e.offsetHeight || 1); e.classList.toggle('all', Math.min(r, q) / Math.max(r, q) < .985); };
 const fitPage = (p = pg) => { if (!p) return; const pl = p.querySelector('.cy .plan span'); if (pl) shrink(pl, 11, -.5); const nr = p.querySelector('.cy-s'); if (nr) shrink(nr, 11, -.5); const nm = p.querySelector('.cy h4'); if (nm && nm.scrollWidth > nm.clientWidth) nm.classList.add('l2'); if (p.querySelector('.du')) fitDu(p); p.querySelectorAll('.snp').forEach(fitShot); if (p.matches('.shp')) { p.querySelectorAll('.sh h3').forEach(h => shrink(h, 14)); p.querySelectorAll('.sh .go,.sh .lt').forEach(b => shrink(b, 12, 28)); p.querySelectorAll('.set b:not(.no)').forEach(b => shrink(b, 13, -.5)); } p.querySelectorAll('.open2 h4').forEach(h => shrink(h, 14)); const n = p.querySelector('#n'); if (n) shrink(n, 18); };
 // Marco's big line always stays one row: shrink the letters until it fits (never below 18px).
 // The review's lines carry shorter versions in data-alt (a line, or [line, sub] when the shorter line drops the habit's
@@ -2199,9 +2232,9 @@ F.init({
   today: () => todayKey(), mins: () => mins(), session: () => SES, tz: () => (linked() && S.link.tz) || Intl.DateTimeFormat().resolvedOptions().timeZone, mid: () => !!marcoClock(),
   asked: () => { const q = queue()[0]; return q?.type === 'friend' && !itemUnseen() ? q.f : null; },
   signedIn: () => { const A = acc(); return A.in ? true : A.over === 1 ? null : false; }, token: () => accUp().then(m => m.token()),      // the account, so Friends knows whose name it is. over: 1 = it ended by itself, 2 = he tapped "Sign out"
-  spicy: () => spicy(), cant: (h, k) => !!cant(h, k), mark: (k, h, yes) => { if (yes) markDone(k, h, k !== todayKey()); else unDone(day(k), h.id); }, done: h => { if (shut(h)) { openCard(h, null, false, true); return false; } doneHabit(h); S.tapped = true; }, shut: h => shut(h), remove: gone, wake: h => { h.paused = false; resumed(h); },
+  spicy: () => spicy(), cant: (h, k) => !!cant(h, k), mark: (k, h, yes) => { if (yes) markDone(k, h, k !== todayKey()); else unDone(day(k), h.id); }, done: h => { if (shut(h)) { openCard(h, null, false, true); return false; } doneHabit(h); S.tapped = true; }, shut: h => shut(h), told: t => { toast(t, true); render(); }, remove: gone, wake: h => { h.paused = false; resumed(h); },
   deskNow: () => (linked() && S.nudge.on ? S.secret : null),                   // what's ticked on his desk Marco counts too: the cloud finds it by this phone's reminders
-  newHabit, addHabit: () => page(formHtml(null, { chat: shapeUp() })), afterSheet, home: friendHome, isNew, hi, hello: () => { if (isNew() && !closing && clear()) showHello(); },
+  rank: ranked, newHabit, addHabit: () => page(formHtml(null, { chat: shapeUp() })), afterSheet, home: friendHome, isNew, hi, hello: () => { if (isNew() && !closing && clear()) showHello(); },
   backup: { ok: B.codeOk, own: c => B.normCode(c) === S.bk, find: findBackup, ask: () => askRestore('close') }, desk: LINK ? gcode : null,
   pushOn: () => !!S.nudge.on, pushOk: N.pushOk, askPush: () => (S.nudge.on ? Promise.resolve(true) : nudge(true, 'ask')), blocked: HELLO.blocked,
 });

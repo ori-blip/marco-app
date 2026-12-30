@@ -62,9 +62,13 @@ export function near(f) { const n = H.friend(f)?.last?.n, b = boxOf(f), t = near
 // While he looks at that page the server hears it, as from the messages (read), or a push would come about words that stand in front of him. n: 0 = nothing is read by it.
 // Always before the question whether there is something new: what came before it is then fetched, and what comes after it still rings if he has left.
 export async function beat(f) { if (ago(here[f]) < 25 * SEC || !H.friend(f)) return; here[f] = Date.now(); await H.post({ readto: { ...whose(f), n: 0 } }, { single: true }); }
-// Their newest one, and their photo of today (the app's day, till 4 AM) for this habit: { id, src ('' = not here yet) }.
+// Their newest one.
 export const newestOf = f => { const l = H.friend(f.id)?.last, m = all(f.id).findLast(q => !q.me); return l && !l.me && l.n > (m?.n ?? 0) ? l : m ?? null; };
-export function photoFor(f, habit) { const m = all(f).findLast(q => !q.me && q.photo && q.habit === habit && todayKey(new Date(q.at)) === H.today() && stands(q)); if (!m) return null; const p = picOf(m); if (!p) photo.want(m.photo); return { id: m.id, src: p?.src ?? '' }; }
+// Today's photos (the app's day) for their page and a habit's own: the newest of each person, one that is still on its way too. habits = only for these, null = any.
+export function photosOf(f, habits = null) {
+  const last = new Map(); for (const m of [...all(f), ...boxOf(f).out.map(q => ({ ...q, me: true }))]) if (isPic(m) && stands(m) && (!habits || habits.includes(m.habit)) && todayKey(new Date(m.at)) === H.today()) last.set(m.me ? 'me' : m.by ?? 'him', m);
+  return [...last].map(([k, m]) => { const p = picOf(m); if (!p && m.photo) photo.want(m.photo); return { id: m.id, src: p?.src ?? '', me: k === 'me', by: m.by ?? null }; }).sort((a, b) => b.me - a.me).slice(0, 4);
+}
 let reaching = false;
 async function reach(c) {                                  // further back, when he scrolls there. What he looks at stays where it is
   const f = c.f, first = all(f)[0]; if (reaching || !more[f] || !first) return; reaching = true;
@@ -86,6 +90,8 @@ const change = (f, id, patch) => { const on = l => l.map(m => (m.id === id ? { .
 export const clapped = (f, id, clap = true) => { const me = myN(f), m = me === undefined ? null : find(f, id); if (!m) return change(f, id, { clap }); const claps = [...(m.claps ?? []).filter(n => n !== me), ...(clap ? [me] : [])]; change(f, id, { claps, my: clap, clap: claps.length > 0 }); }, hide = (f, id) => { const m = find(f, id); if (m?.photo) { photo.forget(m.photo, true); change(f, id, {}); } };
 // c = the page with the messages, which lies under the one with the photo.
 export function sendPhoto(f, p, r, c) { const id = H.uuid(); photo.hold(id, p); keep(f, { out: [...boxOf(f).out, { id, pic: 1, ...(r ? { race: r.id, habit: r.habit.name } : {}), at: new Date().toISOString() }] }); if (c) c.low = true; active = Date.now(); retry(f, true); }
+// Did I send one today (the app's day, till 4 AM), here? r = the habit it has to be for; in a group every photo is for its habit. One that still waits counts.
+export const sentToday = (f, r) => [...all(f), ...boxOf(f).out.map(m => ({ ...m, me: true }))].some(m => m.me && isPic(m) && (!r || m.race === r.id || m.habit === r.habit.name) && todayKey(new Date(m.at)) === H.today());
 // What stands on the screen, or nearly, is fetched.
 function nearby(list) { if (!list) return; const q = list.getBoundingClientRect(); for (const el of list.querySelectorAll('.im[data-p]')) { const r = el.getBoundingClientRect(); if (r.bottom > q.top - 300 && r.top < q.bottom + 100) photo.want(el.dataset.p); } }
 

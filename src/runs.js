@@ -10,11 +10,11 @@ const pad = n => String(n).padStart(2, '0'), dk = d => `${d.getFullYear()}-${pad
 const plus = (k, n) => { const d = new Date(k + 'T12:00'); d.setDate(d.getDate() + n); return dk(d); };
 export const monday = k => plus(k, -(new Date(k + 'T12:00').getDay() + 6) % 7);
 const MOST = 260;                                                                   // 5 years back is enough
-const daysOf = mon => Array.from({ length: 7 }, (_, i) => plus(mon, i));
-const met = (S, h, mon) => daysOf(mon).filter(k => S.days[k]?.done?.[h.id]).length;
+export const daysOf = mon => Array.from({ length: 7 }, (_, i) => plus(mon, i));
+export const met = (S, h, mon) => daysOf(mon).filter(k => S.days[k]?.done?.[h.id]).length;
 
 // What a week asks by the plan as it is now. Days he took off beforehand ("skip it today") are not asked.
-function needs(S, h, mon) {
+export function needs(S, h, mon) {
   if (h.goal) return weekPlan(h);
   const set = h.days || 0x7F, off = daysOf(mon).filter(k => set >> new Date(k + 'T12:00').getDay() & 1 && S.days[k]?.off?.[h.id]).length, n = weekPlan(h) - off;
   return n > 0 ? n : -weekPlan(h);

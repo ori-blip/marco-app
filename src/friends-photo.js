@@ -7,6 +7,7 @@ const pics = new Map(), gone = new Set(), failed = {}, queue = [], under = new S
 
 const bytes = b64 => Uint8Array.from(atob(b64), c => c.charCodeAt(0)), urlOf = b64 => URL.createObjectURL(new Blob([bytes(b64)], { type: 'image/jpeg' }));
 export const pic = id => pics.get(id) ?? null, isGone = id => gone.has(id), hold = (id, p) => { pics.set(id, p); };
+export const copy = p => ({ ...p, src: urlOf(p.img) });      // the same picture for somebody else too: each has an address of its own, so one that goes away takes no other with it
 export function forget(id, forGood = false) { const p = pics.get(id); if (p) { pics.delete(id); setTimeout(() => URL.revokeObjectURL(p.src), 5 * SEC); } if (forGood) { gone.add(id); lose([id]); } }
 // Mine got through: under the server's id it needn't be fetched again.
 export function moved(id, to) { const p = pics.get(id); if (!p) return; pics.delete(id); if (to) { pics.set(to, { src: p.src, w: p.w, h: p.h }); if (p.img) save(to, p.img); } }
@@ -42,7 +43,7 @@ export async function takenAt(file) {
   } catch {} return null;
 }
 function stamp(g, w, h, text) {
-  let px = Math.max(11, Math.round(Math.min(w, h * 1.4) * .042)); const font = () => { g.font = `600 ${px}px Inter, system-ui, sans-serif`; return g.measureText(text).width; }; while (px > 8 && font() > w * .9) px--; font();
+  let px = Math.max(11, Math.round(Math.min(w, h * 1.4) * .052)); const font = () => { g.font = `600 ${px}px Inter, system-ui, sans-serif`; return g.measureText(text).width; }; while (px > 8 && font() > w * (w > h ? .68 : .9)) px--; font();
   const top = h - px * 3.4, dark = g.createLinearGradient(0, top, 0, h); dark.addColorStop(0, 'rgba(0,0,0,0)'); dark.addColorStop(1, 'rgba(0,0,0,.72)'); g.fillStyle = dark; g.fillRect(0, top, w, h - top); g.fillStyle = '#fff'; g.textBaseline = 'alphabetic'; g.fillText(text, px * 1.1, h - px * 1.05);
 }
 // Make it small. Drawn anew, so nothing of the file itself is left (no place, no camera), only the time that is written on it.

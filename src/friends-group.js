@@ -3,9 +3,10 @@
 //   group(g, day, o) -> all that its page, its card and the tile on home say. g = the group as this phone sees it (friends.js, localG).
 //   o: can = a tap on my habit counts today, off = no connection.
 // Nobody can tell a "no" from no answer, so whoever isn't in yet is only "Asked". The one who asked has no other rights than the rest.
-import { ui, badge, SHEETS, owed, bar, GLAD, DUSK, GAP, IC, svg, esc, tap, page, title, foot, chips, sheet, say, row, shut, entry, dots3, habitIcon, share } from './friends-ui.js';
+import { ui, badge, photos, SHEETS, owed, bar, GLAD, DUSK, GAP, IC, svg, esc, tap, page, title, foot, chips, sheet, say, row, shut, entry, dots3, habitIcon, share } from './friends-ui.js';
 import { pairFace } from './friends-face.js';
 import { crowned } from './looks.js';
+import { named } from './rank-ui.js';
 import { and, perWeek, short, startDay, stake, forOthers, missLine, MISS } from './friends-words.js';
 
 const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'], ones = d => [...d ?? ''].filter(x => x === '1').length;
@@ -18,7 +19,7 @@ export function treat(g) {
 
 // Last week, once it is called (g.last): who made it. made = null: a break or not here, so it didn't count. Whoever has left is not in it. null = nothing to show: fewer than two counted.
 export function result(g, last = g.last) {
-  const rows = (last?.people ?? []).flatMap(x => { const p = g.people.find(q => q.n === x.n); return p ? [{ n: p.n, me: p.me, look: p.look, name: p.me ? 'You' : p.name || 'Your friend', state: 'in', done: ones(x.days) || x.done, days: x.days ?? '0000000', made: x.made, rest: x.made == null, f: x.made ? 'proud' : 'calm' }] : []; }), count = rows.filter(p => !p.rest), made = count.filter(p => p.made).sort((a, b) => !!b.me - !!a.me || a.n - b.n); if (count.length < 2) return null;
+  const rows = (last?.people ?? []).flatMap(x => { const p = g.people.find(q => q.n === x.n); return p ? [{ n: p.n, me: p.me, look: p.look, rank: p.rank, name: p.me ? 'You' : p.name || 'Your friend', state: 'in', done: ones(x.days) || x.done, days: x.days ?? '0000000', made: x.made, rest: x.made == null, f: x.made ? 'proud' : 'calm' }] : []; }), count = rows.filter(p => !p.rest), made = count.filter(p => p.made).sort((a, b) => !!b.me - !!a.me || a.n - b.n); if (count.length < 2) return null;
   const l = made.map(p => p.name), title = !l.length ? 'New week.' : l.length === count.length ? 'Crowns for everyone.' : l.length < 4 ? `${and(l)} made it.` : made[0].me ? `You and ${l.length - 1} others made it.` : `${l.length} of ${count.length} made it.`;
   return { id: g.id, habit: g.habit.name, goal: g.habit.goal, k: -1, people: rows, title, made: made.length, treat: g.treat?.week === last.week ? treat(g) : null, pic: made.length ? { habit: g.habit.name, faces: made.map(p => ({ look: p.look })), days: made.reduce((n, p) => n + ones(p.days), 0), dots: [0, 1, 2, 3, 4, 5, 6].map(i => +made.some(p => p.days[i] === '1')).join('') } : null };
 }
@@ -46,7 +47,7 @@ export const cards = ms => ms.map(card).join('');
 
 // ---------- the group's own page: everybody's face with this week's ring, today in one line, the week of each of them ----------
 // at = how far from the middle he stands, crown = he made last week.
-const face = (p, goal, at = 0, crown = false) => `<div class="${p.me ? 'me' : 'o'}${p.f === 'zz' ? ' zz' : ''}${crown ? ' cr' : ''}" style="--i:${at}">${p.f ? `<div class="fx">${crown ? crowned(pairFace(p.f, goal, p.done), p.look) : pairFace(p.f, goal, p.done, p.look)}</div>` : '<div class="nob"></div>'}<b>${esc(p.first)}</b></div>`;
+const face = (p, goal, at = 0, crown = false) => `<div class="${p.me ? 'me' : 'o'}${p.f === 'zz' ? ' zz' : ''}${crown ? ' cr' : ''}" style="--i:${at}">${p.f ? `<div class="fx">${crown ? crowned(pairFace(p.f, goal, p.done), p.look) : pairFace(p.f, goal, p.done, p.look)}</div>` : '<div class="nob"></div>'}${named(p.first, p.f ? p.rank : null, p.me)}</div>`;
 const dot = (p, i, d, v) => { const c = `${d === '1' ? (p.me ? 'y' : 's') : ''}${i === v.m.k ? ' td' : ''}${p.me && v.fix.includes(i) && d !== '1' && i !== v.m.k ? ' ask' : ''}${p.me && d === '1' && v.fresh === i ? ' new' : ''}`;
   return p.me && v.fix.includes(i) ? tap('dy', 'frday', `<i class="${c}"></i>`, { k: i }, { 'aria-label': `${DAYS[i]}, ${d === '1' ? 'done' : 'not done'}`, 'aria-pressed': String(d === '1') }) : `<i class="${c}"></i>`; };
 const line = (p, v) => `<span${p.me ? ' class="me"' : ''}>${esc(p.first)}</span>${p.state !== 'in' || p.rest ? `<em>${p.rest ? 'On a break' : 'Asked'}</em><b></b>` : `<div class="d7">${[...p.days ?? '0000000'].map((d, i) => dot(p, i, d, v)).join('')}</div><b${p.done >= v.m.goal ? ' class="dn"' : ''} aria-label="${p.done} this week">${p.done}</b>`}`;
@@ -59,7 +60,7 @@ const treats = (t, v) => owed({ ...t, wait: !t.mine }, v.again === 'frgot');    
 ui.group = v => { const { m } = v, all = m.people, many = all.length > 5 ? ' many' : ''; firsts(all); const rank = p => (p.state === 'in' ? p.done + (p.me ? .5 : 0) : -1);
   const words = v.bar ? bar({ name: m.habit, status: '' }, { ...v.bar, cam: false, who: v.bar.who || m.habit }) : '';      // the messages, under the buttons: 24 px between them
   return page({ cls: `duel${v.bar ? ' gb' : ''}`, look: m.did ? GLAD : DUSK, right: (m.weeks ? `<span class="tgt">${FLAME}${m.weeks} weeks together</span>` : '') + dots3,
-    body: `<div class="g-faces${many}${all.length === 5 ? ' five' : ''}${v.bar && m.treat && many ? ' no' : ''}${m.all ? ' all' : ''}${v.play ? ' play' : ''}" style="--t:-${v.play || 0}ms">${row0([...all].sort((a, b) => !!b.me - !!a.me || (b.state === 'in') - (a.state === 'in') || a.n - b.n)).map(([p, at]) => face(p, m.kind === 'on' ? m.goal : 0, at)).join('')}${v.play ? BURST : ''}</div>${title(m.title, m.line)}${GAP}<div class="bc"><div class="bc-h"><b>${esc(m.habit)}</b><span>${esc(perWeek(m.goal))}</span></div>
+    body: `<div class="g-faces${many}${all.length === 5 ? ' five' : ''}${v.bar && m.treat && many ? ' no' : ''}${m.all ? ' all' : ''}${v.play ? ' play' : ''}" style="--t:-${v.play || 0}ms">${row0([...all].sort((a, b) => !!b.me - !!a.me || (b.state === 'in') - (a.state === 'in') || a.n - b.n)).map(([p, at]) => face(p, m.kind === 'on' ? m.goal : 0, at)).join('')}${v.play ? BURST : ''}</div>${title(m.title, m.line)}${photos(v.photos)}${GAP}<div class="bc"><div class="bc-h"><b>${esc(m.habit)}</b><span>${esc(perWeek(m.goal))}</span></div>
       <div class="wkg gp${many}">${week7(m.k)}${[...all].sort((a, b) => rank(b) - rank(a) || a.n - b.n).map(p => line(p, v)).join('')}</div>${m.prize && !m.treat ? `<p class="mis">${esc(missLine(m.prize))}</p>` : ''}</div>${m.treat ? treats(m.treat, v) : ''}`,
     bottom: foot(v, v.sure && m.main[0] === 'frgleave' ? ['frgleave', 'Tap again to leave'] : m.main, m.side, v.links) + words }); };
 // Monday, once: a crown for everybody who made last week, its days, the treat. No first and no other places.
