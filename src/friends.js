@@ -83,7 +83,7 @@ const groupsOf = f => { const live = gids(); return Object.entries(mine().one ??
 const ENDS = ['cancel', 'gleave'], held = f => C.acts.some(a => !a.done && ENDS.includes(a.k) && mine().one?.[a.race] === f.id), shares = f => f.id === picked || linksOf(f).length > 0 || held(f), onBreak = f => linksOf(f).some(id => mine().rest?.[id]), away = f => !f || !!f.paused || onBreak(f);      // a break counts for everybody I share that habit with
 const habitOf = r => habits().find(f => f.id === mine().one?.[r.id]) ?? null, habitBy = id => habits().find(f => f.id === id && !f.check && !f.paused) ?? null;
 // Something you do, at any time of the day: "by 11 PM" and "don't" have no moment a friend could answer.
-const plain = f => !f.check && !f.paused && hkind(f) === 'do', room = () => habits().length < 6, others = () => { const k = habits().filter(f => !f.check && !f.paused).map(hkind), w = ['no', 'by'].filter(x => k.includes(x)); return w.length ? w : null; };
+const plain = f => !f.check && !f.paused && hkind(f) === 'do', room = () => habits().filter(f => !f.check).length < 6, others = () => { const k = habits().filter(f => !f.check && !f.paused).map(hkind), w = ['no', 'by'].filter(x => k.includes(x)); return w.length ? w : null; };
 const sentPlan = () => parse(C.sent).plan;
 const letters = (more = []) => slotsFor([...habits().filter(shares), ...more], mine().slots, keepOf({ marks: C.marks, st: C.st, one: mine().one, slots: mine().slots, plan: sentPlan() }));
 const planNow = (slots, more = []) => planOf([...habits().filter(f => shares(f) && !onBreak(f)), ...more], slots);

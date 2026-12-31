@@ -140,7 +140,7 @@ export function push(S, today) {
 const FINE = /already|not done|not found|could not move/i;  // both sides agree, or there is nothing left to change
 // Does his state show this change already? null = it can't tell.
 const shows = (o, st) => { const r = st?.habits?.find(x => x.uid === o.uid), a = o.args; return o.kind === 'put' ? !!r : o.kind === 'delete' ? !r : o.kind === 'done' ? doneOn(r, dayNo(a.day)) : o.kind === 'undo' ? !doneOn(r, dayNo(a.day)) : o.kind === 'edit' ? !!r && same(pick(r), a) : o.kind === 'pause' ? !!r?.paused === !!a.on : null; };
-const MAX = 5;                                             // Solo shows 5 habits (its 6th tile is the Feel check-in)
+const MAX = 6;                                             // Solo shows 6 habits (the hidden check-in takes no place)
 export function merge(S, snap, today, onPause) {
   const L = S.link, st = snap.state, out = { changed: false, said: [] }; if (!linked(S)) return out;
   // 1. the changes Marco has answered. His answer counts once his state is at least as new as the answer. (Answered, but his

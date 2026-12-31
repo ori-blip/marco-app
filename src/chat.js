@@ -275,7 +275,7 @@ async function send(t, img, hid = false) {
     busy = false;
     // A shaping chat never offers a second habit: the shaped plan replaces the vague wish (spec 2B), so no Try chip there.
     const sug = !inShape && typeof out.suggest?.name === 'string' ? cut(out.suggest.name.replace(/[\r\n\t]+/g, ' ').trim(), 38) : '';
-    const fresh = sug && S.habits.length < 6 && !S.habits.some(h => same(h.name, sug)) && !recent(S, sug);
+    const fresh = sug && S.habits.filter(h => !h.check).length < 6 && !S.habits.some(h => same(h.name, sug)) && !recent(S, sug);
     if (fresh) S.offered = [...(S.offered || []), { n: sug, at: Date.now() }].slice(-20);
     const m = { r: 'm', t: out.reply, chips, at: Date.now(), ...(fresh ? { sug } : {}) };
     const [f, more] = answers(out.chips, plan, ss, out.reply);

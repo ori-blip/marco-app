@@ -59,7 +59,7 @@ body{max-width:430px;margin:0 auto}
 .hrow a{color:#C3B1FF;font-size:14px;cursor:pointer}
 .logs{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .logs div{height:84px;border-radius:20px;background:rgba(246,238,243,.07);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;font-weight:600;font-size:15px;cursor:pointer;transition:transform .12s}
-.logs div:active{transform:scale(.97)}.logs span{font-size:22px}
+.logs div:active{transform:scale(.97)}.logs .mx{opacity:.5;pointer-events:none}.logs span{font-size:22px}
 .sh,#toast{font-variant-numeric:normal}.sh:has(.bk-code) .acts .pri{height:56px;font-size:17px;background:var(--act);box-shadow:none}
 .sh .acts{margin:4px 0}
 .V3 h2{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

@@ -160,6 +160,7 @@ const shutNow = () => S.habits.filter(h => shut(h) && dueToday(h));
 const timeOf = h => { const at = atOf(h), w = windowOf(S, h); return at != null && w?.to != null && wrap(at) >= w.to ? null : at; };
 const lastNow = (m = mins()) => live().filter(h => !isDone(h) && hrs(h, m) === 'last').sort((a, b) => windowOf(S, a).to - windowOf(S, b).to)[0] || null;
 // Habits are things you do; the Feel check-in is Marco's question, not a habit (Ori's home pass, 2026-12-18): it's not counted.
+const habitsFull = () => S.habits.filter(h => !h.check).length >= 6;      // six of his own: the hidden evening check-in never takes a place (Ori, 2026-12-31)
 const live = () => S.habits.filter(h => !h.check && (isDone(h) || dueToday(h) && !shut(h)));      // today's habits: due, or done anyway
 const doneN = () => S.habits.filter(h => !h.check && isDone(h)).length, dayN = () => live().length + shutNow().length, allDone = () => doneN() >= dayN();      // of how many: one whose hours are over stays in the day's score and in Marco's ring
 // Marco's 6 moods (same faces and colours as the Marco gadget). Mood follows each open habit's cue (spec 3 #9, 2C, 2E):
@@ -1264,7 +1265,7 @@ document.addEventListener('keydown', e => {
 });
 document.addEventListener('mousedown', e => { if (e.target.closest('.tl,.tds-go') && !e.target.closest('.te')) e.preventDefault(); });      // a tap on a row or on + leaves the keyboard as it is
 const logSheet = () => sheet(`<h3>Add</h3><div class="logs">
-  <div data-act="addtodo" role="button"><span>✓</span>To-do</div>${S.habits.length < 6 ? '<div data-act="addhabit" role="button"><span>＋</span>New habit</div>' : ''}
+  <div data-act="addtodo" role="button"><span>✓</span>To-do</div>${habitsFull() ? '<div class="mx"><span>＋</span>6 habits max</div>' : '<div data-act="addhabit" role="button"><span>＋</span>New habit</div>'}
 </div>
   <div class="lnk" data-act="close" role="button">Close</div>`);
 
@@ -1546,7 +1547,7 @@ function chatAct(a = {}, dayKey = todayKey(), A0) {
     case 'habit': {
       if (!text) return no('add that habit');
       if (h) return `Already a habit: ${h.name}`;
-      if (S.habits.length >= 6) return no('add it: 6 habits max');
+      if (habitsFull()) return no('add it: 6 habits max');
       const back = (S.gone || []).find(g => norm(g.name) === norm(text));          // bring back an old one with its history
       S.habits.push(back ? fixHabit({ ...back }) : newHabit(text));
       if (back) S.gone = S.gone.filter(g => g !== back);
@@ -1715,7 +1716,7 @@ function planAct(a, A) {
   let h = a.id ? S.habits.find(x => x.id === a.id) : S.habits.find(x => x.id === A.h[a.v]);
   if (!h) {
     if (a.id || a.v !== 'new' || !P.name) return 'Couldn’t find that habit';
-    if (S.habits.length >= 6) return 'Couldn’t add it: 6 habits max';
+    if (habitsFull()) return 'Couldn’t add it: 6 habits max';
     if (S.habits.some(x => norm(x.name) === norm(P.name))) return `Already a habit: ${P.name}`;
     h = newHabit(P.name); S.habits.push(h);
   }
@@ -1822,7 +1823,7 @@ function saveForm(f) {
   let x = S.habits.find(y => y.id === f.dataset.id), was = null;
   const w = f.querySelector('.whn'), cue = w?.dataset.cue || '', at = cue && w.dataset.at !== '' ? +w.dataset.at : null;
   if (!x) {
-    if (S.habits.length >= 6) return null;
+    if (habitsFull()) return null;
     const plan = cue ? { cue, at } : {};
     if (kindOf(v) === 'no' && MOMENT.some(([l]) => l === cue)) plan.tiny = cleanTill(cue);       // the bad-day version, for free
     x = newHabit(v, plan); S.habits.push(x);

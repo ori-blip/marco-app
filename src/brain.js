@@ -515,7 +515,7 @@ export function unlock(x) {
 // Repair saved data (old versions, a bad backup, a bad AI action): no NaN, no ghosts, nothing that can crash a screen.
 export function tidy(x) {
   const ok = (v, a, b) => Number.isInteger(+v) && +v >= a && +v <= b && v !== '' && v != null;
-  x.habits = (Array.isArray(x.habits) ? x.habits : []).filter(h => h && h.id != null && String(h.name ?? '').trim()).slice(0, 6);
+  x.habits = (Array.isArray(x.habits) ? x.habits : []).filter(h => h && h.id != null && String(h.name ?? '').trim()); { let n = 0; x.habits = x.habits.filter(h => h.check || ++n <= 6); }      // six of his own; the hidden check-in takes no place
   for (const h of x.habits) {                        // optional step-5 fields: resume day, pause day, the add minute
     for (const f of ['missFrom', 'pausedAt', 'restFrom']) if (h[f] != null && !/^\d{4}-\d\d-\d\d$/.test(h[f])) delete h[f];
     if (h.addM != null && !(Number.isFinite(h.addM) && h.addM >= 0 && h.addM < 1680)) delete h.addM;
