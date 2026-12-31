@@ -355,7 +355,8 @@ html{min-height:100%;background:linear-gradient(180deg,#120B11 0,rgba(18,11,17,0
 .gt select{appearance:none;background:rgba(255,255,255,.07);border:0;border-radius:10px;color:#C3B1FF;font:600 15px Inter,system-ui;padding:8px 10px;text-align:center}
 .set input[type=range]{width:52%;height:28px;accent-color:#C3B1FF;background:none}
 .set .sub.soft+*{flex:none}
-.klink{color:#C3B1FF;font-weight:600;text-decoration:none}
+.klink{color:#C3B1FF;font-weight:600;text-decoration:none;position:relative}.klink::after{content:'';position:absolute;inset:-12px -10px}
+.ks-n{text-align:left;padding:0 4px}.ks{list-style:none;counter-reset:ks;margin:0 0 18px;padding:0 4px;font-size:16px;color:rgba(246,238,243,.78)}.ks li{counter-increment:ks;display:flex;align-items:center;gap:12px;min-height:38px}.ks li::before{content:counter(ks);width:26px;height:26px;border-radius:50%;background:rgba(195,177,255,.18);color:#C3B1FF;display:grid;place-items:center;flex:none;font-size:15px}
 .btn2.no{opacity:1;color:rgba(246,238,243,.75);background:rgba(255,255,255,.05)}
 
 /* Marco's first pages (install.js, hello.js): the old Marco app's first-run look (.fr in base.css), sized to a browser's shorter screen */

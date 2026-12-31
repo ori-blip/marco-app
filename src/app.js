@@ -987,7 +987,8 @@ function settings() {
 }
 // ---------- his own Claude key (Settings > Chat; not where Ori's key pays) ----------
 const keyLine = () => (!KEYS.get() ? 'Needs a Claude key' : { nocredit: 'Key is out of credit', badkey: 'Key stopped working', scope: 'Key needs one workspace' }[S.chatErr?.e] ?? `Your key ends in ${KEYS.get().slice(-4)}`);
-const keySheet = (note = '') => sheet(`<h3>Chat key</h3><div class="soft bk-note">${note ? esc(note) : 'Get one at <a class="klink" href="https://platform.claude.com/keys/api-keys" target="_blank" rel="noopener">platform.claude.com</a><br>You pay Claude, about 1¢ a message.'}</div>
+const keySheet = (note = '') => sheet(`<h3>Chat with Marco</h3><div class="soft bk-note ks-n">${note ? esc(note) : 'You pay Claude, about 1¢ a message.'}</div>
+  ${KEYS.get() && !S.chatErr ? '' : '<ol class="ks"><li><span>Sign in at <a class="klink" href="https://platform.claude.com/keys/api-keys" target="_blank" rel="noopener">platform.claude.com</a></span></li><li>Add some credit</li><li>Create a key and paste it here</li></ol>'}
   <form data-form="ckey" class="bk-in"><input id="ck" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="sk-ant-…"><button class="lt" type="submit">Save</button></form>
   ${KEYS.get() ? '<div class="lnk" data-act="ckeyno" role="button">Remove key</div>' : ''}<div class="lnk" data-act="close" role="button">Close</div>`);
 async function newKey(v) {                                // one tiny message proves it before it's kept; a key with no credit is right, so it's kept too
