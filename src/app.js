@@ -3,7 +3,7 @@
 import { marco, ORB_DARK, ICONS, ICON_WORDS } from './face.js';
 import { line, say, kind, LOCK, REV, HEALTH, HELLO, shortName, startName, wholeName, tipName, clipName, named, swapLine, cueLine, generic } from './voice.js';
 import * as N from './nudge.js';
-import { openChat, redraw, KEYS } from './chat.js';
+import { openChat, redraw, KEYS, CAM } from './chat.js'; import { pick as pickPhoto } from './friends-photo.js';
 import { digest, seenDue, aliases, todayKey, dayNow, insights, tidy, unlock, monday, earlyFix, back as backReset, rungOf, movedOn, mondayOf, daysFrom, planFrom,
   health, snoozed, brainEmpty, counted, rate, setClock, marcoClock, wall, clock, calDay, ahead, byTime, whenTx, windowOf } from './brain.js';
 import { hoursText, hoursToday, needsSun, parseHours, placeFrom, stateOf, within } from './hours.js';
@@ -608,7 +608,7 @@ const chk = (s = 14, c = '#10251C') => `<svg width="${s}" height="${s}" viewBox=
 const GEAR = `<svg viewBox="0 0 24 24" fill="none" stroke="rgba(246,238,243,.55)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>`;
 const DUO = `<svg viewBox="0 0 24 24" fill="none" stroke="rgba(246,238,243,.55)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><circle cx="17" cy="9" r="2.8"/><path d="M17.5 14.2A5 5 0 0 1 21.5 19"/></svg>`;
 const SPARK = `<svg viewBox="0 0 24 24" fill="none" stroke="rgba(246,238,243,.55)" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"><path d="M12 3.5l1.9 5.6 5.6 1.9-5.6 1.9L12 18.5l-1.9-5.6L4.5 11l5.6-1.9z"/><path d="M19 17v4M17 19h4"/></svg>`;
-const ASKBAR = `<div class="askbar" data-act="chat" role="button">Ask Marco anything…<span><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#1A1420" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4z"/></svg></span></div>`;
+const ASKBAR = `<div class="askbar" data-act="chat" role="button"><i data-act="snap" role="button" aria-label="Photo for Marco">${CAM}</i>Ask Marco anything…<span><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#1A1420" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4z"/></svg></span></div>`;
 const PLUS = `<svg viewBox="0 0 24 24" fill="none" stroke="rgba(246,238,243,.85)" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>`;
 const ASK = {
   sleep: { t: 'How’d you sleep?', s: 'Morning check-in', o: [['😴', 'Rough'], ['😐', 'Okay'], ['😎', 'Great']] },
@@ -1981,6 +1981,7 @@ function act(a, el) {
     }
     case 'menu': settings(); return;
     case 'chat': if (Date.now() - barAt < 450) return; talk(); return;
+    case 'snap': if (Date.now() - barAt < 450) return; if (noKey()) talk(); else pickPhoto('cam', l => talk({ snap: l }), true); return;      // one tap to the camera, then his chat with the photo in the box: a meal (Ori, 2026-12-30)
     // Friends (friends.js), also where it isn't on yet: that page takes an invite.
     case 'friends': F.show(); return;
     case 'voice': S.spicy = el.dataset.v === '1'; save(); settings(); render(); return;

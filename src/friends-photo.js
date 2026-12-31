@@ -62,9 +62,10 @@ async function open(file) {
 
 // The phone's own camera, or its photos. The two fields stay in the page: a sheet may be drawn again while the camera is open. Only on a tap.
 const fields = {};
-export function pick(from, then) {
+// many: several at once from the photos (Marco's chat), then gets the list.
+export function pick(from, then, many = false) {
   let f = fields[from]; if (!f) { f = fields[from] = document.createElement('input'); f.type = 'file'; f.accept = 'image/*'; f.hidden = true; f.className = 'fr-' + from; f.tabIndex = -1; f.setAttribute('aria-hidden', 'true'); if (from === 'cam') f.setAttribute('capture', 'environment'); document.body.append(f); }
-  f.onchange = () => { const file = f.files?.[0]; f.value = ''; if (file) then(file); }; f.click();
+  f.multiple = many && from === 'lib'; f.onchange = () => { const l = [...f.files ?? []]; f.value = ''; if (l.length) then(many ? l : l[0]); }; f.click();
 }
 
 // The newest one comes along with the messages (friends-chat.js). wanted = may it, today?

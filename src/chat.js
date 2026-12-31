@@ -21,7 +21,7 @@ import { FN_CHAT } from './config.js'; import { cut } from './habit.js'; import 
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const BACK = `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="rgba(246,238,243,.8)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>`;
 const SEND = `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#1A1420" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>`;
-const CAM = `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#C3B1FF" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>`;
+export const CAM = `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#C3B1FF" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>`;
 // Chat failing (spec 5d rule 5, only inside chat): "Chat's resting. Taps still work." Off or talked out say so.
 const RESTING = 'Chat’s resting. Taps still work.';
 const FAIL = { nokey: 'My brain isn’t switched on yet. Soon!', limit: 'I’m talked out for today. Tomorrow?', down: RESTING, net: RESTING,
@@ -44,7 +44,8 @@ const first = a => ({ home: 4, place: 3, habit: 2, habit_hours: 1 })[a?.k] ?? 0;
 const SESSION = 3 * 3600e3;                                     // older messages stay on screen but aren't sent
 
 let C = null;                                                   // { S, face, apply, save, digest, refresh, el, shape, shapeId, ss, su }
-let busy = false, photo = null;                                 // photo = { data, thumb } waiting to be sent
+let busy = false, photo = [];                                   // photo = [{ data, thumb }] waiting to be sent, together in one message: a meal and its label (Ori, 2026-12-30)
+const MANY = 4;                                                 // each one costs a little: solo-chat takes no more either
 // busy lives here (not on C): leaving and reopening the chat can't double-send.
 
 export function openChat(ctx) {
@@ -59,7 +60,7 @@ export function openChat(ctx) {
   el.className = 'chat'; el.innerHTML = `
     <div class="ch-top"><a class="ch-bk" role="button" aria-label="Back">${BACK}</a><div class="ch-o"></div><div><b>Marco</b><span class="ch-st"></span></div></div>
     ${C.shape ? `<div class="ch-shp">Shaping: ${esc(C.shape.name)}</div>` : ''}<div class="ch-ms"></div>
-    <div class="ch-pv" hidden><img alt=""><a role="button" aria-label="Remove photo">✕</a></div>
+    <div class="ch-pv" hidden></div>
     <form class="ch-in"><a class="ch-cam" role="button" tabindex="0" aria-label="Send a photo">${CAM}</a><textarea class="ch-tx" rows="1" maxlength="3000" autocomplete="off" enterkeyhint="send" placeholder="Tell Marco anything…"></textarea><button type="submit" aria-label="Send">${SEND}</button></form>`;
   document.body.appendChild(el); C.el = el;
   requestAnimationFrame(() => el.classList.add('on'));
@@ -79,22 +80,24 @@ export function openChat(ctx) {
   };
   const input = el.querySelector('.ch-tx'), btn = el.querySelector('form button'), cam = el.querySelector('.ch-cam'), pv = el.querySelector('.ch-pv');
   const grow = () => { input.style.height = 'auto'; input.style.height = Math.min(120, input.scrollHeight) + 'px'; };      // up to five lines, then it scrolls
-  const setBtn = () => { btn.disabled = busy || !!C.noKey?.() || (!input.value.trim() && !photo); };
-  const showPhoto = () => { pv.hidden = !photo; if (photo) pv.querySelector('img').src = photo.thumb; input.placeholder = photo ? 'Add a note (optional)' : 'Tell Marco anything…'; setBtn(); scrollEnd(); };
+  const setBtn = () => { btn.disabled = busy || !!C.noKey?.() || (!input.value.trim() && !photo.length); };
+  const showPhoto = () => { pv.hidden = !photo.length; pv.innerHTML = photo.map((x, i) => `<div><img src="${x.thumb}" alt=""><a role="button" data-i="${i}" aria-label="Remove photo">✕</a></div>`).join(''); cam.classList.toggle('full', photo.length >= MANY); input.placeholder = photo.length ? 'Add a note (optional)' : 'Tell Marco anything…'; setBtn(); scrollEnd(); };
+  const add = async files => { for (const f of files.slice(0, MANY - photo.length)) { let it = null; try { it = await shrink(f); } catch {} if (!el.isConnected) return; if (it && photo.length < MANY) photo.push(it); } showPhoto(); };
   // The camera or my photos: the same sheet as in the chat with a friend (Ori, 2026-12-27). It stays until a photo is there; Back closes only the sheet.
   cam.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); cam.onclick(); } };
   cam.onclick = () => {
-    if (el.querySelector('.ch-snap')) return;
+    if (el.querySelector('.ch-snap') || photo.length >= MANY) return;
     input.blur(); const box = document.createElement('div'), up = performance.now(); box.className = 'pg shp in ch-snap'; box.innerHTML = ui.snap({}); el.append(box); history.pushState({ ...history.state, snap: 1 }, '');
     box.onclick = e => {
       e.stopPropagation(); const b = e.target.closest('[data-act]'); if (!b || !box.isConnected || (b.matches('.shb') && performance.now() - up < 350)) return;      // a second quick tap, while it still slides up
       if (b.dataset.act === 'frback') return void (history.state?.snap && history.back());
-      pick(b.dataset.v, async f => { let it = null; try { it = await shrink(f); } catch {} if (!el.isConnected) return; if (it) photo = it; showPhoto(); if (box.isConnected && history.state?.snap) history.back(); });
+      pick(b.dataset.v, async l => { await add(l); if (box.isConnected && history.state?.snap) history.back(); }, true);
     };
   };
-  pv.querySelector('a').onclick = () => { photo = null; showPhoto(); };
+  pv.onclick = e => { const a = e.target.closest('[data-i]'); if (a) { photo.splice(+a.dataset.i, 1); showPhoto(); } };
+  showPhoto(); if (ctx.snap) add(ctx.snap);                    // taken with home's camera; what waited here when he left still waits
   C.setBtn = setBtn;
-  C.back = (t, img) => { if (!el.isConnected || input.value.trim() || photo) return; input.value = t; photo = img; showPhoto(); grow(); };      // it didn't get through: what he wrote is in the box again, one tap sends it
+  C.back = (t, img) => { if (!el.isConnected || input.value.trim() || photo.length) return; input.value = t; photo = img; showPhoto(); grow(); };      // it didn't get through: what he wrote is in the box again, one tap sends it
   input.oninput = () => { grow(); setBtn(); }; setBtn();
   input.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); el.querySelector('form').requestSubmit(); } };
   // Shape it with Marco (Add page, a vague wish): the habit is already saved as is; this first message starts the shaping.
@@ -105,8 +108,8 @@ export function openChat(ctx) {
     if (busy) return;
     if (C.noKey?.()) { input.blur(); return scrollEnd(); }          // nothing is sent; what he typed stays
     const t = input.value.trim();
-    if (!t && !photo) return;
-    const img = photo; photo = null; input.value = ''; showPhoto(); grow(); send(t, img);
+    if (!t && !photo.length) return;
+    const img = photo; photo = []; input.value = ''; showPhoto(); grow(); send(t, img);
   };
   // Keep the input above the Android keyboard.
   const vv = window.visualViewport;
@@ -221,7 +224,7 @@ function draw() {
   const last = S.chat.at(-1), live = !busy && last?.r === 'm' && last.q?.length && !last.qUsed && Date.now() - (last.at ?? 0) < SESSION
     && !(!C.ss && last.qk === 'send' && last.qh);
   el.querySelector('.ch-ms').innerHTML = (C.shape ? '' : hello) + S.chat.map((m, i) => m.hid || (C.shape && (m.at ?? 0) < C.since) ? '' :
-    `<div class="ch-m ${m.r === 'u' ? 'ch-me' : 'ch-mc'}${m.err ? ' ch-err' : ''}">${m.photo ? `<img class="ch-ph" src="${m.photo}" alt="">` : ''}${m.t === '📷' ? '' : esc(m.t)}${(m.chips || []).map(c => `<span class="ch-tag${c.startsWith('Couldn’t') ? ' no' : ''}">${esc(c)}</span>`).join('')}${m.sug && !m.sugDone ? `<a class="ch-try" data-sug="${i}" role="button">＋ Try “${esc(m.sug)}”</a>` : ''}</div>`
+    `<div class="ch-m ${m.r === 'u' ? 'ch-me' : 'ch-mc'}${m.err ? ' ch-err' : ''}">${m.photos ? `<div class="ch-phs">${m.photos.map(x => `<img class="ch-ph" src="${x}" alt="">`).join('')}</div>` : m.photo ? `<img class="ch-ph" src="${m.photo}" alt="">` : ''}${m.t === '📷' ? '' : esc(m.t)}${(m.chips || []).map(c => `<span class="ch-tag${c.startsWith('Couldn’t') ? ' no' : ''}">${esc(c)}</span>`).join('')}${m.sug && !m.sugDone ? `<a class="ch-try" data-sug="${i}" role="button">＋ Try “${esc(m.sug)}”</a>` : ''}</div>`
     + (live && m === last ? `<div class="ch-qs">${m.q.map((c, j) => `<button type="button" class="ch-q" data-q="${i}" data-j="${j}">${esc(c)}</button>`).join('')}</div>` : '')).join('')
     + (busy ? '<div class="ch-m ch-mc ch-dots"><i></i><i></i><i></i></div>' : noKey ? `<div class="ch-m ch-mc">${FAIL.addkey}</div><div class="ch-qs"><button type="button" class="ch-q" data-key="1">Add my key</button></div>` : rest ? `<div class="ch-m ch-mc ch-rest">${RESTING}</div>` : '');
   C.setBtn?.(); scrollEnd();
@@ -230,8 +233,9 @@ function draw() {
 // The account was looked up while the chat stands open: may he chat now?
 export const redraw = () => { if (C?.el?.isConnected && !busy) draw(); };
 async function send(t, img, hid = false) {
+  const n = img?.length ?? 0;
   const { S } = C, at = Date.now(), dayKey = C.today();   // the day you meant, even if the reply lands after midnight
-  const mine = { r: 'u', t: t || (img ? '📷' : ''), at, ...(img ? { photo: img.thumb } : {}), ...(hid ? { hid: 1 } : {}) };
+  const mine = { r: 'u', t: t || (n ? '📷' : ''), at, ...(n ? { photo: img[0].thumb } : {}), ...(n > 1 ? { photos: img.map(x => x.thumb) } : {}), ...(hid ? { hid: 1 } : {}) };
   // The shaping session this turn belongs to, captured now: the reply may land after Back or in another chat.
   const ss = shaping() ? C.ss : null, sid = ss?.id, inShape = !!C.ss;
   const shape = ss ? { name: ss.name, ...(Number.isInteger(ss.at) ? { at: ss.at } : {}) } : null;
@@ -240,11 +244,11 @@ async function send(t, img, hid = false) {
   S.chat.push(mine);
   busy = true; draw();
   const A = C.aliases();                                      // the names Marco sees in this digest
-  const msgs = S.chat.filter(m => !m.err && (m.at ?? 0) > at - SESSION).slice(-8).map(m => ({ r: m.r, t: m.photo && m !== mine ? `[sent a photo] ${m.t === '📷' ? '' : m.t}`.trim() : m.t }));
+  const msgs = S.chat.filter(m => !m.err && (m.at ?? 0) > at - SESSION).slice(-8).map(m => ({ r: m.r, t: m.photo && m !== mine ? `[sent ${m.photos ? m.photos.length + ' photos' : 'a photo'}] ${m.t === '📷' ? '' : m.t}`.trim() : m.t }));
   let out;
   try {
     const pays = await C.own?.(), r = await fetch(FN_CHAT, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: C.key },
-      body: JSON.stringify({ v: 4, secret: S.secret, data: C.digest(), msgs, ...(img ? { img: img.data } : {}), ...(shape ? { shape } : {}), ...pays }) });
+      body: JSON.stringify({ v: 4, secret: S.secret, data: C.digest(), msgs, ...(n ? { img: img[0].data } : {}), ...(n > 1 ? { more: img.slice(1).map(x => x.data) } : {}), ...(shape ? { shape } : {}), ...pays }) });
     out = await r.json().catch(() => ({ error: 'down' }));
   } catch { out = { error: 'net' }; }
   if (out?.error || typeof out?.reply !== 'string') {
@@ -253,7 +257,7 @@ async function send(t, img, hid = false) {
     mine.err = 1;                                                // this message is not sent again
     S.chatErr = { at: Date.now(), e: String(out?.error || 'down') };   // the Add page hides "Shape it with Marco" for a while
     if (ss) C.su?.fail(sid);                                    // the wish is already saved: it gets its setup item (spec 5b)
-    S.chat.push({ r: 'm', t: shape ? 'Chat’s resting. Saved it as is.' : FAIL[out?.error] || FAIL.down, err: 1, at: Date.now() }); if (!ss && !hid) C.back?.(t, img ?? null);
+    S.chat.push({ r: 'm', t: shape ? 'Chat’s resting. Saved it as is.' : FAIL[out?.error] || FAIL.down, err: 1, at: Date.now() }); if (!ss && !hid) C.back?.(t, img ?? []);
     // The no-AI setup step (spec 5b): the habit's own setup templates + Skip, once per shaping chat.
     const o = ss && !ss.suAsked && C.su?.offer(sid);
     if (o) { ss.suAsked = true; S.chat.push(mc(o.q, [...o.s, 'Skip'], 'su', sid)); }
