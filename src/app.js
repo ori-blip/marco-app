@@ -810,7 +810,7 @@ function home() {
   // Up to 3 to-dos between the habits and the buttons (Ori, 2026-12-17). 1-2 sit centred in the free space,
   // 3 start just under the habits. If the phone is too short for all of them, fitTodos() hides the last ones into "N more".
   const open = todosNow(), shown = open.slice(0, 3);
-  const todo = shown.map((x, i) => `<div class="todo" data-act="todo" data-id="${x.id}" role="button"><div class="bx"></div><b>${esc(x.name)}</b>${ahead(x) ? `<span class="tm">${clock(x.at)}</span>` : ''}${i === shown.length - 1 && open.length > shown.length ? `<span class="more" data-act="all" role="button">${open.length - shown.length} more</span>` : ''}</div>`).join('');
+  const todo = shown.map((x, i) => `<div class="todo" data-act="all" data-id="${x.id}" role="button"><div class="bx" data-act="todo" data-id="${x.id}" role="checkbox" aria-checked="false" aria-label="${esc(x.name)}"></div><b>${esc(x.name)}</b>${ahead(x) ? `<span class="tm">${clock(x.at)}</span>` : ''}${i === shown.length - 1 && open.length > shown.length ? `<span class="more" data-act="all" role="button">${open.length - shown.length} more</span>` : ''}</div>`).join('');
   // Layout (Ori, 2026-12-17): Marco and his line on top, the habits right under them (room for 6),
   // then the next to-do (a small gap below the habits), free space, and the buttons for what Marco asks at the bottom.
   // "Add photo" stands in the place of the second line, which keeps its room. Something he asks waits behind his answer till then: without its second line it wouldn't be clear.
@@ -839,6 +839,7 @@ function sheet(html) {
 // Marco's reply ended while a sheet was up: home comes back whole as the sheet goes, never a tip's buttons under an old reply.
 const afterReply = () => { if (!said && app.querySelector('.V3 h2.said')) render(); };
 const closeSheet = () => {
+  editing?.();
   const o = document.getElementById('sheet'); if (o.hidden) return;
   o.hidden = true; const n = shBack.length + 1; shBack.length = 0;
   shSkip++; history.go(-n);   // take our steps back off (one popstate for the whole jump)
@@ -847,7 +848,7 @@ const closeSheet = () => {
 addEventListener('popstate', e => {
   if (shSkip) { shSkip--; return; }
   const o = document.getElementById('sheet'); if (o.hidden) return;
-  if (listUp()) half = document.getElementById('nm').value;
+  if (listUp()) { editing?.(); half = document.getElementById('nm').value; }
   if (shBack.length) o.querySelector('.sh').innerHTML = shBack.pop(); else { o.classList.toggle('cut', !!e.hasUAVisualTransition); o.hidden = true; afterReply(); }      // cut: an iPhone's own swipe slid it away already
 });
 const picks = k => ASK[k].o.map(([e, w], i) =>
@@ -1188,29 +1189,48 @@ function askRestore(cancel = 'backup') {
   sheet(`<h3>Replace this phone’s data?</h3><div class="soft bk-note">${n} day${n === 1 ? '' : 's'} of history, ${m} habit${m === 1 ? '' : 's'}. What’s on this phone now is replaced.${F.on() && S.fr?.key ? ' Your friends here go too.' : ''}</div>
     <div class="acts"><div class="pri" data-act="bkyes" role="button">Replace</div></div><div class="lnk" data-act="${cancel}" role="button">Cancel</div>`);
 }
+// Only the box ticks, here and on home: a tap beside it ticked one by accident (Ori, 2026-12-30). On home the rest of the row opens the list.
 // The to-do list: one sheet, he adds, ticks, moves and deletes without leaving it. Only the rows scroll; the head and the add line stay.
-// Today's come in his order, then the ones waiting for their day. What he ticks here stays, crossed out, until the list closes: a
-// second tap takes it back. New ones go to the end, as on paper. Hold = move (swipe left = delete); a screen reader and a keyboard
+// Today's come in his order, then the ones waiting for their day, then what he ticked today, crossed out, so one ticked by accident is still there
+// (Ori, 2026-12-30): a tap on its box brings it back, tomorrow they are gone. What he ticks here stays in its place until the list closes. A tap on
+// the words = edit them right there: every letter is kept as he types. New ones go to the end, as on paper. Hold = move (swipe left = delete); a screen reader and a keyboard
 // get the same from the hidden buttons, Alt + up / down and Delete.
+const tick = (t, yes = true) => { t.done = yes; if (yes) t.fin = todayKey(); else delete t.fin; };
 let ticked = new Set(), half = '';                         // half = typed, then Back: it stands there the next time
 const CLOSE = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>';
 const listUp = () => (document.getElementById('sheet').hidden ? null : document.querySelector('#sheet .tl'));
 function todoRows() {
-  todosNow(); const k = calDay(), show = S.todos.filter(x => !x.done || ticked.has(x.id)), now = show.filter(x => !(x.on > k)), wait = show.filter(x => x.on > k).sort(byTime);
-  if (!show.length) return '<p class="tl0">Nothing to do. Enjoy it.</p>';
+  todosNow(); const k = calDay(), show = S.todos.filter(x => !x.done || ticked.has(x.id)), now = show.filter(x => !(x.on > k)), wait = show.filter(x => x.on > k).sort(byTime), was = S.todos.filter(x => x.done && x.fin === todayKey() && !ticked.has(x.id));
   const hid = (a, x, w) => `<i class="vh" data-act="${a}" data-id="${x.id}" role="button" aria-label="${w} ${esc(x.name)}"></i>`;
-  return [...now, ...wait].map((x, i) => { const w = i >= now.length, tm = ahead(x) ? whenTx(x) : '';
-    return `<div class="todo${x.done ? ' ok' : ''}${w ? ' wait' : ''}" data-act="todo" data-id="${x.id}" role="listitem"><div class="bx" role="checkbox" tabindex="0" aria-checked="${!!x.done}" aria-label="${esc(x.name)}${tm && ', ' + tm}">${x.done ? chk() : ''}</div><b aria-hidden="true">${esc(x.name)}</b>${tm && `<span class="tm" aria-hidden="true">${tm}</span>`}${!w && i ? hid('tup', x, 'Move up') : ''}${!w && i < now.length - 1 ? hid('tdown', x, 'Move down') : ''}${hid('tdel', x, 'Delete')}</div>`; }).join('');
+  return (show.length ? '' : '<p class="tl0">Nothing to do. Enjoy it.</p>') + [...now, ...wait, ...was].map((x, i) => { const w = i >= now.length, tm = ahead(x) && !(x.done && w) ? whenTx(x) : '';
+    return `<div class="todo${x.done ? ' ok' : ''}${w ? ' wait' : ''}" data-id="${x.id}" role="listitem"><div class="bx" data-act="todo" data-id="${x.id}" role="checkbox" tabindex="0" aria-checked="${!!x.done}" aria-label="${esc(x.name)}${tm && ', ' + tm}">${x.done ? chk() : ''}</div><b${x.done ? '' : ' data-act="tedit"'} data-id="${x.id}" aria-hidden="true">${esc(x.name)}</b>${tm && `<span class="tm" aria-hidden="true">${tm}</span>`}${!w && i ? hid('tup', x, 'Move up') : ''}${!w && i < now.length - 1 ? hid('tdown', x, 'Move down') : ''}${x.done ? '' : hid('tedit', x, 'Edit')}${hid('tdel', x, 'Delete')}</div>`; }).join('');
 }
-function todoList(add) {                                  // add = he came to write one: the keyboard is up at once
+// The words become a field in the same place. Enter, a tap anywhere else, the X and Back all end it; emptied = the old words stay.
+let editing = null;
+function editTodo(id) {
+  const t = S.todos.find(x => x.id === id && !x.done), b = t && listUp()?.querySelector(`.todo[data-id="${CSS.escape(id)}"] b`); if (!b) return;
+  const f = document.createElement('textarea'), old = t.name, high = () => { f.style.height = 'auto'; f.style.height = f.scrollHeight + 'px'; };
+  Object.assign(f, { className: 'te', value: old, rows: 1, maxLength: Math.max(80, old.length), enterKeyHint: 'done', dir: 'auto' }); f.setAttribute('aria-label', 'Edit to-do'); f.setAttribute('autocomplete', 'off');
+  b.replaceWith(f); f.closest('.todo').classList.add('ed'); high(); f.focus({ preventScroll: true }); f.setSelectionRange(old.length, old.length); seeTodo(f.closest('.todo'));
+  const name = v => { const x = S.todos.find(y => y.id === id); if (x) x.name = v; };
+  const end = back => { if (editing !== end) return; editing = null; if (back === true) name(old); save(); if (document.getElementById('sheet').hidden) render(); else { f.blur(); render(); drawTodos(); } };
+  f.oninput = () => { name(f.value.replace(/\s+/g, ' ').trim() || old); save(); high(); };
+  f.onkeydown = e => { e.stopPropagation(); if (e.isComposing) return; if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); end(e.key === 'Escape'); } };
+  f.onblur = () => { if (document.hasFocus()) end(); };      // another app in front: he goes on typing when he is back
+  editing = end;
+}
+document.addEventListener('pointerdown', e => { if (editing && !e.target.closest('.te') && !e.target.closest('.tl')) editing(); }, true);
+document.addEventListener('click', e => { if (editing && !e.target.closest('.te,[data-act]')) editing(); });      // the empty part of the list
+function todoList(add) {
+  editing?.();                                  // add = he came to write one: the keyboard is up at once
   const v = listUp() ? document.getElementById('nm').value : half; if (!listUp()) ticked = new Set(); half = '';
-  sheet(`<h3>To-dos</h3><a class="shx" data-act="close" role="button" aria-label="Close">${CLOSE}</a><div class="tl" role="list">${todoRows()}</div><div class="hint soft">Hold to move · swipe left to delete</div><i class="vh" role="status"></i>
+  sheet(`<h3>To-dos</h3><a class="shx" data-act="close" role="button" aria-label="Close">${CLOSE}</a><div class="tl" role="list">${todoRows()}</div><div class="hint soft">Tap to edit · hold to move · swipe to delete</div><i class="vh" role="status"></i>
     <form class="tds" data-form="todo"><input id="nm" value="${esc(v)}" maxlength="80" autocomplete="off" enterkeyhint="go" placeholder="Add a to-do" aria-label="Add a to-do"><div class="tds-go" data-act="save" data-first="1" role="button" aria-label="Add">${PLUS}</div></form>`); edges();
   if (add) { document.getElementById('nm').focus({ preventScroll: true }); seeTodo(); }          // inside the tap itself: an iPhone only opens the keyboard then
 }
 // The rows again, in place: the field keeps its text and the keyboard, the list its scroll, a keyboard user his row.
 function drawTodos(say) {
-  const l = listUp(); if (!l) return; if (drag || swiping) { undrawn = true; return; } undrawn = false;
+  const l = listUp(); if (!l) return; if (drag || swiping || editing) { undrawn = true; return; } undrawn = false;
   const top = l.scrollTop, all = () => [...l.querySelectorAll('.todo')], a = l.contains(document.activeElement) && document.activeElement.closest('.todo'), i = all().indexOf(a);
   l.innerHTML = todoRows(); l.scrollTop = top; edges();
   if (a) { const r = all(), x = r.find(y => y.dataset.id === a.dataset.id) ?? r[Math.min(i, r.length - 1)]; (x?.querySelector('.bx') ?? document.getElementById('nm')).focus({ preventScroll: true }); seeTodo(x); }
@@ -1238,11 +1258,11 @@ function killTodo(id) { S.todos = S.todos.filter(x => x.id !== id); toast(spicy(
 // What acts as a button without being one (a friend's card, a badge): Enter and space, as on a real one.
 document.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && !e.defaultPrevented && e.target.matches?.('[role="button"][data-act]:not(button):not(.todo)')) { e.preventDefault(); if (!e.repeat) e.target.click(); } });
 document.addEventListener('keydown', e => {
-  const r = e.target.closest?.('.tl .todo'); if (!r) return; const id = r.dataset.id;
-  if (e.key === ' ' || e.key === 'Enter') { if (!e.repeat) act('todo', r); } else if (e.altKey && /^Arrow(Up|Down)$/.test(e.key)) moveTodo(id, e.key === 'ArrowUp' ? -1 : 1); else if (e.key === 'Delete') killTodo(id); else return;
+  const r = e.target.closest?.('.tl .todo'); if (!r || e.target.closest('.te')) return; const id = r.dataset.id;
+  if (e.key === ' ' || e.key === 'Enter') { if (!e.repeat) act('todo', r); } else if (e.altKey && /^Arrow(Up|Down)$/.test(e.key)) moveTodo(id, e.key === 'ArrowUp' ? -1 : 1); else if (e.key === 'Delete') killTodo(id); else if (e.key === 'F2') editTodo(id); else return;
   e.preventDefault();
 });
-document.addEventListener('mousedown', e => { if (e.target.closest('.tl,.tds-go')) e.preventDefault(); });      // a tap on a row or on + leaves the keyboard as it is
+document.addEventListener('mousedown', e => { if (e.target.closest('.tl,.tds-go') && !e.target.closest('.te')) e.preventDefault(); });      // a tap on a row or on + leaves the keyboard as it is
 const logSheet = () => sheet(`<h3>Add</h3><div class="logs">
   <div data-act="addtodo" role="button"><span>✓</span>To-do</div>${S.habits.length < 6 ? '<div data-act="addhabit" role="button"><span>＋</span>New habit</div>' : ''}
 </div>
@@ -1253,7 +1273,7 @@ let drag = null, held = 0, swiping = false, undrawn = false;      // undrawn = t
 // Swipe a to-do left (from the right) to delete it. Works on the home row and in the list.
 document.addEventListener('pointerdown', e => {
   const row = e.target.closest('.todo');
-  if (!row || drag || !e.isPrimary || e.target.closest('.more')) return;
+  if (!row || drag || editing || !e.isPrimary || e.target.closest('.more,.te')) return;
   const x0 = e.clientX, y0 = e.clientY, inList = !!row.closest('.tl, .tz') && !row.matches('.wait');      // one that waits for its day stands by its date
   let swipe = false, dx = 0;
   const timer = inList ? setTimeout(() => {
@@ -1519,7 +1539,7 @@ function chatAct(a = {}, dayKey = todayKey(), A0) {
       if (!String(to ?? '').trim()) { delete t.on; delete t.at; delete t.up; return `No ping: ${t.name}`; }
       const p = pingAt(to); return p.on ? setPing(t, p) : `Couldn’t ping: ${p.no}`;
     }
-    case 'todo_done': if (!t) return no('find that to-do'); t.done = true; return `✓ ${t.name}`;
+    case 'todo_done': if (!t) return no('find that to-do'); tick(t); return `✓ ${t.name}`;
     case 'todo_remove': if (!t) return no('find that to-do'); S.todos = S.todos.filter(x => x !== t); return `Removed to-do: ${t.name}`;
     case 'todo_rename': if (!t || !newName) return no('rename that to-do'); { const old = t.name; t.name = newName; return `Renamed: ${old} → ${newName}`; }
     case 'todo_first': if (!t) return no('find that to-do'); S.todos = [t, ...S.todos.filter(x => x !== t)]; return `First up: ${t.name}`;
@@ -1843,7 +1863,7 @@ function act(a, el) {
   switch (a) {
     case 'done': {
       const n = queue()[0]; if (!n) return;
-      if (n.type === 'habit') doneHabit(n.h); else { n.t.done = true; toast(line('todo', spicy())); }
+      if (n.type === 'habit') doneHabit(n.h); else { tick(n.t); toast(line('todo', spicy())); }
       break;
     }
     case 'later': {
@@ -1966,9 +1986,10 @@ function act(a, el) {
     }
     case 'todo':
       if (!t) return drawTodos();
-      if (el.closest('.tl')) { t.done = !t.done; if (t.done) { ticked.add(t.id); buzz(); toast(line('todo', spicy())); } else said = null; save(); render(); return drawTodos(); }      // taken back: so is the praise
-      t.done = true; toast(line('todo', spicy())); closeSheet(); break;
+      if (el.closest('.tl')) { editing?.(); tick(t, !t.done); if (t.done) { ticked.add(t.id); buzz(); toast(line('todo', spicy())); } else said = null; save(); render(); return drawTodos(); }      // taken back: so is the praise
+      tick(t); toast(line('todo', spicy())); closeSheet(); break;
     case 'all': todoList(); return;
+    case 'tedit': editing?.(); editTodo(id); return;
     case 'tup': moveTodo(id, -1); return;
     case 'tdown': moveTodo(id, 1); return;
     case 'tdel': killTodo(id); return;
@@ -1982,7 +2003,7 @@ function act(a, el) {
     }
     case 'menu': settings(); return;
     case 'chat': if (Date.now() - barAt < 450) return; talk(); return;
-    case 'snap': if (Date.now() - barAt < 450) return; if (noKey()) talk(); else pickPhoto('cam', l => talk({ snap: l }), true); return;      // one tap to the camera, then his chat with the photo in the box: a meal (Ori, 2026-12-30)
+    case 'snap': if (Date.now() - barAt < 450) return; if (noKey()) talk(); else pickPhoto('cam', l => talk({ snap: l }), true, true); return;      // one tap to the camera, then his chat with the photo in the box: a meal (Ori, 2026-12-30)
     // Friends (friends.js), also where it isn't on yet: that page takes an invite.
     case 'friends': F.show(); return;
     case 'voice': S.spicy = el.dataset.v === '1'; save(); settings(); render(); return;
@@ -2051,7 +2072,7 @@ async function inbox() {
       const m = await (await c.match(r)).json(); await c.delete(r);
       if (/^\d{4}-\d\d-\d\d$/.test(m.day) && m.day > inboxLast) inboxLast = m.day;      // a push answer: not a silent day
       if (m.k === 'on') continue;                         // On it (a cue push): seen only, it logs nothing (spec 2C)
-      if (m.k === 'todo') { const x = S.todos.find(y => y.id === String(m.v)); if (x) x.done = true; continue; }
+      if (m.k === 'todo') { const x = S.todos.find(y => y.id === String(m.v)); if (x) tick(x); continue; }
       const D = day(m.day);
       if (m.k === 'done') { const x = S.habits.find(y => y.id === m.v); if (x) { if (!D.done[x.id]) marked = x; markDone(m.day, x); const w = m.day === todayKey() && windowOf(S, x), at = w && Number.isFinite(m.at) ? wall(new Date(m.at)) : null; if (at && w.to != null && (at.getHours() < 4 && !marcoClock() ? 1440 : 0) + at.getHours() * 60 + at.getMinutes() >= w.to) asked = [...asked.filter(i => i !== x.id), x.id]; if (linked()) L.tapped(S, x, m.day, m.at, tnum()); } else D.done[m.v] = 1; }
       else if (m.k === 'later') D.skip = [...D.skip.filter(i => i !== m.v), m.v];
@@ -2225,7 +2246,7 @@ function scaleApp() { if (listUp() && innerWidth === wideAt) return; wideAt = in
 scaleApp();
 addEventListener('resize', () => { scaleApp(); render(); layers.forEach(fitPage); typingTodo(); });
 // The keyboard lies over the page on most phones: --kb = how much of it, for the sheets that stand on it (friends.js does the same once Friends is on).
-const typingTodo = () => { if (listUp() && document.activeElement?.id === 'nm') seeTodo(); };
+const typingTodo = () => { const f = document.activeElement; if (listUp() && f?.matches('.te')) seeTodo(f.closest('.todo')); else if (listUp() && document.activeElement?.id === 'nm') seeTodo(); };
 { const vv = window.visualViewport, lift = () => { document.documentElement.style.setProperty('--kb', Math.max(0, Math.round(innerHeight - vv.height - vv.offsetTop)) + 'px'); document.getElementById('sheet').classList.toggle('kb', tall - vv.height > 120); typingTodo(); edges(); }; if (vv) for (const it of ['resize', 'scroll']) vv.addEventListener(it, lift); }
 const refit = () => { fit(); fitRun(); fitVis(); fitTiles(); fitPage(); };
 document.fonts?.ready.then(refit); document.fonts?.addEventListener?.('loadingdone', refit);   // names measured again once the real font is in, so none is cut
@@ -2297,4 +2318,4 @@ const PAIR = () => LINK && /pair=(\d{6})/.exec(location.hash + location.search)?
   askLate(); F.pull();
   accStart(true);
 })();
-document.addEventListener('contextmenu', e => { if (e.target.closest('.todo')) e.preventDefault(); });
+document.addEventListener('contextmenu', e => { if (e.target.closest('.todo') && !e.target.closest('.te')) e.preventDefault(); });

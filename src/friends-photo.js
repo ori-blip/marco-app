@@ -1,6 +1,7 @@
 // Friends: the pictures in the messages. From the camera or my photos, made small on this phone, and those of a friend while they are looked at.
 // Those that were here once are kept on this phone too, the newest 60 and never longer than the server's 7 days, so opening the app again fetches none twice (the store,
 // below). One of mine that isn't sent yet lives in memory only. What is kept about them (who, when, for which habit) is a message, friends-chat.js.
+import { camera, inside } from './camera.js';
 const SIDE = 1280, MOST = 280_000, ROOM = 24, SEC = 1000;     // the server takes 1600 and 300,000. ROOM = how many of the friends' stay in memory
 let H = null; export const init = hands => { H = hands; };
 const pics = new Map(), gone = new Set(), failed = {}, queue = [], under = new Set(); let busy = 0, enough = '';      // pics = by the photo's id, a photo of mine that isn't sent yet by its message's: { src, w, h, img (mine till it is sent) }. queue = to fetch, under = on its way, enough = the day the server said so
@@ -60,10 +61,14 @@ async function open(file) {
   const src = URL.createObjectURL(file), i = new Image(); try { i.src = src; await i.decode(); return { pic: i, width: i.naturalWidth, height: i.naturalHeight }; } finally { setTimeout(() => URL.revokeObjectURL(src), 10 * SEC); }
 }
 
-// The phone's own camera, or its photos. The two fields stay in the page: a sheet may be drawn again while the camera is open. Only on a tap.
+// The camera (camera.js; the phone's own where that one can't be), or my photos. The two fields stay in the page: a sheet may be drawn again while the camera is open. Only on a tap.
 const fields = {};
-// many: several at once from the photos (Marco's chat), then gets the list.
-export function pick(from, then, many = false) {
+// many: several at once from the photos (Marco's chat), then gets the list. both: my photos are a button in the camera too (home).
+export function pick(from, then, many = false, both = false) {
+  if (from === 'cam' && inside()) return camera({ then: f => then(many ? [f] : f), own: () => field('cam', then, many), photos: both ? () => field('lib', then, many) : null });
+  field(from, then, many);
+}
+function field(from, then, many) {
   let f = fields[from]; if (!f) { f = fields[from] = document.createElement('input'); f.type = 'file'; f.accept = 'image/*'; f.hidden = true; f.className = 'fr-' + from; f.tabIndex = -1; f.setAttribute('aria-hidden', 'true'); if (from === 'cam') f.setAttribute('capture', 'environment'); document.body.append(f); }
   f.multiple = many && from === 'lib'; f.onchange = () => { const l = [...f.files ?? []]; f.value = ''; if (l.length) then(many ? l : l[0]); }; f.click();
 }
