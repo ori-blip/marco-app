@@ -1,10 +1,10 @@
 // sw.js - Solo Marco installs, opens instantly offline, and takes nudge answers right on the lock screen.
 // The app's files are kept as one whole version per publish (never single newer files in an older version), under a name
 // with this address in it: the icon at /marco-app/ and the page at /marco-solo/ share one storage and must not clear each other.
-const HERE = '@' + new URL('./', self.location.href).pathname, CACHE = 'solo-20261231113905' + HERE;
-const SHELL = ['./', 'index.html', 'base.css', 'solo.css', 'manifest.webmanifest', 'src/app.js', 'src/face.js', 'src/alive.js', 'src/runs.js', 'src/ranks.js', 'src/rank-art.js', 'src/rank-ui.js', 'src/voice.js', 'src/chat.js', 'src/brain.js', 'src/backup.js', 'src/account.js', 'src/works.js', 'src/habit.js', 'src/hours.js',
+const HERE = '@' + new URL('./', self.location.href).pathname, CACHE = 'solo-20270101010013' + HERE;
+const SHELL = ['./', 'index.html', 'base.css', 'solo.css', 'manifest.webmanifest', 'src/app.js', 'src/face.js', 'src/alive.js', 'src/runs.js', 'src/ranks.js', 'src/rank-art.js', 'src/rank-ui.js', 'src/voice.js', 'src/chat.js', 'src/board.js', 'src/brain.js', 'src/backup.js', 'src/account.js', 'src/works.js', 'src/habit.js', 'src/hours.js',
   'src/nudge.js', 'src/config.js', 'src/link.js', 'src/marco.js', 'src/tz.js', 'src/supabase.js', 'src/install.js', 'src/hello.js',
-  'src/friends.js', 'src/friends-ui.js', 'src/friends-chat.js', 'src/friends-photo.js', 'src/camera.js', 'src/friends-live.js', 'src/friends-face.js', 'src/friends-group.js', 'src/friends-share.js', 'src/looks.js', 'src/friends-words.js', 'src/friends-rules.js', 'src/qrcode.js', 'privacy.html', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/badge-96.png'];
+  'src/friends.js', 'src/friends-ui.js', 'src/friends-chat.js', 'src/friends-photo.js', 'src/friends-order.js', 'src/camera.js', 'src/screen.js', 'src/friends-live.js', 'src/friends-face.js', 'src/friends-group.js', 'src/friends-share.js', 'src/looks.js', 'src/friends-words.js', 'src/friends-rules.js', 'src/qrcode.js', 'privacy.html', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/badge-96.png'];
 
 const fill = c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' })));
 self.addEventListener('install', e => {

@@ -3,12 +3,13 @@
 import { marco, ORB_DARK, ICONS, ICON_WORDS } from './face.js';
 import { line, say, kind, LOCK, REV, HEALTH, HELLO, shortName, startName, wholeName, tipName, clipName, named, swapLine, cueLine, generic } from './voice.js';
 import * as N from './nudge.js';
-import { openChat, redraw, KEYS, CAM } from './chat.js'; import { pick as pickPhoto } from './friends-photo.js';
+import { openChat, redraw, KEYS, CAM } from './chat.js'; import { pick as pickPhoto } from './friends-photo.js'; import { keys } from './screen.js';
 import { digest, seenDue, aliases, todayKey, dayNow, insights, tidy, unlock, monday, earlyFix, back as backReset, rungOf, movedOn, mondayOf, daysFrom, planFrom,
   health, snoozed, brainEmpty, counted, rate, setClock, marcoClock, wall, clock, calDay, ahead, byTime, whenTx, windowOf } from './brain.js';
 import { hoursText, hoursToday, needsSun, parseHours, placeFrom, stateOf, within } from './hours.js';
 import * as L from './link.js';
 import { openWorks } from './works.js';
+import { parts, lines, KEYS5 } from './board.js';
 import { cut, cardHtml, formHtml, formIcon, iconKey, iconOfKey, iconSheet, flexLine, onDay, every, scheduleText, iconPath, kindOf, hkind, KINDS, atOf, atText, atShort, deadline,
   unsure, nameTime, vague, whenRow, cleanTill, autoTiny, badDay, setupFor, suggest, cueWord, MOMENT, WHEN, shapeReady, setVague, retime } from './habit.js';
 import { ACCOUNTS, CLOUD, FN_ACCOUNT, FN_CHAT, LINK, VERSION } from './config.js';
@@ -1641,11 +1642,24 @@ function chatAct(a = {}, dayKey = todayKey(), A0) {
       if (m && bed < 1440 && wake < 1440 && bed !== wake) return set({ ...scr, bed, wake }, `Marco sleeps ${clock(bed)} to ${clock(wake)}`);
       return no('change that on Marco');
     }
-    case 'food': {                                               // v = what it was, to = "kcal|protein grams"
-      const m = /^(\d{1,4})\|(\d{1,3})$/.exec(newName.replace(/\s/g, ''));
-      if (!text || !m || +m[1] > 5000) return no('log that food');
-      const F = keep(); F.food = [...(F.food || []), { n: text, kcal: +m[1], p: +m[2] }].slice(-20);
-      return `🍽 ${text}: ${m[1]} kcal, ${m[2]}g protein${when}`;
+    case 'food': {                                               // v = what it was, to = "kcal|protein|fats|carbs|fiber", grams. Its card is drawn by the chat (board.js)
+      const m = parts(to);
+      if (!text || m?.kcal == null || m.p == null || m.kcal > 5000 || KEYS5.some(x => x !== 'kcal' && m[x] > 999)) return no('log that food');
+      const F = keep(), it = { i: Date.now().toString(36) + (F.food?.length ?? 0) + Math.random().toString(36).slice(2, 5), n: text, ...m }; F.food = [...(F.food || []), it].slice(-40);
+      return { food: it, d: key };
+    }
+    case 'goals': {                                              // a day's food, same order; an empty part stays as it is, "off" clears them all
+      if (/^off$/i.test(newName)) { delete S.goals; return 'Food goals: off'; }
+      const m = parts(to); if (!m || !Object.keys(m).length || (m.kcal != null && (m.kcal < 800 || m.kcal > 9999)) || KEYS5.some(x => x !== 'kcal' && m[x] > 1500)) return no('set those goals');
+      S.goals = { ...S.goals, ...m }; const N = { kcal: 'cal', p: 'g protein', f: 'g fats', c: 'g carbs', fi: 'g fiber' }; return `Goals: ${KEYS5.filter(x => m[x] != null).map(x => `${m[x].toLocaleString('en-US')}${x === 'kcal' ? ' ' : ''}${N[x]}`).join(', ')}`;
+    }
+    case 'board': {                                              // v = "food" (d = which day), "week", or the name of something they count: to = "Water|5|8|glasses;..."
+      if (norm(v) === 'food') return { board: 'food', d: key };
+      if (norm(v) === 'week') return { board: 'week' };
+      const n = oneRow(v, 24); if (!n) return no('show that');
+      if (/^off$/i.test(newName)) { const was = S.boards?.length ?? 0; S.boards = (S.boards || []).filter(b => norm(b.n) !== norm(n)); return S.boards.length < was ? `Removed: ${n}` : no('find that board'); }
+      const r = lines(to); if (!r) return no('show that');
+      S.boards = [...(S.boards || []).filter(b => norm(b.n) !== norm(n)), { n, d: todayKey(), r }].slice(-6); return { board: 'own', n, r };
     }
     case 'food_remove': {
       const i = (D.food || []).findLastIndex(f => norm(f.n) === norm(v));
@@ -2004,7 +2018,7 @@ function act(a, el) {
     }
     case 'menu': settings(); return;
     case 'chat': if (Date.now() - barAt < 450) return; talk(); return;
-    case 'snap': if (Date.now() - barAt < 450) return; if (noKey()) talk(); else pickPhoto('cam', l => talk({ snap: l }), true, true); return;      // one tap to the camera, then his chat with the photo in the box: a meal (Ori, 2026-12-30)
+    case 'snap': if (Date.now() - barAt < 450) return; if (noKey()) talk(); else pickPhoto('cam', l => talk({ snap: l }), true); return;      // one tap to the camera, then his chat with the photo in the box: a meal (Ori, 2026-12-30)
     // Friends (friends.js), also where it isn't on yet: that page takes an invite.
     case 'friends': F.show(); return;
     case 'voice': S.spicy = el.dataset.v === '1'; save(); settings(); render(); return;
@@ -2045,6 +2059,7 @@ const who = async () => (linked() && M ? { token: await M.token(), dev: S.link.d
 let taps = 0, turn = Promise.resolve();
 function nudge(on, how = '', anew = false) {
   const auto = how === 'auto'; if (!auto) taps++; const mine = taps; if (!on && !auto) { S.nudge.on = false; if (S.hello) S.bugged ??= 'no'; persist(); }
+  if (!how) document.querySelectorAll('#sheet [data-act="nudge"]').forEach(x => x.classList.toggle('on', (x.dataset.v === '1') === !!on));      // the switch moves with the tap; what came of it is drawn after
   return turn = turn.then(() => (auto && (mine !== taps || (!on && S.nudge.on)) ? false : setNudge(on, how, anew, () => mine === taps)));
 }
 async function setNudge(on, how, anew, last) {
@@ -2056,7 +2071,7 @@ async function setNudge(on, how, anew, last) {
   } catch (e) {
     ok = false; if (!how) note = String(e.message) === 'blocked' ? 'Blocked in your phone settings' : 'Couldn’t reach the cloud. Try again.';
   }
-  save(); if (!how) settings(); return ok;
+  save(); if (!how && last() && document.querySelector('#sheet:not([hidden]) [data-act="nudge"]')) settings(); return ok;      // closed meanwhile: it stays closed
 }
 
 // "Done" on the lock screen after its hours were over: the tick stays, and the app asks once whether it was in time (the card's By · Late).
@@ -2187,7 +2202,7 @@ function fitDu(p, max = 3) {
     p.querySelectorAll('.du p,.du .o-b .st b,.du .o-b .msg').forEach(b => { b.classList.remove('wr'); shrink(b, b.matches('.msg') ? 15 : 13, -.5); if (over(b, -.5)) { b.style.fontSize = ''; b.classList.add('wr'); } }); }; names();      // the longest name with the longest stake: two rows, never tiny
   const css = getComputedStyle(m), have = m.clientHeight - parseFloat(css.paddingTop) - parseFloat(css.paddingBottom), t = document.createElement('i'); let z = 1;
   t.style.cssText = 'position:absolute;height:100px;zoom:.5'; m.append(t); const own = t.getBoundingClientRect().height > 60; t.remove();      // Apple's engine tells the size of a shrunk box as if it weren't
-  for (let i = 0; i < 6; i++) { const all = [...m.children].filter(e => e.getClientRects().length), need = (all.at(-1).getBoundingClientRect().bottom - all[0].getBoundingClientRect().top) * (own ? z : 1); if (need <= have + .5) break; if (max > 2 && p.querySelector('.ch.two')) return fitDu(p, 2); if (have / need < .93 && z === 1 && m.closest('.wb') && all.some(e => e.matches('.twin'))) { m.classList.add(m.classList.contains('sm') ? 'nof' : 'sm'); names(); continue; } z = Math.max(.6, z * have / need - .004); if (z < (m.closest('.frs') ? .93 : .8) && m.closest('.fls')) { z = 1; m.classList.add('roll'); } m.style.setProperty('--dz', z.toFixed(3)); names(); if (m.matches('.roll')) break; }
+  for (let i = 0; i < 6; i++) { const all = [...m.children].filter(e => e.getClientRects().length), need = (all.at(-1).getBoundingClientRect().bottom - all[0].getBoundingClientRect().top) * (own ? z : 1); if (need <= have + .5) break; if (max > 2 && p.querySelector('.ch.two')) return fitDu(p, 2); if (z === 1 && have / need < .985 && m.closest('.duel.gb') && !m.classList.contains('sm')) { m.classList.add('sm'); names(); continue; } if (have / need < .93 && z === 1 && m.closest('.wb') && all.some(e => e.matches('.twin'))) { m.classList.add(m.classList.contains('sm') ? 'nof' : 'sm'); names(); continue; } z = Math.max(.6, z * have / need - .004); if (z < (m.closest('.frs') ? .93 : .8) && m.closest('.fls')) { z = 1; m.classList.add('roll'); } m.style.setProperty('--dz', z.toFixed(3)); names(); if (m.matches('.roll')) break; }
 }
 // A photo is seen whole, its time too (it stands in the lower corner): its box takes its shape, narrower where the window is low.
 const fitShot = e => { e.style.width = ''; const r = +e.style.getPropertyValue('--r'), w = e.offsetHeight * r; if (w > 0 && w < e.offsetWidth - 1) e.style.width = `${w}px`; const q = e.offsetWidth / (e.offsetHeight || 1); e.classList.toggle('all', Math.min(r, q) / Math.max(r, q) < .985); };
@@ -2248,7 +2263,7 @@ scaleApp();
 addEventListener('resize', () => { scaleApp(); render(); layers.forEach(fitPage); typingTodo(); });
 // The keyboard lies over the page on most phones: --kb = how much of it, for the sheets that stand on it (friends.js does the same once Friends is on).
 const typingTodo = () => { const f = document.activeElement; if (listUp() && f?.matches('.te')) seeTodo(f.closest('.todo')); else if (listUp() && document.activeElement?.id === 'nm') seeTodo(); };
-{ const vv = window.visualViewport, lift = () => { document.documentElement.style.setProperty('--kb', Math.max(0, Math.round(innerHeight - vv.height - vv.offsetTop)) + 'px'); document.getElementById('sheet').classList.toggle('kb', tall - vv.height > 120); typingTodo(); edges(); }; if (vv) for (const it of ['resize', 'scroll']) vv.addEventListener(it, lift); }
+{ const vv = window.visualViewport, lift = () => { document.documentElement.style.setProperty('--kb', keys(vv) + 'px'); document.getElementById('sheet').classList.toggle('kb', tall - vv.height > 120); typingTodo(); edges(); }; if (vv) for (const it of ['resize', 'scroll']) vv.addEventListener(it, lift); }
 const refit = () => { fit(); fitRun(); fitVis(); fitTiles(); fitPage(); };
 document.fonts?.ready.then(refit); document.fonts?.addEventListener?.('loadingdone', refit);   // names measured again once the real font is in, so none is cut
 // Updates (Ori, 2026-12-21): Android resumes the app without reloading it, so a new version never showed. On each return

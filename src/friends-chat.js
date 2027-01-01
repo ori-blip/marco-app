@@ -241,7 +241,7 @@ export function paint(c, v) {
   if (c.low !== false) down(c); else { if (held?.isConnected && held.offsetTop !== was0) list.scrollTop = at0 + held.offsetTop - was0; if (grew) q('.tk-p').hidden = false; }
   nearby(list); read(c); listen();
 }
-const show = f => { const c = H.cur(); if ((c?.f ?? c?.group) !== f) return; if (c.name === 'talk') H.draw(c); else if (c.name === 'group') H.came(); };
+const show = f => { const c = H.cur(); if ((c?.f ?? c?.group ?? H.pal(c)) !== f) return; if (c.name === 'talk') H.draw(c); else if (['group', 'pair'].includes(c.name)) H.came(); };
 // The scoreboard: no word is ever broken, no name cut, and it is one or two rows high. First everything gets a little smaller, then a long word takes room from
 // the short ones, then from the faces. The friend's name: the same, or it is left out, it stands in the title.
 function board(el) {

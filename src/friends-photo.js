@@ -25,12 +25,11 @@ export async function stored(id) {
 export function lose(ids) { if (ids.length) inStore(async c => { for (const id of ids) await c.delete(key(id)); }); }
 export function clear() { for (const id of [...pics.keys()]) forget(id); return inStore(() => caches.delete(STORE)); }
 
-// When it was taken, written into the picture itself (Ori, 2026-12-28): a photo is a proof, so it says its own time wherever it is shown. Out of the camera just now = the
-// time of the phone. Any other says that it is from the photos, with its own date if the file has one: yesterday's gym is never today's.
+// When it was taken, written into the picture itself (Ori, 2026-12-28): a photo is a proof, so it says its own time wherever it is shown. Only one out of the camera just now
+// has a time, the phone's. Any other says that it is from the photos and nothing more (Ori, 2026-12-31): so a time always means "taken in Marco".
 const LATE = 600 * SEC, day = t => new Date(t).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }), clock = t => new Date(t).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }).replace(/\s/g, ' ');
 export function stampOf(from, { taken, saved }, now = Date.now()) {
-  const t = taken ?? null, fresh = from === 'cam' && Math.abs(now - (t ?? (saved || now))) <= LATE; if (fresh) return `${day(now)} · ${clock(now)}`;
-  return t ? `From photos · ${day(t)}${new Date(t).getFullYear() === new Date(now).getFullYear() ? '' : `, ${new Date(t).getFullYear()}`} · ${clock(t)}` : 'From photos · no date';
+  return from === 'cam' && Math.abs(now - (taken ?? (saved || now))) <= LATE ? `${day(now)} · ${clock(now)}` : 'From photos';
 }
 // The camera's own note in a JPEG (Exif, DateTimeOriginal), in the time of the place it was taken. null = there is none, or nobody can read it.
 export async function takenAt(file) {
@@ -63,14 +62,16 @@ async function open(file) {
 
 // The camera (camera.js; the phone's own where that one can't be), or my photos. The two fields stay in the page: a sheet may be drawn again while the camera is open. Only on a tap.
 const fields = {};
-// many: several at once from the photos (Marco's chat), then gets the list. both: my photos are a button in the camera too (home).
-export function pick(from, then, many = false, both = false) {
-  if (from === 'cam' && inside()) return camera({ then: f => then(many ? [f] : f), own: () => field('cam', then, many), photos: both ? () => field('lib', then, many) : null });
+// many: several at once from the photos (Marco's chat), then gets the list. then(what, 'cam' or 'lib'): where it really came from, for the time on it. In his own camera my
+// photos are a button, everywhere (Ori, 2026-12-31): so there no sheet asks first. direct = that is how it goes on this phone; an iPhone's camera has no such button, there the sheet stays.
+export const direct = inside;
+export function pick(from, then, many = false) {
+  if (from === 'cam' && inside()) return camera({ then: f => then(many ? [f] : f, 'cam'), own: () => field('cam', then, many), photos: () => field('lib', then, many) });
   field(from, then, many);
 }
 function field(from, then, many) {
   let f = fields[from]; if (!f) { f = fields[from] = document.createElement('input'); f.type = 'file'; f.accept = 'image/*'; f.hidden = true; f.className = 'fr-' + from; f.tabIndex = -1; f.setAttribute('aria-hidden', 'true'); if (from === 'cam') f.setAttribute('capture', 'environment'); document.body.append(f); }
-  f.multiple = many && from === 'lib'; f.onchange = () => { const l = [...f.files ?? []]; f.value = ''; if (l.length) then(many ? l : l[0]); }; f.click();
+  f.multiple = many && from === 'lib'; f.onchange = () => { const l = [...f.files ?? []]; f.value = ''; if (l.length) then(many ? l : l[0], from); }; f.click();
 }
 
 // The newest one comes along with the messages (friends-chat.js). wanted = may it, today?

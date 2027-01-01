@@ -16,7 +16,7 @@
 // ago are ignored (a double tap never hits the next row).
 // Everybody brings a Claude key of their own, except the accounts Ori chose (2026-12-28; solo-chat). A phone linked to a real Marco did so before (Ori, 2026-12-23): Ori's credit is never used for it, so without a
 // key the chat is off and says where to add one. The key lives only in KEYS below: not in the app's data, never in a backup.
-import { FN_CHAT } from './config.js'; import { cut } from './habit.js'; import { ui } from './friends-ui.js'; import { pick } from './friends-photo.js';
+import { FN_CHAT } from './config.js'; import { cut } from './habit.js'; import { ui } from './friends-ui.js'; import { pick, direct } from './friends-photo.js'; import { keys, ios } from './screen.js'; import { cardHtml, logCard, foodCard, weekCard } from './board.js';
 
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const BACK = `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="rgba(246,238,243,.8)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>`;
@@ -83,11 +83,11 @@ export function openChat(ctx) {
   const setBtn = () => { btn.disabled = busy || !!C.noKey?.() || (!input.value.trim() && !photo.length); };
   const showPhoto = () => { pv.hidden = !photo.length; pv.innerHTML = photo.map((x, i) => `<div><img src="${x.thumb}" alt=""><a role="button" data-i="${i}" aria-label="Remove photo">✕</a></div>`).join(''); cam.classList.toggle('full', photo.length >= MANY); input.placeholder = photo.length ? 'Add a note (optional)' : 'Tell Marco anything…'; setBtn(); scrollEnd(); };
   const add = async files => { for (const f of files.slice(0, MANY - photo.length)) { let it = null; try { it = await shrink(f); } catch {} if (!el.isConnected) return; if (it && photo.length < MANY) photo.push(it); } showPhoto(); };
-  // The camera or my photos: the same sheet as in the chat with a friend (Ori, 2026-12-27). It stays until a photo is there; Back closes only the sheet.
+  // His camera at once, with my photos as a button in it (Ori, 2026-12-31). On an iPhone the camera or my photos: the same sheet as in the chat with a friend (Ori, 2026-12-27). It stays until a photo is there; Back closes only the sheet.
   cam.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); cam.onclick(); } };
   cam.onclick = () => {
     if (el.querySelector('.ch-snap') || photo.length >= MANY) return;
-    input.blur(); const box = document.createElement('div'), up = performance.now(); box.className = 'pg shp in ch-snap'; box.innerHTML = ui.snap({}); el.append(box); history.pushState({ ...history.state, snap: 1 }, '');
+    input.blur(); if (direct()) return pick('cam', add, true); const box = document.createElement('div'), up = performance.now(); box.className = 'pg shp in ch-snap'; box.innerHTML = ui.snap({}); el.append(box); history.pushState({ ...history.state, snap: 1 }, '');
     box.onclick = e => {
       e.stopPropagation(); const b = e.target.closest('[data-act]'); if (!b || !box.isConnected || (b.matches('.shb') && performance.now() - up < 350)) return;      // a second quick tap, while it still slides up
       if (b.dataset.act === 'frback') return void (history.state?.snap && history.back());
@@ -113,7 +113,7 @@ export function openChat(ctx) {
   };
   // Keep the input above the Android keyboard.
   const vv = window.visualViewport;
-  if (vv) { const fit = () => { if (!el.isConnected) return vv.removeEventListener('resize', fit); el.style.height = vv.height + 'px'; scrollEnd(); }; vv.addEventListener('resize', fit); fit(); }
+  if (vv) { const fit = () => { if (!el.isConnected) return vv.removeEventListener('resize', fit); el.style.height = keys(vv) || !ios() ? vv.height + 'px' : ''; scrollEnd(); }; vv.addEventListener('resize', fit); fit(); }
   draw();
 }
 
@@ -207,6 +207,12 @@ async function shrink(f) {
   return { data: draw(1092, 0.82).split(',')[1], thumb: draw(240, 0.6) };
 }
 
+// The cards under Marco's message: what was just logged (one a day of food), then the boards he shows. A meal just logged says what is left, so no food board on top of it.
+function cardsOf(S, eaten, boards, today) {
+  const l = Object.entries(eaten).map(([d, it]) => logCard(S, d, today, it.filter(x => S.days[d]?.food?.some(y => y.i === x.i)))).filter(c => c.it.length), seen = new Set();
+  for (const b of boards) { const id = b.board + (b.d ?? b.n ?? ''); if (seen.has(id) || (b.board === 'food' && eaten[b.d])) continue; seen.add(id); l.push(b.board === 'food' ? foodCard(S, b.d, today) : b.board === 'week' ? weekCard(S, today) : { k: 'own', n: b.n, r: b.r }); }
+  return l.slice(0, 4);
+}
 const same = (a, b) => String(a).toLowerCase().replace(/[^a-z0-9]+/g, '') === String(b).toLowerCase().replace(/[^a-z0-9]+/g, '');
 const recent = (S, n) => (S.offered || []).some(o => same(o.n, n) && Date.now() - o.at < 7 * 864e5);   // offered this week already
 const scrollEnd = () => { const ms = C?.el?.querySelector('.ch-ms'); if (ms) ms.scrollTop = ms.scrollHeight; };
@@ -224,7 +230,7 @@ function draw() {
   const last = S.chat.at(-1), live = !busy && last?.r === 'm' && last.q?.length && !last.qUsed && Date.now() - (last.at ?? 0) < SESSION
     && !(!C.ss && last.qk === 'send' && last.qh);
   el.querySelector('.ch-ms').innerHTML = (C.shape ? '' : hello) + S.chat.map((m, i) => m.hid || (C.shape && (m.at ?? 0) < C.since) ? '' :
-    `<div class="ch-m ${m.r === 'u' ? 'ch-me' : 'ch-mc'}${m.err ? ' ch-err' : ''}">${m.photos ? `<div class="ch-phs">${m.photos.map(x => `<img class="ch-ph" src="${x}" alt="">`).join('')}</div>` : m.photo ? `<img class="ch-ph" src="${m.photo}" alt="">` : ''}${m.t === '📷' ? '' : esc(m.t)}${(m.chips || []).map(c => `<span class="ch-tag${c.startsWith('Couldn’t') ? ' no' : ''}">${esc(c)}</span>`).join('')}${m.sug && !m.sugDone ? `<a class="ch-try" data-sug="${i}" role="button">＋ Try “${esc(m.sug)}”</a>` : ''}</div>`
+    `<div class="ch-m ${m.r === 'u' ? 'ch-me' : 'ch-mc'}${m.err ? ' ch-err' : ''}">${m.photos ? `<div class="ch-phs">${m.photos.map(x => `<img class="ch-ph" src="${x}" alt="">`).join('')}</div>` : m.photo ? `<img class="ch-ph" src="${m.photo}" alt="">` : ''}${m.t === '📷' ? '' : esc(m.t)}${(m.chips || []).map(c => `<span class="ch-tag${c.startsWith('Couldn’t') ? ' no' : ''}">${esc(c)}</span>`).join('')}${m.sug && !m.sugDone ? `<a class="ch-try" data-sug="${i}" role="button">＋ Try “${esc(m.sug)}”</a>` : ''}</div>${(m.cards || []).map(c => cardHtml(c, S)).join('')}`
     + (live && m === last ? `<div class="ch-qs">${m.q.map((c, j) => `<button type="button" class="ch-q" data-q="${i}" data-j="${j}">${esc(c)}</button>`).join('')}</div>` : '')).join('')
     + (busy ? '<div class="ch-m ch-mc ch-dots"><i></i><i></i><i></i></div>' : noKey ? `<div class="ch-m ch-mc">${FAIL.addkey}</div><div class="ch-qs"><button type="button" class="ch-q" data-key="1">Add my key</button></div>` : rest ? `<div class="ch-m ch-mc ch-rest">${RESTING}</div>` : '');
   C.setBtn?.(); scrollEnd();
@@ -248,7 +254,7 @@ async function send(t, img, hid = false) {
   let out;
   try {
     const pays = await C.own?.(), r = await fetch(FN_CHAT, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: C.key },
-      body: JSON.stringify({ v: 4, secret: S.secret, data: C.digest(), msgs, ...(n ? { img: img[0].data } : {}), ...(n > 1 ? { more: img.slice(1).map(x => x.data) } : {}), ...(shape ? { shape } : {}), ...pays }) });
+      body: JSON.stringify({ v: 5, secret: S.secret, data: C.digest(), msgs, ...(n ? { img: img[0].data } : {}), ...(n > 1 ? { more: img.slice(1).map(x => x.data) } : {}), ...(shape ? { shape } : {}), ...pays }) });
     out = await r.json().catch(() => ({ error: 'down' }));
   } catch { out = { error: 'net' }; }
   if (out?.error || typeof out?.reply !== 'string') {
@@ -264,20 +270,22 @@ async function send(t, img, hid = false) {
   } else {
     delete S.chatErr;
     let plan = null;
-    const chips = [];                                            // home's question first: another action may move it on
+    const eaten = {}, boards = [], chips = [];                   // home's question first: another action may move it on
     for (const a of [...(out.actions || [])].sort((x, y) => first(y) - first(x))) {
       // In a shaping chat the plan always lands on the shaped habit (never a second one); its "Plan: …" tag isn't shown.
       const sp = !!ss && a?.k === 'plan', act = sp ? { ...a, id: sid } : a;
       let tags; try { tags = [await C.apply(act, dayKey, A)].flat().filter(Boolean); } catch (e) { console.warn('chat action', a?.k, e); tags = ['Couldn’t do that']; }   // one bad action never hangs the chat
       if (a?.k === 'plan' && tags[0] && !tags[0].startsWith('Couldn’t')) { plan = act; if (sp) continue; }
-      chips.push(...tags);
+      for (const t of tags) if (typeof t === 'string') chips.push(t); else if (t.food) (eaten[t.d] ??= []).push(t.food); else if (t.board) boards.push(t);
     }
+    const names = Object.values(eaten).flat().map(x => x.n), cards = cardsOf(S, eaten, boards, dayKey);
+    for (let i = chips.length; i--;) if (names.some(n => same(chips[i], 'Removed: ' + n))) chips.splice(i, 1);      // put right, not removed: its new card says it
     busy = false;
     // A shaping chat never offers a second habit: the shaped plan replaces the vague wish (spec 2B), so no Try chip there.
     const sug = !inShape && typeof out.suggest?.name === 'string' ? cut(out.suggest.name.replace(/[\r\n\t]+/g, ' ').trim(), 38) : '';
     const fresh = sug && S.habits.filter(h => !h.check).length < 6 && !S.habits.some(h => same(h.name, sug)) && !recent(S, sug);
     if (fresh) S.offered = [...(S.offered || []), { n: sug, at: Date.now() }].slice(-20);
-    const m = { r: 'm', t: out.reply, chips, at: Date.now(), ...(fresh ? { sug } : {}) };
+    const m = { r: 'm', t: out.reply, chips, at: Date.now(), ...(cards.length ? { cards } : {}), ...(fresh ? { sug } : {}) };
     const [f, more] = answers(out.chips, plan, ss, out.reply);
     Object.assign(m, f); S.chat.push(m);
     if (more) S.chat.push(more);

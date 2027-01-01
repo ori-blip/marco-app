@@ -6,6 +6,7 @@
 //  - gut is only asked after a rough day, so it's reported as a count, never compared.
 //  - belly = a gut note from chat, any day (1 bad, 2 meh, 3 good + a few words). Too irregular for the stats: it goes
 //    in the day rows, with what was eaten that day and the day before, so Marco can spot food links himself.
+import { goalLine, boardLine } from './board.js';
 import { onDay, unsure, hkind, atOf, nameTime, setupFor, scheduleText } from './habit.js';
 import { tidyLink } from './link.js';
 import { okLook } from './looks.js';
@@ -251,7 +252,8 @@ export function digest(S, now = new Date(), more = []) {
     `habits (${S.habits.length} of 6 max; [do] = a thing they do, [by] = stop by a time, [no] = keep off it; for [by]/[no] an unticked day is unknown, never a miss): ${hs.join(' · ')}`,
     ...(ZONE ? ['linked to their real desk Marco: a habit can only be ticked or un-ticked for today or yesterday (an N-a-week one only for today), never on its rest day or once its week is full; say so instead of logging it'] : []),
     `today: sleep ${T.sleep ?? '?'}, day ${T.day ?? '?'}${T.gut != null ? `, gut ${T.gut}` : ''}${T.belly ? `, gut note ${T.belly.v}${T.belly.t ? ` "${clean(T.belly.t)}"` : ''}` : ''}; done ${Object.keys(T.done || {}).map(id => A.hOf(id)).filter(Boolean).join(' ') || 'nothing yet'}; still open ${still.join(' ') || 'none'}${over.length ? `; not possible any more today, their hours are over: ${over.join(' ')}` : ''}${off.length ? `; not due today ${off.join(' ')}` : ''}${later.length ? `; tapped Later on ${later.join(' ')}` : ''}`,
-    `food today: ${T.food?.length ? T.food.map(f => `"${clean(f.n)}" ${num(f.kcal)} kcal ${num(f.p)}g protein`).join(' · ') + ` (total ${food(T).kcal} kcal, ${food(T).p}g protein)` : 'nothing logged'}`,
+    `food today: ${T.food?.length ? T.food.map(f => `"${clean(f.n)}" ${num(f.kcal)} kcal ${num(f.p)}g protein${f.f == null ? '' : ` ${num(f.f)}g fats ${num(f.c)}g carbs ${num(f.fi)}g fiber`}`).join(' · ') + ` (total ${food(T).kcal} kcal, ${food(T).p}g protein)` : 'nothing logged'}`,
+    goalLine(S), ...boardLine(S, clean),
     `open to-dos in order: ${todos.length ? todos.join(' · ') : 'none'}`,
     `settings: voice ${S.spicy ? 'spicy' : 'nice'}; phone check-ins ${!S.nudge?.on ? 'off (no pings at all, so no reminders either)' : globalThis.Notification?.permission === 'denied' ? 'blocked in the phone\'s own settings (nothing can ring, no reminders either)' : 'on'}, sleep question (wake) ${clock(S.nudge?.wake ?? 510)}, one message by itself for each open habit, and their own habit reminders ${(S.nudge?.rem ?? ((S.nudge?.mid ?? 780) === 780 ? [] : [[1, S.nudge.mid]])).map(([n, m, o]) => `r${n} ${clock(m)}${o?.d ? ` ${scheduleText({ days: o.d })}` : ''}${o?.h && A.hOf(o.h) ? ` about ${A.hOf(o.h)}` : ''}${o?.t ? ` saying "${clean(o.t)}"` : ''}`).join(' + ') || 'none'}, weekly goals (week) ${S.nudge?.wk === 0 ? 'off' : clock(S.nudge?.wk ?? 750)}, day question (eve) ${clock(S.nudge?.eve ?? 1230)}; their city: ${S.place ? `${clean(S.place.n)}${placeOff(S) ? ' (but the phone is in another time zone now: ask which city)' : ''}` : 'not known'}`,
     `calendar for reminders: it's ${WD[W.getDay()]} ${cal} ${clock(W.getHours() * 60 + W.getMinutes())}; next ${next.join(' · ')}`,
@@ -564,6 +566,6 @@ function tidyFriends(x) {
   if (x.fr === undefined) return; const fr = x.fr && typeof x.fr === 'object' ? x.fr : {}, pairs = (o, ok) => Object.fromEntries(Object.entries(o && typeof o === 'object' && !Array.isArray(o) ? o : {}).filter(([, v]) => typeof v === 'string' && ok(v)));
   if (!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(fr.key)) { delete x.fr; return; }
   const used = new Set(), slots = pairs(fr.slots, v => /^[a-z]$/.test(v) && !used.has(v) && !!used.add(v));
-  x.fr = { key: fr.key, name: typeof fr.name === 'string' ? cutTo(fr.name, 14) : '', ...(fr.ok ? { ok: 1 } : {}), ...(fr.fq ? { fq: 1 } : {}), slots, one: pairs(fr.one, v => !!v), ...(fr.rest && typeof fr.rest === 'object' && !Array.isArray(fr.rest) && Object.keys(fr.rest).length ? { rest: Object.fromEntries(Object.keys(fr.rest).slice(0, 20).map(id => [id, 1])) } : {}) };
+  x.fr = { key: fr.key, name: typeof fr.name === 'string' ? cutTo(fr.name, 14) : '', ...(fr.ok ? { ok: 1 } : {}), ...(fr.fq ? { fq: 1 } : {}), ...(Array.isArray(fr.ord) ? { ord: fr.ord.filter(v => typeof v === 'string' && v.length < 65).slice(0, 40) } : {}), slots, one: pairs(fr.one, v => !!v), ...(fr.rest && typeof fr.rest === 'object' && !Array.isArray(fr.rest) && Object.keys(fr.rest).length ? { rest: Object.fromEntries(Object.keys(fr.rest).slice(0, 20).map(id => [id, 1])) } : {}) };
 }
 const cutTo = (t, n) => t.slice(0, n).replace(/[\uD800-\uDBFF]$/, '');      // never through the middle of an emoji

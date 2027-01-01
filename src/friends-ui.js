@@ -61,7 +61,9 @@ export const pts = (h, cls = 'pt', who = 'they') => `<b class="${cls}" aria-labe
 const SENT = '<span class="nob">' + svg('<path d="M21 3 10 14M21 3l-7 18-4-7-7-4z"/>', 22, 2) + '</span>';
 const waitCard = (p, v) => `<div class="fcd"${attrs({ 'data-act': 'frwait', 'data-id': p.id, role: 'button', tabindex: 0 })}><span class="fc-h">${SENT}<span class="tx"><b>${esc(p.name)}</b><small>${esc(p.say)}</small></span>${tap('snd', 'frshare', esc(p.wait), { id: p.id }, { 'data-busy': !!v.busy })}</span></div>`;
 // A friend: the face, the name, how many new messages. All of them look the same (2026-12-29, Ori). A tap opens the messages. Not a <button>: the badge in it is one of its own.
-const friendFace = p => `<div class="frd1${p.f === 'zz' ? ' zz' : ''}"${attrs({ 'data-act': 'frto', 'data-id': p.id, role: 'button', tabindex: 0, 'aria-label': p.n ? `${p.name}, ${p.n} new` : p.name })}><span class="frf">${pairFace(p.f, 0, 0, p.look)}${p.n ? count(p.n) : ''}</span>${named(p.call, p.rank)}</div>`;
+// The bubble says what the tap does; how many new messages there are stands in its place (Ori, 2026-12-31).
+const BUB = `<i class="bub">${svg('<path d="M12 4.500c-4.700 0-8.500 3.100-8.500 7 0 2.200 1.200 4.100 3.100 5.400-.1 1.100-.5 2.100-1.200 3 1.700-.1 3.200-.7 4.400-1.700.7.1 1.400.2 2.200.2 4.700 0 8.500-3.100 8.500-6.900s-3.800-7-8.500-7z" fill="currentColor" stroke="none"/>', 16, 0)}</i>`;
+const friendFace = p => `<div class="frd1${p.f === 'zz' ? ' zz' : ''}"${attrs({ 'data-act': 'frto', 'data-id': p.id, role: 'button', tabindex: 0, 'aria-label': p.n ? `${p.name}, ${p.n} new` : p.chat ? `Message ${p.name}` : p.name })}><span class="frf">${pairFace(p.f, 0, 0, p.look)}${p.n ? count(p.n) : p.chat ? BUB : ''}</span>${named(p.call, p.rank)}</div>`;
 const faceRow = l => (l.length ? `<div class="frds${l.length > 4 ? ' many' : l.length > 3 ? ' four' : ''}">${l.map(friendFace).join('')}</div>` : '');
 // A habit we do together, with one friend or several: everybody's goal as a bar, a check for whoever did it today. m: id, act, habit, icon, goal, right (when it ends or starts; hot = something to look at),
 // n = new messages, people { name, me, done, today, off = the words instead of the bar }, note = a line under it. From card() in friends-words.js and friends-group.js.
@@ -99,7 +101,7 @@ const NAMES7 = 'MTWTFSS', days7 = k => `<div class="days7" aria-hidden="true">${
 const dotRow = (days, cls, k) => `<div class="d7">${[...days].map((d, i) => `<i class="${d === '1' ? cls : ''}${i === k ? ' td' : ''}"></i>`).join('')}</div>`;
 const habitCard = (h, name, last) => { const in1 = `<span class="hc-h"><i class="ic${h.done ? ' me' : ''}">${habitIcon(h.name, 19, h.icon)}</i><span class="tx"><b${h.score && h.name.length > 11 ? ' class="wr"' : ''}>${esc(h.name)}</b>${h.line ? `<small${h.fresh ? ' class="new"' : ''}>${esc(h.line)}</small>` : ''}</span>${h.score ? pts(h, 'n pt', name) : ''}${svg(IC.go, 18, 2.2, 'rgba(246,238,243,.5)')}</span>${h.rows ? `<div class="wkg" aria-hidden="true"><span>You</span>${dotRow(h.rows[0], 'y', h.k)}<span>${esc(name)}</span>${dotRow(h.rows[1], 's', h.k)}${last ? `<i></i>${days7(h.k)}` : ''}</div>` : ''}`;
   return tap('hcd', h.act, in1, { id: h.id }); };
-// The bar of the chat, on a group's page: the camera, and one tap that opens the messages, ready to write. n = new ones: then the newest stands in it. Where it says what
+// The bar of the chat, on the page of a habit with a friend and on a group's (Ori, 2026-12-31: "I thought it should be here"): the camera, and one tap that opens the messages, ready to write. n = new ones: then the newest stands in it. Where it says what
 // is wrong is the place where the chat does.
 const to = name => `Message ${name.replace(/\.$/, '')}`; export const bar = (v, { cam, n, say, who = v.name }) => `<div class="fb-s" role="status">${esc(v.status)}</div><div class="fb">${cam ? tap('fb-c', 'frcam', svg(IC.cam, 21, 1.9), {}, { 'aria-label': 'Send a photo' }) : ''}${tap('fb-t', 'frtalk', n ? `<b>${esc(who)}</b><span class="msg" dir="auto">${esc(say)}</span><i></i>` : `<span>${esc(hint(v.name))}…</span>`, {}, { 'aria-label': n ? `${n} new. ${who}: ${say}` : to(v.name) })}</div>`;
 export const hint = name => ((name.length > 10 && innerWidth < 350) || (name.length > 14 && innerWidth < 390) ? 'Message' : to(name));      // a long name beside the plus on the smallest phone
@@ -154,11 +156,11 @@ export const owed = (o, again) => { const all = o.times > 1 ? `${o.times === 2 ?
 // Two cards: the week, and what is owed (or what they play for, while nothing is).
 const card = v => { const { m } = v; return `<div class="bc"><div class="bc-h"${m.kind === 'off' ? '' : ' data-act="frfixed"'}><b>${esc(m.habit)}</b><span>${esc(m.over ? only(m.goal) : perWeek(m.goal))}</span></div>${m.kind === 'off' || m.far ? '' : week7(v)}</div>
   ${m.owed ? owed(m.owed, v.again === 'frgot') : m.kind !== 'off' ? `<div class="stake" data-act="frfixed"><span>${FEWER}</span><b dir="auto">${esc(m.stake?.name ?? 'Nothing')}</b></div>` : ''}`; };
-ui.pair = v => { const { m } = v, ring = m.counts;
+ui.pair = v => { const { m } = v, ring = m.counts, un = v.bar && !m.side && !v.status ? (v.links ?? []).find(l => l?.[1] === 'Undo') : null;      // over the message bar there is no room for a line of its own: Undo beside the button, where nothing else stands
   const score = ring ? `<div class="sc" role="img" aria-label="You ${m.me.n}, ${esc(m.name)} ${m.him.n}"><b>${m.me.n}</b><i></i><b>${m.him.n}</b></div>` : '<div class="sc"><i></i></div>';
-  return page({ cls: 'duel', look: { proud: GLAD, smug: GLAD, worried: WARM }[m.me.f] ?? DUSK, right: m.kind === 'off' ? '' : dots3,
+  return page({ cls: `duel${v.bar ? ' gb' : ''}`, look: { proud: GLAD, smug: GLAD, worried: WARM }[m.me.f] ?? DUSK, right: m.kind === 'off' ? '' : dots3,
     body: `<div class="vs2">${pal({ ...m.me, ring }, 'me', 'You', m.goal)}${score}${pal({ ...m.him, ring }, 'him', m.name, m.goal)}</div>${title(m.title, m.line)}${photos(v.photos, m.name)}${GAP}${card(v)}`,
-    bottom: foot(v, m.main, m.side, v.links) }); };
+    bottom: foot(v, un && m.main?.[1] ? [m.main[0], m.main[1].replace(/^(👋 Nudge|👏 Clap|👏 Clapped) .+/u, '$1'), ...m.main.slice(2)] : m.main, un ?? m.side, un ? [] : v.links) + (v.bar ? bar({ name: v.bar.name, status: '' }, v.bar) : '') }); };
 
 // ---------- Monday: who won ----------
 const CONF = ['#4CC99A', '#F2BE3A', '#C3B1FF', '#F7A04F', '#5AB8F0', '#E064A8'];
