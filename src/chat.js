@@ -16,7 +16,7 @@
 // ago are ignored (a double tap never hits the next row).
 // Everybody brings a Claude key of their own, except the accounts Ori chose (2026-12-28; solo-chat). A phone linked to a real Marco did so before (Ori, 2026-12-23): Ori's credit is never used for it, so without a
 // key the chat is off and says where to add one. The key lives only in KEYS below: not in the app's data, never in a backup.
-import { FN_CHAT } from './config.js'; import { cut } from './habit.js'; import { ui } from './friends-ui.js'; import { pick, direct } from './friends-photo.js'; import { keys, ios } from './screen.js'; import { cardHtml, logCard, foodCard, weekCard } from './board.js';
+import { FN_CHAT } from './config.js'; import { cut } from './habit.js'; import { ui } from './friends-ui.js'; import { pick, direct } from './friends-photo.js'; import { keys, ios } from './screen.js'; import { cardHtml, cardText, logCard, foodCard, weekCard, savedCard, labelCard, savedLines } from './board.js';
 
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const BACK = `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="rgba(246,238,243,.8)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>`;
@@ -207,11 +207,11 @@ async function shrink(f) {
   return { data: draw(1092, 0.82).split(',')[1], thumb: draw(240, 0.6) };
 }
 
-// The cards under Marco's message: what was just logged (one a day of food), then the boards he shows. A meal just logged says what is left, so no food board on top of it.
-function cardsOf(S, eaten, boards, today) {
+// The cards under Marco's message: what was just logged (one a day of food), then the boards he shows. A board he asked for always comes, also right after a meal (Ori, 2027-01-01).
+function cardsOf(S, eaten, boards, today, saved = []) {
   const l = Object.entries(eaten).map(([d, it]) => logCard(S, d, today, it.filter(x => S.days[d]?.food?.some(y => y.i === x.i)))).filter(c => c.it.length), seen = new Set();
-  for (const b of boards) { const id = b.board + (b.d ?? b.n ?? ''); if (seen.has(id) || (b.board === 'food' && eaten[b.d])) continue; seen.add(id); l.push(b.board === 'food' ? foodCard(S, b.d, today) : b.board === 'week' ? weekCard(S, today) : { k: 'own', n: b.n, r: b.r }); }
-  return l.slice(0, 4);
+  for (const b of boards) { const id = b.board + (b.d ?? b.n ?? ''); if (seen.has(id)) continue; seen.add(id); l.push(b.board === 'food' ? foodCard(S, b.d, today) : b.board === 'week' ? weekCard(S, today) : b.board === 'saved' ? savedCard(S) : { k: 'own', n: b.n, r: b.r }); }
+  return [...saved.map(labelCard), ...l].slice(0, 8);
 }
 const same = (a, b) => String(a).toLowerCase().replace(/[^a-z0-9]+/g, '') === String(b).toLowerCase().replace(/[^a-z0-9]+/g, '');
 const recent = (S, n) => (S.offered || []).some(o => same(o.n, n) && Date.now() - o.at < 7 * 864e5);   // offered this week already
@@ -250,11 +250,11 @@ async function send(t, img, hid = false) {
   S.chat.push(mine);
   busy = true; draw();
   const A = C.aliases();                                      // the names Marco sees in this digest
-  const msgs = S.chat.filter(m => !m.err && (m.at ?? 0) > at - SESSION).slice(-8).map(m => ({ r: m.r, t: m.photo && m !== mine ? `[sent ${m.photos ? m.photos.length + ' photos' : 'a photo'}] ${m.t === '📷' ? '' : m.t}`.trim() : m.t }));
+  const msgs = S.chat.filter(m => !m.err && (m.at ?? 0) > at - SESSION).slice(-8).map(m => ({ r: m.r, t: m.photo && m !== mine ? `[sent ${m.photos ? m.photos.length + ' photos' : 'a photo'}] ${m.t === '📷' ? '' : m.t}`.trim() : m.cards ? `${m.t}\n[shown: ${m.cards.map(cardText).filter(Boolean).join(' / ').replace(/[[\]]/g, '')}]` : m.t }));
   let out;
   try {
     const pays = await C.own?.(), r = await fetch(FN_CHAT, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: C.key },
-      body: JSON.stringify({ v: 5, secret: S.secret, data: C.digest(), msgs, ...(n ? { img: img[0].data } : {}), ...(n > 1 ? { more: img.slice(1).map(x => x.data) } : {}), ...(shape ? { shape } : {}), ...pays }) });
+      body: JSON.stringify({ v: 6, secret: S.secret, data: C.digest(), ...(S.foods?.length ? { foods: savedLines(S) } : {}), msgs, ...(n ? { img: img[0].data } : {}), ...(n > 1 ? { more: img.slice(1).map(x => x.data) } : {}), ...(shape ? { shape } : {}), ...pays }) });
     out = await r.json().catch(() => ({ error: 'down' }));
   } catch { out = { error: 'net' }; }
   if (out?.error || typeof out?.reply !== 'string') {
@@ -270,15 +270,15 @@ async function send(t, img, hid = false) {
   } else {
     delete S.chatErr;
     let plan = null;
-    const eaten = {}, boards = [], chips = [];                   // home's question first: another action may move it on
+    const eaten = {}, boards = [], chips = [], saved = [];                   // home's question first: another action may move it on
     for (const a of [...(out.actions || [])].sort((x, y) => first(y) - first(x))) {
       // In a shaping chat the plan always lands on the shaped habit (never a second one); its "Plan: …" tag isn't shown.
       const sp = !!ss && a?.k === 'plan', act = sp ? { ...a, id: sid } : a;
       let tags; try { tags = [await C.apply(act, dayKey, A)].flat().filter(Boolean); } catch (e) { console.warn('chat action', a?.k, e); tags = ['Couldn’t do that']; }   // one bad action never hangs the chat
       if (a?.k === 'plan' && tags[0] && !tags[0].startsWith('Couldn’t')) { plan = act; if (sp) continue; }
-      for (const t of tags) if (typeof t === 'string') chips.push(t); else if (t.food) (eaten[t.d] ??= []).push(t.food); else if (t.board) boards.push(t);
+      for (const t of tags) if (typeof t === 'string') chips.push(t); else if (t.saved) saved.push(t.saved); else if (t.food) (eaten[t.d] ??= []).push(t.food); else if (t.board) boards.push(t);
     }
-    const names = Object.values(eaten).flat().map(x => x.n), cards = cardsOf(S, eaten, boards, dayKey);
+    const names = Object.values(eaten).flat().map(x => x.n), cards = cardsOf(S, eaten, boards, dayKey, saved.filter((x, i) => saved.findLastIndex(y => same(y.n, x.n)) === i));
     for (let i = chips.length; i--;) if (names.some(n => same(chips[i], 'Removed: ' + n))) chips.splice(i, 1);      // put right, not removed: its new card says it
     busy = false;
     // A shaping chat never offers a second habit: the shaped plan replaces the vague wish (spec 2B), so no Try chip there.

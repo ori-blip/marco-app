@@ -6,7 +6,7 @@
 //  - gut is only asked after a rough day, so it's reported as a count, never compared.
 //  - belly = a gut note from chat, any day (1 bad, 2 meh, 3 good + a few words). Too irregular for the stats: it goes
 //    in the day rows, with what was eaten that day and the day before, so Marco can spot food links himself.
-import { goalLine, boardLine } from './board.js';
+import { goalLine, boardLine, okFoods, KEYS5 } from './board.js';
 import { onDay, unsure, hkind, atOf, nameTime, setupFor, scheduleText } from './habit.js';
 import { tidyLink } from './link.js';
 import { okLook } from './looks.js';
@@ -222,7 +222,16 @@ function weekCounts(S, h) {                                        // Mon-Sun: t
 const num = v => (Number.isFinite(+v) && +v > 0 ? Math.min(+v, 20000) : 0);       // a broken entry counts as 0, never NaN
 const food = D => D?.food?.length ? { kcal: Math.round(D.food.reduce((a, f) => a + num(f.kcal), 0)), p: Math.round(D.food.reduce((a, f) => a + num(f.p), 0)) } : null;
 // more = lines only the app knows (home's question, the desk Marco). At most MAX letters: the oldest days go first.
-const MAX = 11000;
+const MAX = 14000;
+// The foods of the last 7 days one by one, so he can name, correct or move one (Ori, 2027-01-01). The newest days first, 3,000 letters at most.
+function ateLines(S, keys) {
+  const out = []; let n = 0;
+  for (const k of keys.sort().reverse()) {
+    const l = S.days[k]?.food; if (!l?.length) continue;
+    const t = `${WD[new Date(k + 'T12:00').getDay()]} ${k}: ${l.map(f => `"${clean(f.n)}" ${KEYS5.map(x => (f[x] == null ? '?' : num(f[x]))).join('|')}`).join('; ')}`; if ((n += t.length) > 3000) break; out.push(t);
+  }
+  return out.length ? [`food of the days before, each kcal|protein|fats|carbs|fiber: ${out.join(' · ')}`] : [];
+}
 export function digest(S, now = new Date(), more = []) {
   S = tidy(structuredClone(S));
   const L = dayNow(now), A = aliases(S), keys = lastDays(42, L), today = dk(L), T = S.days[today] || { done: {}, skip: [] };
@@ -253,7 +262,7 @@ export function digest(S, now = new Date(), more = []) {
     ...(ZONE ? ['linked to their real desk Marco: a habit can only be ticked or un-ticked for today or yesterday (an N-a-week one only for today), never on its rest day or once its week is full; say so instead of logging it'] : []),
     `today: sleep ${T.sleep ?? '?'}, day ${T.day ?? '?'}${T.gut != null ? `, gut ${T.gut}` : ''}${T.belly ? `, gut note ${T.belly.v}${T.belly.t ? ` "${clean(T.belly.t)}"` : ''}` : ''}; done ${Object.keys(T.done || {}).map(id => A.hOf(id)).filter(Boolean).join(' ') || 'nothing yet'}; still open ${still.join(' ') || 'none'}${over.length ? `; not possible any more today, their hours are over: ${over.join(' ')}` : ''}${off.length ? `; not due today ${off.join(' ')}` : ''}${later.length ? `; tapped Later on ${later.join(' ')}` : ''}`,
     `food today: ${T.food?.length ? T.food.map(f => `"${clean(f.n)}" ${num(f.kcal)} kcal ${num(f.p)}g protein${f.f == null ? '' : ` ${num(f.f)}g fats ${num(f.c)}g carbs ${num(f.fi)}g fiber`}`).join(' · ') + ` (total ${food(T).kcal} kcal, ${food(T).p}g protein)` : 'nothing logged'}`,
-    goalLine(S), ...boardLine(S, clean),
+    goalLine(S), ...boardLine(S, clean), ...ateLines(S, lastDays(8, L).filter(k => k !== today)),
     `open to-dos in order: ${todos.length ? todos.join(' · ') : 'none'}`,
     `settings: voice ${S.spicy ? 'spicy' : 'nice'}; phone check-ins ${!S.nudge?.on ? 'off (no pings at all, so no reminders either)' : globalThis.Notification?.permission === 'denied' ? 'blocked in the phone\'s own settings (nothing can ring, no reminders either)' : 'on'}, sleep question (wake) ${clock(S.nudge?.wake ?? 510)}, one message by itself for each open habit, and their own habit reminders ${(S.nudge?.rem ?? ((S.nudge?.mid ?? 780) === 780 ? [] : [[1, S.nudge.mid]])).map(([n, m, o]) => `r${n} ${clock(m)}${o?.d ? ` ${scheduleText({ days: o.d })}` : ''}${o?.h && A.hOf(o.h) ? ` about ${A.hOf(o.h)}` : ''}${o?.t ? ` saying "${clean(o.t)}"` : ''}`).join(' + ') || 'none'}, weekly goals (week) ${S.nudge?.wk === 0 ? 'off' : clock(S.nudge?.wk ?? 750)}, day question (eve) ${clock(S.nudge?.eve ?? 1230)}; their city: ${S.place ? `${clean(S.place.n)}${placeOff(S) ? ' (but the phone is in another time zone now: ask which city)' : ''}` : 'not known'}`,
     `calendar for reminders: it's ${WD[W.getDay()]} ${cal} ${clock(W.getHours() * 60 + W.getMinutes())}; next ${next.join(' · ')}`,
@@ -558,6 +567,7 @@ export function tidy(x) {
     for (const f of ['t', 'late', 'no', 'bf', 'po', 'gm', 'off']) if (D[f] != null && (typeof D[f] !== 'object' || Array.isArray(D[f]))) delete D[f];   // tap minute, late done, explicit No, logged later
     days[k] = D;
   }
+  if (x.foods !== undefined) { x.foods = okFoods(x.foods); if (!x.foods.length) delete x.foods; }      // the labels they sent (board.js)
   x.days = days; tidyLink(x); tidyFriends(x); return x;
 }
 // Friends (friends.js): who I am for the server, the letters of the habits I share, which one counts where, which has a break. Broken

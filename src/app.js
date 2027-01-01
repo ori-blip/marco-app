@@ -9,7 +9,7 @@ import { digest, seenDue, aliases, todayKey, dayNow, insights, tidy, unlock, mon
 import { hoursText, hoursToday, needsSun, parseHours, placeFrom, stateOf, within } from './hours.js';
 import * as L from './link.js';
 import { openWorks } from './works.js';
-import { parts, lines, KEYS5 } from './board.js';
+import { parts, lines, KEYS5, label, portion, savedFood, SAVED } from './board.js';
 import { cut, cardHtml, formHtml, formIcon, iconKey, iconOfKey, iconSheet, flexLine, onDay, every, scheduleText, iconPath, kindOf, hkind, KINDS, atOf, atText, atShort, deadline,
   unsure, nameTime, vague, whenRow, cleanTill, autoTiny, badDay, setupFor, suggest, cueWord, MOMENT, WHEN, shapeReady, setVague, retime } from './habit.js';
 import { ACCOUNTS, CLOUD, FN_ACCOUNT, FN_CHAT, LINK, VERSION } from './config.js';
@@ -614,7 +614,7 @@ const ASKBAR = `<div class="askbar" data-act="chat" role="button"><i data-act="s
 const PLUS = `<svg viewBox="0 0 24 24" fill="none" stroke="rgba(246,238,243,.85)" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>`;
 const ASK = {
   sleep: { t: 'How’d you sleep?', s: 'Morning check-in', o: [['😴', 'Rough'], ['😐', 'Okay'], ['😎', 'Great']] },
-  day: { t: 'How did your day go?', s: 'Evening check-in', o: [['😖', 'Rough'], ['😐', 'Meh'], ['😎', 'Good']] },
+  day: { t: 'How did your day go?', s: 'Daily check-in', o: [['😖', 'Rough'], ['😐', 'Meh'], ['😎', 'Good']] },
   gut: { t: 'Gut part of it?', s: 'Just curious', o: [['👍', 'Yes'], ['👎', 'No']] },
 };
 
@@ -1643,11 +1643,18 @@ function chatAct(a = {}, dayKey = todayKey(), A0) {
       return no('change that on Marco');
     }
     case 'food': {                                               // v = what it was, to = "kcal|protein|fats|carbs|fiber", grams. Its card is drawn by the chat (board.js)
-      const m = parts(to);
+      const own = /^x/i.test(newName) ? savedFood(S, v) : null, m = own ? portion(own, newName) : parts(to);      // "x2" = two servings of a saved label, worked out here
       if (!text || m?.kcal == null || m.p == null || m.kcal > 5000 || KEYS5.some(x => x !== 'kcal' && m[x] > 999)) return no('log that food');
-      const F = keep(), it = { i: Date.now().toString(36) + (F.food?.length ?? 0) + Math.random().toString(36).slice(2, 5), n: text, ...m }; F.food = [...(F.food || []), it].slice(-40);
+      if (own) S.foods = [...S.foods.filter(x => x !== own), own];
+      const F = keep(), it = { i: Date.now().toString(36) + (F.food?.length ?? 0) + Math.random().toString(36).slice(2, 5), n: text, ...(own ? {} : { g: 1 }), ...m }; F.food = [...(F.food || []), it].slice(-40);
       return { food: it, d: key };
     }
+    case 'food_save': {                                          // a label: v = its name, to = "one serving|kcal|protein|fats|carbs|fiber"
+      const n = oneRow(String(v ?? '').replace(/["|]/g, ' '), 38), m = label(to); if (!n || !m) return no('read that label');
+      const it = { n, ...m }, had = savedFood(S, n); if (!had && (S.foods?.length ?? 0) >= SAVED) return no(`save more than ${SAVED} foods`);
+      S.foods = [...(S.foods || []).filter(x => x !== had), it]; return { saved: it };
+    }
+    case 'food_forget': { const x = savedFood(S, v); if (!x) return no('find that saved food'); S.foods = S.foods.filter(y => y !== x); if (!S.foods.length) delete S.foods; return `Not saved any more: ${x.n}`; }
     case 'goals': {                                              // a day's food, same order; an empty part stays as it is, "off" clears them all
       if (/^off$/i.test(newName)) { delete S.goals; return 'Food goals: off'; }
       const m = parts(to); if (!m || !Object.keys(m).length || (m.kcal != null && (m.kcal < 800 || m.kcal > 9999)) || KEYS5.some(x => x !== 'kcal' && m[x] > 1500)) return no('set those goals');
@@ -1656,6 +1663,7 @@ function chatAct(a = {}, dayKey = todayKey(), A0) {
     case 'board': {                                              // v = "food" (d = which day), "week", or the name of something they count: to = "Water|5|8|glasses;..."
       if (norm(v) === 'food') return { board: 'food', d: key };
       if (norm(v) === 'week') return { board: 'week' };
+      if (norm(v) === 'saved') return { board: 'saved' };
       const n = oneRow(v, 24); if (!n) return no('show that');
       if (/^off$/i.test(newName)) { const was = S.boards?.length ?? 0; S.boards = (S.boards || []).filter(b => norm(b.n) !== norm(n)); return S.boards.length < was ? `Removed: ${n}` : no('find that board'); }
       const r = lines(to); if (!r) return no('show that');
