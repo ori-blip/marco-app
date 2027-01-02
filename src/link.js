@@ -11,6 +11,7 @@
 //   state was), uids (the habits he had in it), lost, seen }
 // h.mid = Marco's number for a habit. h.solo = 1: this habit stays on the phone (it was here before linking).
 // S.days[k].po[id] = a tick Marco couldn't take: it stays in Solo (phone only). .gm[id] = a tick made on Marco himself.
+import { HABITS } from './friends-rules.js';
 import { atOf, hkind, atText, kindOf } from './habit.js';
 
 export const FW_DAYS = 2;                                 // Marco v5 takes today and yesterday
@@ -140,7 +141,7 @@ export function push(S, today) {
 const FINE = /already|not done|not found|could not move/i;  // both sides agree, or there is nothing left to change
 // Does his state show this change already? null = it can't tell.
 const shows = (o, st) => { const r = st?.habits?.find(x => x.uid === o.uid), a = o.args; return o.kind === 'put' ? !!r : o.kind === 'delete' ? !r : o.kind === 'done' ? doneOn(r, dayNo(a.day)) : o.kind === 'undo' ? !doneOn(r, dayNo(a.day)) : o.kind === 'edit' ? !!r && same(pick(r), a) : o.kind === 'pause' ? !!r?.paused === !!a.on : null; };
-const MAX = 6;                                             // Solo shows 6 habits (the hidden check-in takes no place)
+const MAX = HABITS;                                             // Solo shows 9 habits (the hidden check-in takes no place)
 export function merge(S, snap, today, onPause) {
   const L = S.link, st = snap.state, out = { changed: false, said: [] }; if (!linked(S)) return out;
   // 1. the changes Marco has answered. His answer counts once his state is at least as new as the answer. (Answered, but his

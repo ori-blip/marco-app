@@ -3,7 +3,8 @@
 //
 // A slot is an anonymous letter for one of my habits: friends and the server never learn its name. S.fr.slots says which habit has
 // which letter. A plan is [['a', 7], ['b', 3]]: letter and days a week. Marks are what counts, per day: { '2026-12-28': 'ab' }.
-const LETTERS = 'abcdefghijklmnopqrstuvwxyz', WINDOW = 9, PER_DAY = 6, HABITS = 6;
+const LETTERS = 'abcdefghijklmnopqrstuvwxyz', WINDOW = 9;
+export const HABITS = 9;      // how many of his own somebody can have (Ori, 2027-01-01; it was 6). The server takes as many letters in a plan and on a day
 const addDays = (day, n) => new Date(Date.parse(day) + n * 864e5).toISOString().slice(0, 10);
 const sorted = letters => [...new Set(letters)].sort().join('');
 const isLetter = l => typeof l === 'string' && /^[a-z]$/.test(l);
@@ -59,11 +60,11 @@ export function marksOf({ days, slots, today, prev, st }) {
   }
   return out;
 }
-// The server takes 6 letters a day. More happen when habits are removed and added on one day: then those of that week's plan go first.
+// The server takes as many letters a day as there can be habits. More happen when habits are removed and added on one day: then those of that week's plan go first.
 function fit(letters, day, st) {
-  if (letters.length <= PER_DAY) return letters;
+  if (letters.length <= HABITS) return letters;
   const locked = mine(st).filter(w => w.from <= day && day <= w.to).flatMap(w => w.slots.map(p => p[0]));
-  return sorted([...letters].sort((a, b) => locked.includes(b) - locked.includes(a)).slice(0, PER_DAY));
+  return sorted([...letters].sort((a, b) => locked.includes(b) - locked.includes(a)).slice(0, HABITS));
 }
 
 // Points from one day to another: each letter's days, up to its target. Extra days stay mine alone.

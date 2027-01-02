@@ -121,7 +121,7 @@ async function byCode() {
 async function finish(o) {
   busy = true; const done = press('One moment…'), r = await settle(o); busy = false; done(); if (r === 'back') return; if (r === 'gone') { H.closeSheet(); return H.render(); }
   H.hello(); H.render(); if (r === 'which') return which(); if (r === 'auth') return signSheet({ note: SAY.auth, only: true });
-  const ok = { saved: 'Saved to your account.', same: 'You’re signed in.', later: 'Signed in. I’ll save as soon as I can.' }[r]; if (ok && tell(r === 'later' ? 'Signed in, not saved yet' : undefined)) return; if (ok) { H.closeSheet(); H.toast(ok); return H.render(); }
+  const ok = { saved: 'Saved to your account.', same: 'You’re signed in.', later: 'Signed in. I’ll save as soon as I can.' }[r]; if (ok && tell(r === 'later' ? 'Signed in, not saved yet' : H.isNew() ? 'You’re in' : undefined)) return; if (ok) { H.closeSheet(); H.toast(ok); return H.render(); }
   if (r === 'new') return sheet('You’re in', 'Nothing is saved under this name yet.', '<div class="acts"><div class="pri" data-act="acstart" role="button">Start fresh</div></div>' + links(['acother', 'Other name']), true);
   sheet(H.isNew() ? 'Not back yet' : 'Not saved yet', { net: 'You’re in, but there’s no connection.', down: 'You’re in, but that didn’t work.' }[r] ?? SAY[r] ?? SAY.net, '<div class="acts"><div class="pri" data-act="acretry" role="button">Try again</div></div>' + links(['close', 'Later']), true);
 }
@@ -198,6 +198,7 @@ export async function act(a, el) {
   if (busy) return;
   if (a === 'acsign') return sign('in'); if (a === 'acjoin') return sign('join'); if (a === 'acpass') return change(); if (a === 'accode') return byCode();
   if (a === 'acin') { const n = H.sheetUp() && field('acn')?.value.trim(); signSheet(); if (n) field('acn').setAttribute('value', n); return focus(n ? 'acp' : 'acn'); }      // from "Create account": the name he typed comes along
+  if (a === 'acfirst') { joinSheet(); return focus('acn'); }      // the very first page
   if (a === 'acset') { if (H.acc().over) signSheet({ set: true }); else joinSheet({ set: true }); return focus(field('acn').value ? 'acp' : 'acn'); }
   if (a === 'acnew') { joinSheet({ set: true }); return focus('acn'); } if (a === 'acforgot') return forgot(); if (a === 'acchange') return passSheet();
   if (a === 'accopy') { const ok = await H.copy(H.S.bk), b = document.querySelector('#sheet [data-act="accopy"]'); if (b) { if (ok) b.textContent = 'Copied'; say(ok ? 'Keep it somewhere safe.' : 'Hold the code to copy it.'); } return; }

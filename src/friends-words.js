@@ -47,6 +47,16 @@ export function stake(prize) {
   return own ? { e: picture(own), name: prize === MOVIE ? 'Movie' : own, low: own, line: `${FEWER}: ${own}`, owe: n => (n > 1 ? `${n}\u00a0×\u00a0${own}` : own) } : { ...s, line: `${FEWER}: ${s.low}` };
 }
 
+// Another treat with the yes (Ori, 2027-01-01): "Pizza, not coffee?". to = theirs, from = the one there was. null or 'none' = without one.
+const played = p => (!p || p === 'none' ? null : stake(p)), fits = s => s.low.length <= 16;
+export function turned(to, from) {
+  const a = played(to), b = played(from), cap = s => s[0].toUpperCase() + s.slice(1), t = !a ? 'No treat?' : !b ? `Play for ${a.low}?` : `${cap(a.name)}, not ${b.low}?`;
+  return { title: t.length > 30 ? 'Another treat?' : t, idea: t.length > 30 ? to : null, yes: !a ? 'OK, no treat' : fits(a) ? `${cap(a.name)} it is` : 'Yes', keep: !b ? 'No treat' : fits(b) ? `Keep ${b.low}` : 'Keep ours' };
+}
+export const inFor = prize => { const s = played(prize); return !s ? 'I’m in, without a treat' : fits(s) ? `I’m in, for ${s.low}` : 'I’m in, for this'; };
+export const saidIt = prize => { const s = played(prize); return !s ? 'You said no treat.' : fits(s) ? `You said ${s.low}.` : 'Your idea is sent.'; };
+export const keeps = (name, prize) => { const s = played(prize); return !s ? `${name} wants no treat.` : fits(s) ? `${name} keeps ${s.low}.` : `${name} keeps the treat.`; };
+
 // ---------- a running challenge ----------
 // r = the challenge as this phone sees it now (friends.js, local()). o: can = a tap on my habit counts today, paused = my habit is
 // paused, sent = the invitation left this phone, off = no connection.
@@ -236,7 +246,7 @@ export const ERR = {
 export const err = (word, name) => (word === 'busy' && name ? `${name}’s done for today.` : ERR[word] ?? (['full', 'late'].includes(word) ? ERR.gone : ERR.net));
 // Something that showed at once and didn't get through: what stands there again, and why. no = it was his "Not now" that I took off.
 const UNDONE = { no: 'Not answered.', away: 'Not removed.', uninvite: 'Not cancelled.', clap: 'Clap not sent.', clapmsg: 'Clap not sent.', poke: 'Nudge not sent.', reask: 'Not asked again.', gpoke: 'Nudge not sent.', gadd: 'Not invited.', open: 'Not changed.', unsay: 'Not deleted.', got: 'Not settled.', mute: 'Not changed.', push: 'Not changed.', again: 'Not asked again.', rno: 'Not answered.', unrequest: 'Not taken back.', gno: 'Not answered.', gleave: 'You’re still in.', gclap: 'Clap not sent.', gsettle: 'Not settled.' };
-const NOADD = { old: 'Somebody’s Marco is too old for this. Try later.', full: 'Somebody is in three groups already.', many: 'There’s no room for one more.', closed: 'Only whoever started it can invite.' };
+const NOADD = { old: 'Somebody’s Marco is too old for this. Try later.', full: 'Somebody is in six groups already.', many: 'There’s no room for one more.', closed: 'Only whoever started it can invite.' };
 export const undone = (k, word, name, no) => (word === 'busy' && k === 'poke' ? err(word, name) : word === 'busy' && k === 'gpoke' ? 'Nobody is left to nudge.' : k === 'gadd' && NOADD[word] ? NOADD[word] : `${k === 'cancel' ? (no ? 'Not removed.' : 'Not taken back.') : UNDONE[k]} ${{ net: 'No connection.', limit: 'Try tomorrow.', stop: 'Try later.', gone: 'It’s over.', late: 'It’s over.', many: 'No room.' }[word] ?? 'Try again.'}`);
 export const sees = name => `${name} sees it in Marco.`;                                // after a nudge or a clap: true with and without messages
 // No connection. What isn't sent by Monday, 6 PM doesn't count: said on the last day and while the winner is awaited, but only while

@@ -17,7 +17,7 @@ import * as B from './backup.js';
 import * as P from './install.js';
 import { helloHtml, IDEAS } from './hello.js';
 import * as F from './friends.js';
-import { weekPlan } from './friends-rules.js';
+import { weekPlan, HABITS } from './friends-rules.js';
 import { and } from './friends-words.js';
 import { keepWeeks, backAgain, longest, MARKS, monday as weekStart } from './runs.js';
 import { keepRank, risen, seen as rankSeen, view as rankView, mine as myRank } from './ranks.js';
@@ -161,7 +161,7 @@ const shutNow = () => S.habits.filter(h => shut(h) && dueToday(h));
 const timeOf = h => { const at = atOf(h), w = windowOf(S, h); return at != null && w?.to != null && wrap(at) >= w.to ? null : at; };
 const lastNow = (m = mins()) => live().filter(h => !isDone(h) && hrs(h, m) === 'last').sort((a, b) => windowOf(S, a).to - windowOf(S, b).to)[0] || null;
 // Habits are things you do; the Feel check-in is Marco's question, not a habit (Ori's home pass, 2026-12-18): it's not counted.
-const habitsFull = () => S.habits.filter(h => !h.check).length >= 6;      // six of his own: the hidden evening check-in never takes a place (Ori, 2026-12-31)
+const habitsFull = () => S.habits.filter(h => !h.check).length >= HABITS;      // nine of his own: the hidden evening check-in never takes a place (Ori, 2026-12-31)
 const live = () => S.habits.filter(h => !h.check && (isDone(h) || dueToday(h) && !shut(h)));      // today's habits: due, or done anyway
 const doneN = () => S.habits.filter(h => !h.check && isDone(h)).length, dayN = () => live().length + shutNow().length, allDone = () => doneN() >= dayN();      // of how many: one whose hours are over stays in the day's score and in Marco's ring
 // Marco's 6 moods (same faces and colours as the Marco gadget). Mood follows each open habit's cue (spec 3 #9, 2C, 2E):
@@ -817,7 +817,7 @@ function home() {
   // then the next to-do (a small gap below the habits), free space, and the buttons for what Marco asks at the bottom.
   // "Add photo" stands in the place of the second line, which keeps its room. Something he asks waits behind his answer till then: without its second line it wouldn't be clear.
   const pill = offered(), under = `${sub}${now || l2 || !S.tapped || asleep() ? '' : checkPill()}`, tells = said || (pill && now ? offer.says : null), tellsKind = said ? saidKind : offer?.kind, held = pill && offer.room ? ` style="box-sizing:border-box;height:${offer.room}px;margin-bottom:-5px;padding:0;line-height:${offer.room - 5}px"` : ''; if (pill) alt = alt.map(a => (Array.isArray(a) ? a[0] : a));
-  return `<div class="V3 lay-d${S.habits.length > 3 ? ' six' : ''}"><div class="wash" style="--mood:${ORB_DARK[mood()]};--top:#120B11"></div>
+  return `<div class="V3 lay-d${S.habits.length > 3 ? ' six' : ''}${S.habits.filter(h => !h.check).length > 6 ? ' nine' : ''}"><div class="wash" style="--mood:${ORB_DARK[mood()]};--top:#120B11"></div>
     <div class="top"><h1 class="serif">Marco</h1>${ranked() ? badgeBy(ranked(), 'Your') : ''}<a class="ib frd${S.ann && !S.ann.seen ? ' dot' : ''}" data-act="ww" role="button" aria-label="What’s working">${SPARK}</a><a class="ib${F.head() ? ' headf' : ''}${F.count() ? ' cts' : F.dot() ? ' dot' : ''}" data-act="friends" role="button" aria-label="Friends${F.count() ? `, ${F.count()} new` : ''}">${F.head() || DUO + F.counted()}</a><a class="ib" data-act="menu" role="button" aria-label="Settings">${GEAR}</a></div>
     <i class="g0"></i>${face((now?.type === 'friend' && !said && F.visitorOf(now.f)) || F.guest(!!now), now?.type === 'friend' && !said && F.smiles(now.f))}
     ${tells ? `<h2 class="serif said${tellsKind ? ' kind' : ''}"${held}>${esc(tells)}</h2>` : `<h2 class="serif"${held}${alt.length ? ` data-alt="${esc(JSON.stringify(alt))}"` : ''}${rev ? ' data-rev="1"' : ''}${bd ? ` data-act="bday" data-id="${bd}" role="button" aria-label="Change the bad-day step"` : ''}>${title}</h2>`}<div class="l2${l2}${pill ? ' add' : ''}">${pill ? `<i class="was" aria-hidden="true">${under}</i>${pill}` : under}</div>
@@ -1266,7 +1266,7 @@ document.addEventListener('keydown', e => {
 });
 document.addEventListener('mousedown', e => { if (e.target.closest('.tl,.tds-go') && !e.target.closest('.te')) e.preventDefault(); });      // a tap on a row or on + leaves the keyboard as it is
 const logSheet = () => sheet(`<h3>Add</h3><div class="logs">
-  <div data-act="addtodo" role="button"><span>✓</span>To-do</div>${habitsFull() ? '<div class="mx"><span>＋</span>6 habits max</div>' : '<div data-act="addhabit" role="button"><span>＋</span>New habit</div>'}
+  <div data-act="addtodo" role="button"><span>✓</span>To-do</div>${habitsFull() ? '<div class="mx"><span>＋</span>9 habits max</div>' : '<div data-act="addhabit" role="button"><span>＋</span>New habit</div>'}
 </div>
   <div class="lnk" data-act="close" role="button">Close</div>`);
 
@@ -1548,7 +1548,7 @@ function chatAct(a = {}, dayKey = todayKey(), A0) {
     case 'habit': {
       if (!text) return no('add that habit');
       if (h) return `Already a habit: ${h.name}`;
-      if (habitsFull()) return no('add it: 6 habits max');
+      if (habitsFull()) return no('add it: 9 habits max');
       const back = (S.gone || []).find(g => norm(g.name) === norm(text));          // bring back an old one with its history
       S.habits.push(back ? fixHabit({ ...back }) : newHabit(text));
       if (back) S.gone = S.gone.filter(g => g !== back);
@@ -1738,7 +1738,7 @@ function planAct(a, A) {
   let h = a.id ? S.habits.find(x => x.id === a.id) : S.habits.find(x => x.id === A.h[a.v]);
   if (!h) {
     if (a.id || a.v !== 'new' || !P.name) return 'Couldn’t find that habit';
-    if (habitsFull()) return 'Couldn’t add it: 6 habits max';
+    if (habitsFull()) return 'Couldn’t add it: 9 habits max';
     if (S.habits.some(x => norm(x.name) === norm(P.name))) return `Already a habit: ${P.name}`;
     h = newHabit(P.name); S.habits.push(h);
   }
@@ -1839,7 +1839,7 @@ function formSync() {
   setWhen(w, pick);
   if (!f.dataset.id) setVague(f, shapeUp() && vague(name));
 }
-// Save the Add / Edit page. Returns the habit, or null (empty name, 6 habits). planAt = today whenever the plan changed.
+// Save the Add / Edit page. Returns the habit, or null (empty name, 9 habits). planAt = today whenever the plan changed.
 function saveForm(f) {
   const v = document.getElementById('n').value.trim(); if (!v) { document.getElementById('n').focus(); return null; }
   let x = S.habits.find(y => y.id === f.dataset.id), was = null;
@@ -2187,7 +2187,7 @@ function shrink(el, min = 9, spare = .5) {              // one line, always: sma
 // instead of shrinking to unreadable or being cut (wave 8 review): 14px, smaller only if 2 lines still don't hold it.
 // All 2-line names share one size, so cards side by side match.
 function fitName(b) {
-  b.classList.remove('two'); shrink(b, 13); if (!over(b)) return;
+  b.classList.remove('two'); shrink(b, b.closest('.nine') ? 11.5 : 13); if (!over(b)) return;
   b.classList.add('two'); b.style.fontSize = ''; let f = parseFloat(getComputedStyle(b).fontSize);
   const big = () => b.scrollHeight > b.clientHeight + 1 || b.scrollWidth > b.clientWidth + 1;
   while (big() && f > 10) b.style.fontSize = (f -= .5) + 'px';

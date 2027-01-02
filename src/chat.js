@@ -16,6 +16,7 @@
 // ago are ignored (a double tap never hits the next row).
 // Everybody brings a Claude key of their own, except the accounts Ori chose (2026-12-28; solo-chat). A phone linked to a real Marco did so before (Ori, 2026-12-23): Ori's credit is never used for it, so without a
 // key the chat is off and says where to add one. The key lives only in KEYS below: not in the app's data, never in a backup.
+import { HABITS } from './friends-rules.js';
 import { FN_CHAT } from './config.js'; import { cut } from './habit.js'; import { ui } from './friends-ui.js'; import { pick, direct } from './friends-photo.js'; import { keys, ios } from './screen.js'; import { cardHtml, cardText, logCard, foodCard, weekCard, savedCard, labelCard, savedLines } from './board.js';
 
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -283,7 +284,7 @@ async function send(t, img, hid = false) {
     busy = false;
     // A shaping chat never offers a second habit: the shaped plan replaces the vague wish (spec 2B), so no Try chip there.
     const sug = !inShape && typeof out.suggest?.name === 'string' ? cut(out.suggest.name.replace(/[\r\n\t]+/g, ' ').trim(), 38) : '';
-    const fresh = sug && S.habits.filter(h => !h.check).length < 6 && !S.habits.some(h => same(h.name, sug)) && !recent(S, sug);
+    const fresh = sug && S.habits.filter(h => !h.check).length < HABITS && !S.habits.some(h => same(h.name, sug)) && !recent(S, sug);
     if (fresh) S.offered = [...(S.offered || []), { n: sug, at: Date.now() }].slice(-20);
     const m = { r: 'm', t: out.reply, chips, at: Date.now(), ...(cards.length ? { cards } : {}), ...(fresh ? { sug } : {}) };
     const [f, more] = answers(out.chips, plan, ss, out.reply);
