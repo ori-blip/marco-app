@@ -9,7 +9,7 @@ import { digest, seenDue, aliases, todayKey, dayNow, insights, tidy, unlock, mon
 import { hoursText, hoursToday, needsSun, parseHours, placeFrom, stateOf, within } from './hours.js';
 import * as L from './link.js';
 import { openWorks } from './works.js';
-import { parts, lines, KEYS5, label, portion, savedFood, SAVED } from './board.js';
+import { parts, lines, isFood, KEYS5, label, portion, savedFood, SAVED } from './board.js';
 import { cut, cardHtml, formHtml, formIcon, iconKey, iconOfKey, iconSheet, flexLine, onDay, every, scheduleText, iconPath, kindOf, hkind, KINDS, atOf, atText, atShort, deadline,
   unsure, nameTime, vague, whenRow, cleanTill, autoTiny, badDay, setupFor, suggest, cueWord, MOMENT, WHEN, shapeReady, setVague, retime } from './habit.js';
 import { ACCOUNTS, CLOUD, FN_ACCOUNT, FN_CHAT, LINK, VERSION } from './config.js';
@@ -1048,6 +1048,7 @@ const marcoUp = () => (loading ??= import('./marco.js').then(async m => { M = m;
 // signal that's back, the next minute and the next return try again.
 const hasMarco = () => LINK && !!(S.link || localStorage.getItem('marco-auth')), upAgain = () => (!M && hasMarco() ? marcoUp().catch(() => {}) : null);
 addEventListener('online', upAgain);
+if (B.lastBackup()) B.schedule(S, CLOUD.key);      // what didn't get out last time goes now; nothing new = nothing is sent
 const backedUp = () => { if (B.newer(S.bk)) return 'Not saved. Your other phone is newer'; const t = B.lastBackup(); if (!t) return 'Not yet'; const m = Math.round((Date.now() - t) / 6e4);
   return m < 2 ? 'Saved just now' : m < 60 ? `Saved ${m} min ago` : m < 1440 ? `Saved ${Math.round(m / 60)} h ago` : `Saved ${Math.round(m / 1440)} days ago`; };
 // Backup: the code unlocks your data on any phone. Restore replaces what's on this phone (asks first).
@@ -1658,7 +1659,7 @@ function chatAct(a = {}, dayKey = todayKey(), A0) {
     case 'goals': {                                              // a day's food, same order; an empty part stays as it is, "off" clears them all
       if (/^off$/i.test(newName)) { delete S.goals; return 'Food goals: off'; }
       const m = parts(to); if (!m || !Object.keys(m).length || (m.kcal != null && (m.kcal < 800 || m.kcal > 9999)) || KEYS5.some(x => x !== 'kcal' && m[x] > 1500)) return no('set those goals');
-      S.goals = { ...S.goals, ...m }; const N = { kcal: 'cal', p: 'g protein', f: 'g fats', c: 'g carbs', fi: 'g fiber' }; return `Goals: ${KEYS5.filter(x => m[x] != null).map(x => `${m[x].toLocaleString('en-US')}${x === 'kcal' ? ' ' : ''}${N[x]}`).join(', ')}`;
+      S.goals = { ...S.goals, ...m }; const N = { kcal: 'cal', p: 'g protein', f: 'g fat', c: 'g carbs', fi: 'g fiber' }; return `Goals: ${KEYS5.filter(x => m[x] != null).map(x => `${m[x].toLocaleString('en-US')}${x === 'kcal' ? ' ' : ''}${N[x]}`).join(', ')}`;
     }
     case 'board': {                                              // v = "food" (d = which day), "week", or the name of something they count: to = "Water|5|8|glasses;..."
       if (norm(v) === 'food') return { board: 'food', d: key };
@@ -1666,7 +1667,8 @@ function chatAct(a = {}, dayKey = todayKey(), A0) {
       if (norm(v) === 'saved') return { board: 'saved' };
       const n = oneRow(v, 24); if (!n) return no('show that');
       if (/^off$/i.test(newName)) { const was = S.boards?.length ?? 0; S.boards = (S.boards || []).filter(b => norm(b.n) !== norm(n)); return S.boards.length < was ? `Removed: ${n}` : no('find that board'); }
-      const r = lines(to); if (!r) return no('show that');
+      const r = lines(to); if (isFood(n, r)) { S.boards = (S.boards || []).filter(b => !isFood(b.n, b.r)); return { board: 'food', d: key }; }      // calories and macros have one card, from the log itself
+      if (!r) return no('show that');
       S.boards = [...(S.boards || []).filter(b => norm(b.n) !== norm(n)), { n, d: todayKey(), r }].slice(-6); return { board: 'own', n, r };
     }
     case 'food_remove': {

@@ -22,7 +22,7 @@ async function keys(code) {
   return { id, key };
 }
 const call = async (body, apikey) => {
-  const r = await fetch(FN_BACKUP, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey }, body: JSON.stringify(body) });
+  const text = JSON.stringify(body), r = await fetch(FN_BACKUP, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey }, body: text, keepalive: document.hidden && text.length < 62000 });      // keepalive: it finishes after he has left the app
   const j = await r.json().catch(() => ({}));
   if (!r.ok || j.error) throw Object.assign(new Error(j.error || 'down'), { at: j.at, iv: j.iv });
   return j;
@@ -71,11 +71,16 @@ export const lastBackup = () => +localStorage.getItem(LAST) || 0;
 // the app works offline by design, and 3+ days without a backup is caught by the age rule.
 export const fails = () => +localStorage.getItem(FAIL) || 0;
 
+// What Marco read from a photo goes along, the photo itself stays on this phone (Ori, 2027-01-01). They were the only big thing here: with enough of them
+// the cloud refused the whole box.
+export const slim = S => (S.chat?.some(m => m.photo) ? { ...S, chat: S.chat.map(({ photo, photos, ...m }) => m) } : S);
 const sigOf = async S => hex(await hash(JSON.stringify({ ...S, seen: 0, health: 0 })));   // opens / alerts aren't a change
 async function unlock(blob, key) { const [iv, shut] = blob.split('.').map(unb64); return JSON.parse(dec.decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, shut))); }
 
+let failAt = 0;
 // force = "Back up now": send even when nothing changed since the last backup.
-export async function push(S, apikey, force = false) {
+export async function push(S0, apikey, force = false) {
+  const S = slim(S0);
   if (!FN_BACKUP || !codeOk(S.bk) || off) return false;
   if (await hold?.()) throw new Error('held'); if (newer(S.bk)) throw new Error('newer');
   try {
@@ -87,7 +92,8 @@ export async function push(S, apikey, force = false) {
     localStorage.setItem(LAST, String(Date.now())); localStorage.setItem(SIG, sig); localStorage.removeItem(FAIL);
     return true;
   } catch (e) {
-    if (navigator.onLine !== false && e.message !== 'newer') localStorage.setItem(FAIL, String(fails() + 1));
+    // One try cut off by leaving the app, or three in a row in a lift, is no trouble worth telling him: it counts when it goes on for a while.
+    if (navigator.onLine !== false && e.message !== 'newer' && !(document.hidden && !force) && (force || !fails() || Date.now() - failAt > 10 * 60e3)) { failAt = Date.now(); localStorage.setItem(FAIL, String(fails() + 1)); }
     throw e;
   }
 }
@@ -107,13 +113,17 @@ export async function pull(code, apikey) {
 }
 
 // Back up a few seconds after the last change, and right away when the app goes to the background.
-let timer = null, pending = null;
+// One that failed is tried again by itself: after 15 seconds, then a minute, 5, and every 15; and at once when he is back in the app or online.
+let timer = null, pending = null, again = null, turn = 0, last = null;
+const go = () => { clearTimeout(again); again = null; if (off || !last) return; return push(...last).then(() => { turn = 0; }, e => { if (['newer', 'held'].includes(e.message) || off) return; clearTimeout(again); again = setTimeout(go, [15, 60, 300, 900][Math.min(turn++, 3)] * 1000); }); };
+const back = () => { if (again && !document.hidden) { clearTimeout(again); again = setTimeout(go, 1000); } };
 export function schedule(S, apikey) {
   if (off) return;
-  pending = () => push(S, apikey).catch(() => {});
+  last = [S, apikey]; pending = go;
   clearTimeout(timer); timer = setTimeout(() => { const f = pending; pending = null; f?.(); }, 8000);
 }
 // Right before a backup takes this phone's place: what still waits belongs to the old state and must never land on the new box.
-export const stop = () => { off = true; clearTimeout(timer); pending = null; };
+export const stop = () => { off = true; clearTimeout(timer); clearTimeout(again); pending = null; };
 export const forget = () => { for (const k of [LAST, SIG, FAIL, BOX]) localStorage.removeItem(k); };
-addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && pending) { clearTimeout(timer); const f = pending; pending = null; f(); } });
+addEventListener('online', back);
+addEventListener('visibilitychange', () => { back(); if (document.visibilityState === 'hidden' && pending) { clearTimeout(timer); const f = pending; pending = null; f(); } });

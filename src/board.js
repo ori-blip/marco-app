@@ -2,7 +2,7 @@
 // Marco only says which one ("board" with v = "food"): the numbers come from the phone's own log, so he can't get them wrong and it costs a few words.
 // A card is kept in its message as numbers, so an older one still shows what was true then. Nothing here changes data.
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
-export const MACROS = [['p', 'Protein'], ['f', 'Fats'], ['c', 'Carbs'], ['fi', 'Fiber']], KEYS5 = ['kcal', 'p', 'f', 'c', 'fi'];
+export const MACROS = [['p', 'Protein'], ['f', 'Fat'], ['c', 'Carbs'], ['fi', 'Fiber']], KEYS5 = ['kcal', 'p', 'f', 'c', 'fi'];
 const ok = v => Number.isFinite(+v) && +v > 0 ? Math.min(+v, 20000) : 0, say = n => Math.round(n).toLocaleString('en-US'), pct = (a, g) => (g > 0 ? Math.min(100, Math.max(0, Math.round(a / g * 1000) / 10)) : 0);
 
 // "850|43|34|93|5" (or only the first ones, or a part left empty) -> { kcal, p, f, c, fi }; null = no numbers.
@@ -42,11 +42,12 @@ export const okFoods = l => (Array.isArray(l) ? l : []).filter(x => x && typeof 
 export const savedLines = S => (S.foods || []).slice().reverse().map(x => `${x.n} | ${x.s} | ${KEYS5.map(k => x[k]).join('|')}`).join('\n');
 
 // ---------- the cards, as numbers ----------
-export function logCard(S, d, today, items) {
-  const l = foods(S, d), g = goals(S).kcal, e = total(l).kcal;
-  return { k: 'log', d, it: items.map(x => ({ ...x })), ...(d === today ? { e, ...(g ? { g } : {}) } : { old: 1 }) };
-}
-export const foodCard = (S, d, today) => ({ k: 'food', d, ...(d === today ? {} : { old: 1 }), e: total(foods(S, d)), g: goals(S), l: foods(S, d).map(x => [x.n, Math.round(ok(x.kcal))]) });
+// Food has one card (Ori, 2027-01-01): the day's five totals against their goals, then the meal just logged and what it added. it = that meal; all = he asked
+// for the day, so its meals stand there too. Cards from before have neither (the whole day), or k = 'log' (a meal without the day's totals).
+export const foodCard = (S, d, today, it = [], all = true) => ({ k: 'food', d, ...(d === today ? {} : { old: 1 }), e: total(foods(S, d)), g: goals(S), l: foods(S, d).map(x => [x.n, Math.round(ok(x.kcal)), x.i]), ...(it.length ? { it: it.map(x => ({ ...x })), ...(all ? { all: 1 } : {}) } : {}) });
+// A board of their own that only counts calories and macros is that same card, so there are never two that can differ.
+const MACRO = /^(food|meals?|nutrition|macros?|calories|kcal|cals?|proteins?|fats?|carbs?|carbohydrates|fib(er|re))( ?(goals?|today|left|board|\(?g\)?))*$/i, plainName = s => String(s ?? '').trim().replace(/^(my|daily|today['\u2019]?s?) /i, '');
+export const isFood = (n, r) => (r?.length ? r.every(x => MACRO.test(plainName(x[0]))) : MACRO.test(plainName(n)));
 export const savedCard = S => ({ k: 'saved', l: (S.foods || []).slice().reverse().map(x => [x.n, x.s, x.kcal]) });
 export const labelCard = x => ({ k: 'label', x: { ...x } });
 export function weekCard(S, today) {
@@ -63,7 +64,7 @@ export function lines(to) {
 }
 // What Marco reads about them.
 export const goalLine = S => { const g = S.goals; return g && KEYS5.some(k => g[k]) ? `food goals a day (kcal|protein|fats|carbs|fiber): ${KEYS5.map(k => g[k] ?? '').join('|')}; the app works out the empty ones: ${KEYS5.map(k => goals(S)[k] ?? '').join('|')}` : 'food goals a day: none set (if they are in remembered, set them now with goals)'; };
-export const boardLine = (S, clean) => (S.boards?.length ? [`boards they keep (last change): ${S.boards.map(b => `"${clean(b.n)}" (${b.d}) ${b.r.map(x => x.map(y => clean(String(y))).join('|')).join(';')}`).join(' · ')}`] : []);
+export const boardLine = (S, clean) => (S.boards?.some(b => !isFood(b.n, b.r)) ? [`boards they keep (last change): ${S.boards.filter(b => !isFood(b.n, b.r)).map(b => `"${clean(b.n)}" (${b.d}) ${b.r.map(x => x.map(y => clean(String(y))).join('|')).join(';')}`).join(' · ')}`] : []);
 
 // ---------- drawn ----------
 const bar = p => `<div class="bd-b"><i style="width:${p}%"></i></div>`, CHECK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
@@ -71,19 +72,21 @@ const dayName = d => new Date(d + 'T12:00').toLocaleDateString('en-US', { weekda
 const four = f => `<div class="mc">${MACROS.map(f).join('')}</div>`, one = (v, n, more = '') => `<div><b>${v}</b><small>${n}</small>${more}</div>`;
 const seg = (a, g) => (g <= 12 && Number.isInteger(g) ? `<div class="bd-s">${Array.from({ length: g }, (_, i) => `<i${i < a ? ' class="on"' : ''}></i>`).join('')}</div>` : bar(pct(a, g)));
 const row = (n, a, g, u = '') => { const m = u === '$'; return `<div class="bd-r"><p><span>${esc(n)}</span><i><b>${m ? '$' : ''}${a.toLocaleString('en-US')}</b> <em>/ ${m ? '$' : ''}${g.toLocaleString('en-US')}${u && !m ? ' ' + esc(u) : ''}</em></i></p>${seg(a, g)}</div>`; };
-function food(c) {
-  const { e, g } = c, left = g.kcal ? g.kcal - e.kcal : null, C = 226.2, p = pct(e.kcal, g.kcal), goal = !c.old && left != null;
-  if (c.old && !c.l.length) return `<div class="hr"><div><em>${dayName(c.d)}</em>Nothing logged that day</div></div>`;
-  const head = c.old ? dayName(c.d) : left == null ? 'Eaten today' : left < 0 ? 'Over today' : 'Left today';
-  const ring = !g.kcal ? '' : `<svg viewBox="0 0 84 84" fill="none" stroke-width="8" stroke-linecap="round" role="img" aria-label="${say(e.kcal)} of ${say(g.kcal)} calories eaten"><circle cx="42" cy="42" r="36" class="r0"/>${p > 0 ? `<circle cx="42" cy="42" r="36" class="r1" stroke-dasharray="${(C * p / 100).toFixed(1)} ${C}" transform="rotate(-90 42 42)"/>` : ''}<text x="42" y="43" class="n">${say(goal ? e.kcal : g.kcal)}</text><text x="42" y="56" class="w">${goal ? 'eaten' : 'goal'}</text></svg>`;
-  const cell = ([k, n]) => { if (e[k] == null) return one('–', n, g[k] ? bar(0) : ''); if (!goal || !g[k]) return one(`${say(e[k])}g`, n, g[k] ? bar(pct(e[k], g[k])) : ''); const l = g[k] - e[k]; return one(`${l < 0 ? '+' : ''}${say(Math.abs(l))}g`, n, bar(pct(e[k], g[k]))); };
-  const l = c.l;                                               // every one of them, never "1 more" (Ori, 2027-01-01)
-  return `<div class="hr"><div><em>${head}</em><b>${say(goal ? Math.abs(left) : e.kcal)}</b><small>Calories</small></div>${ring}</div>${four(cell)}${l.length ? `<div class="bd-l">${l.map(([n, k]) => `<p><span>${esc(n)}</span><span>${say(k)}</span></p>`).join('')}</div>` : `<div class="bd-l"><p><span>Nothing logged yet</span></p></div>`}`;
+// The day at a glance (Ori, 2027-01-01): one big number, the four macros with their bars, then the meal. No goal = only what was eaten; a food from
+// before that didn't know a macro = a dash.
+const how = (c, l) => (l < 0 ? 'over' : c.old ? 'under' : 'left');
+const macro = (c, k, n) => { const a = c.e[k], g = c.g[k], l = g - a;
+  return `<div><p><b>${n}</b><span>${a == null ? (g ? '' : '–') : g ? `${say(Math.abs(l))}g ${how(c, l)}` : `${say(a)}g`}</span></p>${g ? `${bar(pct(a ?? 0, g))}<small>${a == null ? '–' : say(a)} / ${say(g)}g</small>` : ''}</div>`; };
+function food(c, S) {
+  if (c.old && !c.l.length) return `<h4>${dayName(c.d)}</h4><p class="fc-n">Nothing logged that day</p>`;
+  const mine = new Set((c.it || []).map(x => x.i)), l = c.it ? c.all ? c.l.filter(x => !mine.has(x[2])) : [] : c.l, a = c.e.kcal, g = c.g.kcal;      // every one of them, never "1 more" (Ori, 2027-01-01)
+  return `${c.old ? `<h4>${dayName(c.d)}</h4>` : ''}<div class="fc-h"><p><b>${say(g ? Math.abs(g - a) : a)}</b>calories ${g ? how(c, g - a) : 'eaten'}</p>${g ? `<span>${say(a)} / ${say(g)}</span>` : ''}</div>${g ? bar(pct(a, g)) : ''}<div class="fc-g">${MACROS.map(([k, n]) => macro(c, k, n)).join('')}</div>${KEYS5.some(k => c.g[k]) ? '' : '<p class="fc-n">Tell me your goals to see what’s left.</p>'}${c.it ? `<div class="fc-m">${meal(c, S)}</div>` : ''}${l.length ? `<div class="bd-l">${l.map(([n, k]) => `<p><span>${esc(n)}</span><span>${say(k)}</span></p>`).join('')}</div>` : c.it ? '' : '<div class="bd-l"><p><span>Nothing logged yet</span></p></div>'}`;
 }
-function log(c, S) {
-  const gone = c.it.every(x => !foods(S, c.d).some(y => y.i === x.i)), many = c.it.length > 1, how = c.it.every(x => x.l) ? ' from your label' : c.it.some(x => x.g) ? ' · estimate' : '', t = total(c.it), left = c.g ? c.g - c.e : null;
-  const line = (n, k) => `<div class="lg-t"><span>${esc(n)}</span><b>${say(k)}<i>cal</i></b></div>`;
-  return { gone, h: `<em>${gone ? 'Not counted' : CHECK + 'Logged' + (c.old ? ` for ${dayName(c.d)}` : '') + how}</em>${c.it.map(x => line(x.n, ok(x.kcal))).join('')}${many ? line('Together', t.kcal).replace('lg-t', 'lg-t sum') : ''}${four(([k, n]) => one(t[k] == null ? '–' : `${say(t[k])}g`, n))}${gone || c.old ? '' : `<div class="lg-f">${left == null ? '' : bar(pct(c.e, c.g))}<p><b>${say(left == null ? c.e : Math.abs(left))}</b> calories ${left == null ? 'eaten' : left < 0 ? 'over' : 'left'} today</p></div>`}` };
+// The meal just logged, and what it added.
+const goneBy = (c, S) => c.it.every(x => !foods(S, c.d).some(y => y.i === x.i));
+function meal(c, S) {
+  const gone = goneBy(c, S), t = total(c.it), p = gone ? '' : '+', m = MACROS.filter(([k]) => t[k] != null).map(([k, n]) => `${say(t[k])}g ${n.toLowerCase()}`).join(' · ');
+  return `${gone ? '<em>Not counted</em>' : ''}${c.it.map(x => `<p>${gone ? '' : CHECK}<span>${esc(x.n)}</span><b>${p}${say(ok(x.kcal))} cal</b></p>`).join('')}${m ? `<small>${p}${m}</small>` : ''}`;
 }
 const labelHtml = x => `<em>${CHECK}Saved</em><div class="lg-t"><span>${esc(x.n)}</span><b>${say(x.kcal)}<i>cal</i></b></div><small class="lg-s">${esc(x.s)}</small>${four(([k, n]) => one(`${x[k]}g`, n))}${offLabel(x) ? '<div class="lg-f"><p>These don’t add up. Check the label?</p></div>' : ''}`;
 // What a card showed, in words for Marco: he can't see the screen, and "why does it say that?" is about a card (Ori, 2027-01-01).
@@ -91,7 +94,7 @@ export function cardText(c) {
   const f = e => KEYS5.map(k => e[k] ?? '?').join('|');
   try {
     if (c.k === 'log') return `logged for ${c.d}: ${c.it.map(x => `${x.n} ${f(x)}`).join('; ')}`;
-    if (c.k === 'food') return `food of ${c.d}, ${f(c.e)} in all: ${c.l.map(([n, k]) => `${n} ${k}`).join('; ') || 'nothing'}`;
+    if (c.k === 'food') return `${c.it ? `logged for ${c.d}: ${c.it.map(x => `${x.n} ${f(x)}`).join('; ')}; ` : ''}food of ${c.d}, ${f(c.e)} in all, goals ${f(c.g)}${c.it && !c.all ? '' : `: ${c.l.map(([n, k]) => `${n} ${k}`).join('; ') || 'nothing'}`}`;
     if (c.k === 'label') return `saved food: ${c.x.n}, ${c.x.s}, ${f(c.x)}`;
     if (c.k === 'saved') return `list of their ${c.l.length} saved foods`;
     return `${c.k === 'week' ? 'this week' : c.n}: ${c.r.map(([n, a, g, u]) => `${n} ${a}/${g}${u ? ' ' + u : ''}`).join('; ')}`;
@@ -99,10 +102,10 @@ export function cardText(c) {
 }
 export function cardHtml(c, S) {
   try {
-    if (c.k === 'log') { const { gone, h } = log(c, S); return `<div class="ch-bd lg${gone ? ' gone' : ''}">${h}</div>`; }
+    if (c.k === 'log' || c.it && goneBy(c, S)) return `<div class="ch-bd fc-m${goneBy(c, S) ? ' gone' : ''}">${meal(c, S)}</div>`;
     if (c.k === 'label') return `<div class="ch-bd lg">${labelHtml(c.x)}</div>`;
     if (c.k === 'saved') return `<div class="ch-bd"><h4>Your foods</h4>${c.l.length ? `<div class="bd-l sv">${c.l.map(([n, s, k]) => `<p><span>${esc(n)}<small>${esc(s)}</small></span><span>${say(k)}</span></p>`).join('')}</div>` : '<div class="bd-l"><p><span>None yet. Send a photo of a label.</span></p></div>'}</div>`;
-    if (c.k === 'food') return `<div class="ch-bd">${food(c)}</div>`;
+    if (c.k === 'food') return `<div class="ch-bd">${food(c, S)}</div>`;
     const own = c.r.length === 1 && c.k !== 'week' && c.r[0][0].toLowerCase() === c.n.toLowerCase();      // one line with the board's own name says it once
     return `<div class="ch-bd">${own ? '' : `<h4>${esc(c.k === 'week' ? 'This week' : c.n)}</h4>`}${c.r.length ? c.r.map(x => row(...x)).join('') : '<div class="bd-l"><p><span>No habits yet</span></p></div>'}</div>`;
   } catch { return ''; }                                         // one broken card never hides the chat

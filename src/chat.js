@@ -17,7 +17,7 @@
 // Everybody brings a Claude key of their own, except the accounts Ori chose (2026-12-28; solo-chat). A phone linked to a real Marco did so before (Ori, 2026-12-23): Ori's credit is never used for it, so without a
 // key the chat is off and says where to add one. The key lives only in KEYS below: not in the app's data, never in a backup.
 import { HABITS } from './friends-rules.js';
-import { FN_CHAT } from './config.js'; import { cut } from './habit.js'; import { ui } from './friends-ui.js'; import { pick, direct } from './friends-photo.js'; import { keys, ios } from './screen.js'; import { cardHtml, cardText, logCard, foodCard, weekCard, savedCard, labelCard, savedLines } from './board.js';
+import { FN_CHAT } from './config.js'; import { cut } from './habit.js'; import { ui } from './friends-ui.js'; import { pick, direct } from './friends-photo.js'; import { keys, ios } from './screen.js'; import { cardHtml, cardText, foodCard, weekCard, savedCard, labelCard, savedLines } from './board.js';
 
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const BACK = `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="rgba(246,238,243,.8)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>`;
@@ -208,9 +208,9 @@ async function shrink(f) {
   return { data: draw(1092, 0.82).split(',')[1], thumb: draw(240, 0.6) };
 }
 
-// The cards under Marco's message: what was just logged (one a day of food), then the boards he shows. A board he asked for always comes, also right after a meal (Ori, 2027-01-01).
+// The cards under Marco's message: one for each day of food (its totals, the meal just logged, and its other meals when he asked for the day), then the boards he shows.
 function cardsOf(S, eaten, boards, today, saved = []) {
-  const l = Object.entries(eaten).map(([d, it]) => logCard(S, d, today, it.filter(x => S.days[d]?.food?.some(y => y.i === x.i)))).filter(c => c.it.length), seen = new Set();
+  const asked = new Set(boards.filter(b => b.board === 'food').map(b => b.d)), l = Object.entries(eaten).map(([d, it]) => [d, it.filter(x => S.days[d]?.food?.some(y => y.i === x.i))]).filter(([, it]) => it.length).map(([d, it]) => foodCard(S, d, today, it, asked.has(d))), seen = new Set(l.map(c => 'food' + c.d));
   for (const b of boards) { const id = b.board + (b.d ?? b.n ?? ''); if (seen.has(id)) continue; seen.add(id); l.push(b.board === 'food' ? foodCard(S, b.d, today) : b.board === 'week' ? weekCard(S, today) : b.board === 'saved' ? savedCard(S) : { k: 'own', n: b.n, r: b.r }); }
   return [...saved.map(labelCard), ...l].slice(0, 8);
 }
